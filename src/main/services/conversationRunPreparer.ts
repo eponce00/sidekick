@@ -866,9 +866,15 @@ export class ConversationRunPreparer {
         )?.content ?? '')
       : ''
     const conversation = this.db
-      .prepare('SELECT active_skills, permission_ceiling FROM conversations WHERE id = ?')
+      .prepare(
+        'SELECT active_skills, active_mcp_tools, permission_ceiling FROM conversations WHERE id = ?'
+      )
       .get(input.conversationId) as
-      | { active_skills: string | null; permission_ceiling: string | null }
+      | {
+          active_skills: string | null
+          active_mcp_tools: string | null
+          permission_ceiling: string | null
+        }
       | undefined
     if (!conversation) throw new Error('Conversation not found')
     // A scheduled chat, and every chat it starts, may do no more than its stored ceiling.
@@ -940,6 +946,7 @@ export class ConversationRunPreparer {
       capabilities: input.model.supportsTools === false ? [] : sessions?.capabilities,
       sessions: sessions?.handler,
       persistentSkillIds: activeSkillIds,
+      persistentMcpTools: parseJson<string[]>(conversation.active_mcp_tools, []),
       mcpConfigs: currentSettings.mcpServers,
       instructionScopeId: input.id,
       onWorkspaceWillMutate,
