@@ -83,10 +83,11 @@ read it or join in by copying the link.
 The page is served over HTTPS with SideKick's own certificate, which is what lets it use the
 microphone. The certificate does not decide who connects: pairing and the encryption above do.
 
-The phone icon shows a dot while a phone is connected. **Paired phones** in the same panel lists
-every phone with when it was last used; **Remove** disconnects one at once, and it must scan a new
-code to come back. Turning **Phone access** off closes every connection, and SideKick stops
-listening on the network. Phone access stays on across restarts until you turn it off.
+The phone icon shows a dot while a phone is connected. **Phones** in the same panel lists
+every phone with when it was last used; **Remove** disconnects one after you confirm it with a
+second click, and it must scan a new code to come back. Turning **Phone access** off closes every
+connection, and SideKick stops listening on the network. Phone access stays on across restarts
+until you turn it off.
 
 Turn phone access on only on Wi-Fi you trust, such as at home. Someone who controls the network
 could tamper with the phone page as it loads; on public Wi-Fi, leave it off.
@@ -96,7 +97,7 @@ could tamper with the phone page as it loads; on public Wi-Fi, leave it off.
 - **Same Wi-Fi only.** The phone must be on the same network as the computer. Guest networks and
   some office networks keep devices apart, so phones cannot reach the computer there.
 - **The computer's address changed.** The phone remembers the address it paired at. If the computer
-  gets a new one, scan a new code, then remove the old entry from **Paired phones**. Your router's
+  gets a new one, scan a new code, then remove the old entry from **Phones**. Your router's
   address reservation keeps it the same.
 - **The phone was removed** or its browser data was cleared: scan a new code.
 
