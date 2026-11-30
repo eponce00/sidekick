@@ -148,7 +148,7 @@ export const PROVIDER_REGISTRY: readonly ProviderDefinition[] = [
     defaultBaseUrl: 'http://localhost:8080/v1',
     capabilities: {
       credentials: 'none',
-      discovery: 'manual',
+      discovery: 'openai-models',
       context: 'llamacpp-server',
       health: 'openai-models',
       modelLifecycle: 'none',

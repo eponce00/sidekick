@@ -1,6 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderChatRequest } from '../../shared/providerRuntime'
-import { executeOpenAICompatibleWithReasoningFallback, openAIRequest } from './providerRuntime'
+import {
+  discoverProviderModels,
+  executeOpenAICompatibleWithReasoningFallback,
+  openAIRequest
+} from './providerRuntime'
+
+vi.mock('./providerResolver', () => ({
+  resolveProviderDraft: (instance: unknown) => instance,
+  requireProviderApiKey: () => undefined
+}))
 
 function openRouterRequest(thinkingEnabled = false): ProviderChatRequest {
   return {
@@ -39,5 +48,34 @@ describe('OpenRouter request compatibility', () => {
     const execute = vi.fn().mockResolvedValue({ ok: false, error: 'Invalid API key' })
     await executeOpenAICompatibleWithReasoningFallback(openRouterRequest(), execute)
     expect(execute).toHaveBeenCalledOnce()
+  })
+})
+
+describe('llama.cpp model discovery', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('lists the server models with the reasoning their chat template supports', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        String(url).endsWith('/props')
+          ? Response.json({ chat_template: '{% if enable_thinking %}<think>{% endif %}' })
+          : Response.json({ data: [{ id: 'qwen3' }] })
+      )
+    )
+    const result = await discoverProviderModels({
+      draft: {
+        id: 'llama',
+        name: 'llama.cpp',
+        type: 'llamacpp',
+        enabled: true,
+        baseUrl: 'http://localhost:8080/v1',
+        modelSource: 'discover',
+        models: []
+      }
+    })
+    expect(result.models).toEqual([
+      expect.objectContaining({ id: 'qwen3', reasoningLevels: ['off', 'on'] })
+    ])
   })
 })
