@@ -1505,6 +1505,7 @@ export function installBrowserApiMock(): void {
       stopDictation: async () => undefined,
       cancelDictation: async () => undefined,
       onDictationText: () => () => undefined,
+      onDictationError: () => () => undefined,
       speak: async () => ({
         ok: false as const,
         reason: 'unavailable' as const,

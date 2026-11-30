@@ -63,6 +63,8 @@ export function DictationButton({
     | { id: string; capture?: MicrophoneCapture; stopText?: () => void; startedAt: number }
     | undefined
   >(undefined)
+  // The dictation still waiting for the speech model to load, which takes seconds the first time.
+  const starting = useRef<string | null>(null)
   // Where the next words go, and the message as dictation last left it; a
   // message the user edited meanwhile restarts from their caret.
   const range = useRef<DictationRange | null>(null)
@@ -118,14 +120,46 @@ export function DictationButton({
     }
   }, [inputRef])
 
+  /** Ends listening at once, keeping what is in the box and dropping the rest. */
+  const cancel = useCallback((): void => {
+    // A start still waiting on the speech model has no session yet; it sees it was cancelled.
+    const pending = starting.current
+    starting.current = null
+    const active = session.current
+    if (!active) {
+      if (pending) {
+        void window.api.voice.cancelDictation(pending)
+        setPhase('idle')
+      }
+      return
+    }
+    session.current = undefined
+    active.stopText?.()
+    void active.capture?.stop()
+    void window.api.voice.cancelDictation(active.id)
+    range.current = null
+    written.current = null
+    replaced.current = null
+    setLevel(0)
+    setPhase('idle')
+  }, [])
+
   /** Starts recording; false when the microphone or the model is unavailable. */
   const start = useCallback(async (): Promise<boolean> => {
     const api = window.api.voice
     const id = crypto.randomUUID().replaceAll('-', '')
     setNotice('')
     setPhase('starting')
+    starting.current = id
     const result = await api.startDictation(id)
+    if (starting.current !== id) {
+      // Cancelled meanwhile; the cancel may have reached the main process before the session
+      // existed there, so end it again.
+      if (result.ok) void api.cancelDictation(id)
+      return false
+    }
     if (!result.ok) {
+      starting.current = null
       setPhase('idle')
       showNotice(result.message)
       return false
@@ -133,9 +167,17 @@ export function DictationButton({
     range.current = null
     written.current = null
     replaced.current = null
-    const stopText = api.onDictationText((event) => {
-      if (event.sessionId === id) place(event.text, event.final)
-    })
+    const stopListening = [
+      api.onDictationText((event) => {
+        if (event.sessionId === id) place(event.text, event.final)
+      }),
+      api.onDictationError((event) => {
+        if (event.sessionId !== id) return
+        cancel()
+        showNotice(event.message)
+      })
+    ]
+    const stopText = (): void => stopListening.forEach((off) => off())
     session.current = { id, stopText, startedAt: Date.now() }
     try {
       const capture = await captureMicrophone(
@@ -146,20 +188,22 @@ export function DictationButton({
         await capture.stop()
         return true
       }
+      starting.current = null
       session.current.capture = capture
       session.current.startedAt = Date.now()
       setPhase('recording')
       return true
     } catch (error) {
       stopText()
-      session.current = undefined
+      starting.current = null
+      if (session.current?.id === id) session.current = undefined
       void api.cancelDictation(id)
       setPhase('idle')
       const denied = (error as DOMException)?.name === 'NotAllowedError'
       showNotice(denied ? help.denied : help.missing)
       return false
     }
-  }, [place, showNotice, help])
+  }, [place, showNotice, help, cancel])
 
   // The level ring, the timer, and a warning when the device sends only silence.
   useEffect(() => {
@@ -184,21 +228,6 @@ export function DictationButton({
     frame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(frame)
   }, [phase, showNotice, help])
-
-  /** Ends listening at once, keeping what is in the box and dropping the rest. */
-  const cancel = useCallback((): void => {
-    const active = session.current
-    if (!active) return
-    session.current = undefined
-    active.stopText?.()
-    void active.capture?.stop()
-    void window.api.voice.cancelDictation(active.id)
-    range.current = null
-    written.current = null
-    replaced.current = null
-    setLevel(0)
-    setPhase('idle')
-  }, [])
 
   /** A tap starts listening; another stops it and keeps what was heard. */
   const toggle = useCallback((): void => {

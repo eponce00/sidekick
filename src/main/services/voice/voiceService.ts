@@ -85,6 +85,8 @@ interface DictationSession {
   /** A draft of the current phrase is showing. */
   drafting: boolean
   onText: (text: string, final: boolean) => void
+  /** Told once, on the first decode that fails. */
+  onError?: (message: string) => void
 }
 
 const DRAFT_INTERVAL_MS = 600
@@ -506,11 +508,13 @@ export class VoiceService {
 
   /**
    * `onText` receives each phrase's final text, and drafts of the phrase in
-   * progress (`final` false) that the next call for that phrase replaces.
+   * progress (`final` false) that the next call for that phrase replaces. `onError` hears, once,
+   * why speech could not be transcribed, such as a model that will not load.
    */
   async startDictation(
     sessionId: string,
-    onText: (text: string, final: boolean) => void
+    onText: (text: string, final: boolean) => void,
+    onError?: (message: string) => void
   ): Promise<VoiceStartResult> {
     await this.ready()
     const availability = this.availability('dictation')
@@ -544,7 +548,8 @@ export class VoiceService {
         pending: 0,
         draftedAt: 0,
         drafting: false,
-        onText
+        onText,
+        onError
       })
       this.touch()
       return { ok: true }
@@ -571,7 +576,11 @@ export class VoiceService {
     session.pending++
     session.decoding = session.decoding
       .then(task)
-      .catch(() => undefined)
+      .catch((error) => {
+        const report = session.onError
+        session.onError = undefined
+        report?.(`Dictation could not transcribe: ${(error as Error)?.message ?? 'unknown error'}`)
+      })
       .finally(() => {
         session.pending--
       })
@@ -648,6 +657,7 @@ export class VoiceService {
     const session = this.dictations.get(sessionId)
     if (!session) return
     session.onText = () => undefined
+    session.onError = undefined
     this.dictations.delete(sessionId)
   }
 

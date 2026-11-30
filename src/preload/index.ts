@@ -23,6 +23,7 @@ function voiceApi(): VoiceAPI {
     stopDictation: (sessionId) => ipcRenderer.invoke('voice:dictation:stop', sessionId),
     cancelDictation: (sessionId) => ipcRenderer.invoke('voice:dictation:cancel', sessionId),
     onDictationText: voiceEvent('voice:dictation:text'),
+    onDictationError: voiceEvent('voice:dictation:error'),
     speak: (speechId, text, options) => ipcRenderer.invoke('voice:speak', speechId, text, options),
     stopSpeech: (speechId) => ipcRenderer.invoke('voice:speech:stop', speechId),
     onSpeechAudio: voiceEvent('voice:speech:audio'),
