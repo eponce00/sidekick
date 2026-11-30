@@ -220,7 +220,7 @@ if (!ownsSingleInstance) {
 }
 
 async function bootstrapApplication(): Promise<void> {
-  // Runs alongside the rest of startup and is awaited before anything can start a command.
+  // Runs alongside the rest of startup and is awaited before anything that runs git or another command.
   const loginShellPath = applyLoginShellPath()
   configureBrowserArtifactRoot(join(app.getPath('userData'), 'browser-artifacts'))
   await installArtifactProtocol()
@@ -243,6 +243,8 @@ async function bootstrapApplication(): Promise<void> {
   setWorkspaceFolderLookup((root) => projects.foldersForRoot(root))
   // Chats deleted while SideKick was closed, or by a path that does not clean up, leave folders.
   setImmediate(() => removeOrphanChatFolders(appState.db!))
+  // Checkpoint recovery and the git check below both run git, so they need the repaired PATH.
+  await loginShellPath
   const recoveredCaptures = await recoverInterruptedCheckpointCaptures()
   if (recoveredCaptures.length) {
     for (const recovered of recoveredCaptures) {
@@ -253,7 +255,6 @@ async function bootstrapApplication(): Promise<void> {
     console.log(`[History] Recovered ${recoveredCaptures.length} interrupted file change set(s)`)
   }
   await initializeWorkspaceState()
-  await loginShellPath
 
   electronApp.setAppUserModelId(PRODUCT_IDENTITY.appId)
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
