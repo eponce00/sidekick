@@ -212,9 +212,14 @@ last used, marked **Working**, **Set aside**, or with its number of changed file
 - **Remove** asks once, then deletes the folder with any uncommitted changes. Branches with
   commits stay in the repository. The branch SideKick made for it is deleted too when it holds
   nothing its base lacks, because it was never committed on or is already merged. Its chats keep
-  their history as chats outside any project.
+  their history as chats outside any project, and can be dragged back into the project they came
+  from. A worktree that is set aside asks the same way when its saved changes would be lost.
 
-Deleting a worktree's chat removes the worktree too. SideKick never removes a worktree while an agent works in it, or one it
+Deleting a worktree's last chat removes the worktree too. When the worktree has uncommitted files,
+SideKick first asks, naming how many would be lost; cancelling keeps the chat. Deleting a chat
+from the phone leaves such a worktree in the list, with no chat, instead of discarding its
+changes. If a project or worktree folder has been moved or deleted, a message in that chat says
+which folder is missing instead of starting a run. SideKick never removes a worktree while an agent works in it, or one it
 cannot prove it created: the folder must sit directly inside the repository's `.worktrees` folder or
 SideKick's storage, and be registered with Git. Removal goes through `git worktree remove`; there is no recursive-delete
 fallback. Links inside a worktree, such as a `node_modules` junction to a shared install, are

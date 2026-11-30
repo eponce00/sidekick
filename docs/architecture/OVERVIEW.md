@@ -860,7 +860,11 @@ private storage, `worktrees/<source project id>/<name>`, where every older workt
 acts only on folders it can prove it created: a direct child of one of those two folders, which
 must not itself be a link, and registration in `git worktree list`. Removal deletes links inside the
 worktree as links before `git worktree remove --force`, so a junction to a shared install never
-loses its target.
+loses its target. Deleting a chat (`deleteConversation`) asks the main process how many uncommitted
+files its last worktree would lose (`changesLostWithChat`, counting a set-aside snapshot's files
+too) and confirms with the trusted dialog before removing it; a caller with no confirmation, such
+as the phone, keeps a worktree that has changes. A restore that fails after `git worktree add`
+removes the half-written folder and leaves the worktree set aside.
 
 `src/main/services/workspaceOccupancy.ts` records the folder every writing run uses.
 `AgentRuntimeCoordinator.startConversation` checks and claims it in one step and refuses a run in a

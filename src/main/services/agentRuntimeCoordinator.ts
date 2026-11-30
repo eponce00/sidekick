@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'crypto'
+import { promises as fs } from 'fs'
 import { join } from 'path'
 import type {
   AgentArtifactDraft,
@@ -62,6 +63,7 @@ import { ArtifactInspector } from './artifactInspector'
 import { ProjectStore } from './projectStore'
 import { WorkspaceOccupancy } from './workspaceOccupancy'
 import type { WorkspaceOccupant } from '../../shared/worktrees'
+import type { ConversationProjectContext } from '../../shared/projects'
 import { globalRunSlots, providerRunsAtOnce, type QueuedRun } from '../../shared/runSlots'
 import { providerKindForInstance } from '../../shared/providerRegistry'
 import type {
@@ -109,6 +111,28 @@ interface IdleCompaction {
 function checkpointLabel(content: string): string {
   const normalized = content.replace(/\s+/g, ' ').trim()
   return normalized.length > 72 ? `${normalized.slice(0, 71)}…` : normalized || 'Agent changes'
+}
+
+/**
+ * Refuses a run whose project folders are gone, so it says which one instead of failing every tool
+ * call. A chat's own folder is made when the run starts.
+ */
+async function requireFoldersOnDisk(context: ConversationProjectContext): Promise<void> {
+  if (context.chatFolder) return
+  const folders = [context.workspaceRoot, ...context.folders.map(({ path }) => path)]
+  for (const folder of new Set(folders)) {
+    if (!folder) continue
+    const present = await fs.stat(folder).then(
+      (entry) => entry.isDirectory(),
+      () => false
+    )
+    if (present) continue
+    throw new Error(
+      context.worktreeId && folder === context.workspaceRoot
+        ? `This chat's worktree folder is missing: ${folder}. Remove the worktree in Worktrees to keep the chat's history.`
+        : `A project folder is missing: ${folder}. It may have been moved or deleted.`
+    )
+  }
 }
 
 export class AgentRuntimeCoordinator {
@@ -491,12 +515,11 @@ export class AgentRuntimeCoordinator {
     new ProjectStore(this.db).raiseConversation(input.conversationId)
     const preparingWorkspace = this.prepareWorkspace?.(input.conversationId)
     if (preparingWorkspace) await preparingWorkspace
+    const context = new ProjectStore(this.db).getConversationContext(input.conversationId)
+    await requireFoldersOnDisk(context)
     // Research only reads. Every other run may write, so it must not join a folder where another
     // agent is writing unless the caller explicitly chose to share it.
-    const writtenRoot =
-      input.mode === 'research'
-        ? null
-        : new ProjectStore(this.db).getConversationContext(input.conversationId).workspaceRoot
+    const writtenRoot = input.mode === 'research' ? null : context.workspaceRoot
     const claims: Array<() => void> = []
     const claimFolder = (workspaceRoot: string): void => {
       claims.push(

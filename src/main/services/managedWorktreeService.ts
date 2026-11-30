@@ -164,6 +164,13 @@ async function removeEmptySibling(repositoryRoot: string, worktreeRoot: string):
   if (sibling && samePath(dirname(resolve(worktreeRoot)), sibling)) await removeIfEmpty(sibling)
 }
 
+async function isFolder(path: string): Promise<boolean> {
+  return fs.stat(path).then(
+    (entry) => entry.isDirectory(),
+    () => false
+  )
+}
+
 /** A branch or commit given by the user, never an option Git could misread. */
 function validRef(ref: string): boolean {
   return /^[A-Za-z0-9._/@^~-]{1,200}$/.test(ref) && !ref.startsWith('-')
@@ -384,6 +391,35 @@ export class ManagedWorktreeService {
     }
   }
 
+  /** Uncommitted files a set-aside worktree's snapshot holds; they are lost with the snapshot. */
+  private async setAsideChangedFiles(row: ManagedWorktreeRow): Promise<number> {
+    if (!row.set_aside_at || !row.set_aside_head || !row.snapshot_commit) return 0
+    if (row.snapshot_commit === row.set_aside_head) return 0
+    try {
+      const files = await git(row.repository_root, [
+        'diff',
+        '--name-only',
+        row.set_aside_head,
+        row.snapshot_commit
+      ])
+      return files ? files.split('\n').filter(Boolean).length : 0
+    } catch {
+      return 0
+    }
+  }
+
+  /**
+   * How many files with uncommitted work deleting this chat would lose with its worktree: zero
+   * when other chats still use the worktree, when it is clean, or when its state cannot be read.
+   */
+  async changesLostWithChat(conversationId: string): Promise<number> {
+    const row = this.rowForConversation(conversationId)
+    if (!row || this.owners(row.id).some((owner) => owner.id !== conversationId)) return 0
+    if (row.set_aside_at) return this.setAsideChangedFiles(row)
+    const target = await this.managedTarget(row)
+    return target ? ((await this.gitStatus(row, target))?.changedFiles ?? 0) : 0
+  }
+
   private async summary(row: ManagedWorktreeRow): Promise<ManagedWorktreeSummary> {
     const source = this.projects.get(row.source_project_id)
     const target = row.set_aside_at ? null : await this.managedTarget(row)
@@ -398,6 +434,7 @@ export class ManagedWorktreeService {
       createdAt: row.created_at,
       lastUsedAt: row.last_used_at,
       setAsideAt: row.set_aside_at,
+      setAsideChangedFiles: await this.setAsideChangedFiles(row),
       owners: this.owners(row.id),
       status: target ? await this.gitStatus(row, target) : null
     }
@@ -559,10 +596,23 @@ export class ManagedWorktreeService {
       (await gitSucceeds(row.repository_root, ['worktree', 'add', target, branch]))
     if (!onBranch)
       await git(row.repository_root, ['worktree', 'add', '--detach', target, row.set_aside_head])
-    if (row.snapshot_commit !== row.set_aside_head) {
-      // Writes the snapshot's files, deletions included, then unstages them.
-      await git(target, ['read-tree', '--reset', '-u', row.snapshot_commit])
-      await git(target, ['reset', '--quiet'])
+    try {
+      if (row.snapshot_commit !== row.set_aside_head) {
+        // Writes the snapshot's files, deletions included, then unstages them.
+        await git(target, ['read-tree', '--reset', '-u', row.snapshot_commit])
+        await git(target, ['reset', '--quiet'])
+      }
+    } catch (error) {
+      // Half a folder would block every later try, so it goes again; the worktree stays set aside
+      // with its snapshot, and the next run restores it afresh.
+      for (const link of await findLinks(target).catch(() => [])) {
+        await unlinkWithoutFollowing(link).catch(() => undefined)
+      }
+      await git(row.repository_root, ['worktree', 'remove', '--force', target]).catch(
+        () => undefined
+      )
+      await removeEmptySibling(row.repository_root, target)
+      throw error
     }
     await git(row.repository_root, ['update-ref', '-d', `${SNAPSHOT_REF_PREFIX}${row.id}`]).catch(
       () => undefined
@@ -620,17 +670,26 @@ export class ManagedWorktreeService {
     if (parentWorktree)
       await this.serialized(parentWorktree.id, () => this.restoreNow(parentWorktree.id))
 
+    // A fork stays in its parent's repository, even if the project's primary folder has since
+    // moved to another one.
     let repositoryRoot: string
-    try {
-      repositoryRoot = await fs.realpath(
-        resolve(await git(source.folder_path, ['rev-parse', '--show-toplevel']))
+    let sourceSubdirectory: string
+    if (parentWorktree) {
+      repositoryRoot = parentWorktree.repository_root
+      sourceSubdirectory = relative(
+        parentWorktree.worktree_root,
+        parentWorktree.folder_path ?? parentWorktree.worktree_root
       )
-    } catch {
-      throw new Error('A worktree requires a Git project')
+    } else {
+      try {
+        repositoryRoot = await fs.realpath(
+          resolve(await git(source.folder_path, ['rev-parse', '--show-toplevel']))
+        )
+      } catch {
+        throw new Error('A worktree requires a Git project')
+      }
+      sourceSubdirectory = relative(repositoryRoot, await fs.realpath(resolve(source.folder_path)))
     }
-
-    const sourceFolder = await fs.realpath(resolve(source.folder_path))
-    const sourceSubdirectory = relative(repositoryRoot, sourceFolder)
     if (
       isAbsolute(sourceSubdirectory) ||
       sourceSubdirectory === '..' ||
@@ -867,11 +926,17 @@ export class ManagedWorktreeService {
     }
   }
 
-  /** Removes a worktree no chat uses any more, as when its last chat is deleted. */
-  async removeIfUnused(id: string): Promise<RemoveManagedWorktreeResult | null> {
+  /**
+   * Removes a worktree no chat uses any more, as when its last chat is deleted. `onlyIfClean`
+   * keeps one that holds uncommitted work, for the user to recover from Worktrees.
+   */
+  async removeIfUnused(
+    id: string,
+    options: { onlyIfClean?: boolean } = {}
+  ): Promise<RemoveManagedWorktreeResult | null> {
     if (!this.findRow(id) || this.owners(id).length) return null
     try {
-      return await this.serialized(id, () => this.removeNow(id))
+      return await this.serialized(id, () => this.removeNow(id, options))
     } catch (error) {
       console.warn('[Worktrees] Automatic cleanup skipped:', error)
       return null
@@ -896,24 +961,29 @@ export class ManagedWorktreeService {
     if (!row) return { removed: true }
     if (this.running(row.id))
       return { removed: false, reason: 'An agent is working in it. Stop it first.' }
+    if (options.onlyIfClean && row.set_aside_at && (await this.setAsideChangedFiles(row)))
+      return { removed: false, reason: 'It has changes, so it was kept for you to recover.' }
     if (!row.set_aside_at) {
       const exists = await fs.stat(row.worktree_root).then(
         (entry) => entry.isDirectory(),
         () => false
       )
-      if (exists) {
-        const target = await this.managedTarget(row)
-        if (!target)
-          return {
-            removed: false,
-            reason:
-              'SideKick cannot prove it created this folder, so it will not delete it. Remove it with Git yourself.'
-          }
+      const target = exists ? await this.managedTarget(row) : null
+      // Git cannot vouch for a folder when its repository was moved or deleted. The row goes and
+      // the folder stays where it is, for the user to deal with.
+      const repositoryGone = exists && !target && !(await isFolder(row.repository_root))
+      if (exists && !target && !repositoryGone)
+        return {
+          removed: false,
+          reason:
+            'SideKick cannot prove it created this folder, so it will not delete it. Remove it with Git yourself.'
+        }
+      if (target) {
         if (options.onlyIfClean && (await git(target, ['status', '--porcelain'])))
           return { removed: false, reason: 'It has changes, so it was kept for you to recover.' }
         for (const link of await findLinks(target)) await unlinkWithoutFollowing(link)
         await git(row.repository_root, ['worktree', 'remove', '--force', target])
-      } else {
+      } else if (!exists) {
         await git(row.repository_root, ['worktree', 'prune']).catch(() => undefined)
       }
     }
@@ -922,18 +992,43 @@ export class ManagedWorktreeService {
       () => undefined
     )
     await this.deleteBranchWithoutWork(row.repository_root, row.branch, row.base_ref)
-    // The folder is gone, so its chats keep their history as chats outside any project instead of
-    // silently working in the project folder.
+    // The folder is gone, so its chats keep their history as chats outside any project, working in
+    // their own folders. Their home stays the project they came from, so each can be dragged back,
+    // and the model is told it left.
+    const project = this.projects.get(row.source_project_id)
+    const chats = this.db
+      .prepare('SELECT id, project_id FROM conversations WHERE worktree_id = ?')
+      .all(row.id) as Array<{ id: string; project_id: string | null }>
     this.db.transaction(() => {
       this.db
         .prepare(
           `UPDATE conversations
            SET worktree_id = NULL, project_id = NULL,
                project_context_version = project_context_version + 1,
-               home_workspace_root = ?
+               home_workspace_root = COALESCE(home_workspace_root, ?),
+               home_project_name = COALESCE(home_project_name, ?)
            WHERE worktree_id = ?`
         )
-        .run(row.folder_path ?? row.worktree_root, row.id)
+        .run(
+          project?.folder_path ?? row.folder_path ?? row.worktree_root,
+          project?.name ?? null,
+          row.id
+        )
+      const movedAt = Date.now()
+      for (const chat of chats) {
+        if (!chat.project_id) continue
+        this.projects.insertTransition({
+          id: randomUUID(),
+          conversationId: chat.id,
+          fromProjectId: chat.project_id,
+          toProjectId: null,
+          fromProjectName: project?.name ?? null,
+          toProjectName: null,
+          fromWorkspaceRoot: project?.folder_path ?? null,
+          toWorkspaceRoot: null,
+          movedAt
+        })
+      }
       this.db.prepare('DELETE FROM managed_worktrees WHERE id = ?').run(row.id)
     })()
     return { removed: true }

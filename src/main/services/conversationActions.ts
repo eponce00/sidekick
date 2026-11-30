@@ -41,17 +41,30 @@ export function renameConversation(
 
 /**
  * Deletes a chat and its messages, and its own folder when it has one; a worktree its last chat
- * leaves behind goes too.
+ * leaves behind goes too. When that worktree holds uncommitted work, `confirmLoss` is asked with
+ * how many files would be lost, and the chat stays if the answer is no. Without one, the worktree
+ * stays, ownerless, for the user to recover from Worktrees.
  */
 export async function deleteConversation(
   db: Database.Database,
   worktrees: {
     worktreeIdFor: (conversationId: string) => string | null
-    removeIfUnused: (id: string) => Promise<RemoveManagedWorktreeResult | null>
+    changesLostWithChat: (conversationId: string) => Promise<number>
+    removeIfUnused: (
+      id: string,
+      options?: { onlyIfClean?: boolean }
+    ) => Promise<RemoveManagedWorktreeResult | null>
   },
-  conversationId: string
-): Promise<{ worktreeCleanup?: RemoveManagedWorktreeResult }> {
+  conversationId: string,
+  confirmLoss?: (files: number) => Promise<boolean>
+): Promise<{ worktreeCleanup?: RemoveManagedWorktreeResult; cancelled?: true }> {
   const worktreeId = worktrees.worktreeIdFor(conversationId)
+  const lostFiles = worktreeId ? await worktrees.changesLostWithChat(conversationId) : 0
+  let discardChanges = false
+  if (lostFiles > 0 && confirmLoss) {
+    if (!(await confirmLoss(lostFiles))) return { cancelled: true }
+    discardChanges = true
+  }
   db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(conversationId)
   db.prepare('DELETE FROM conversations WHERE id = ?').run(conversationId)
   try {
@@ -60,6 +73,8 @@ export async function deleteConversation(
     // The next start removes it.
     console.warn('[Conversations] Could not remove the chat’s folder:', error)
   }
-  const worktreeCleanup = worktreeId ? await worktrees.removeIfUnused(worktreeId) : null
+  const worktreeCleanup = worktreeId
+    ? await worktrees.removeIfUnused(worktreeId, { onlyIfClean: lostFiles > 0 && !discardChanges })
+    : null
   return worktreeCleanup ? { worktreeCleanup } : {}
 }

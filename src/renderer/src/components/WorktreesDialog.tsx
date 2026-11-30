@@ -157,8 +157,10 @@ export function WorktreesDialog({
                     >
                       <span>
                         Delete this folder
-                        {worktree.status?.changedFiles ? ' and its uncommitted changes' : ''}?
-                        Branches stay in the repository.
+                        {worktree.status?.changedFiles || worktree.setAsideChangedFiles
+                          ? ' and its uncommitted changes'
+                          : ''}
+                        ? Branches stay in the repository.
                       </span>
                       <button
                         type="button"

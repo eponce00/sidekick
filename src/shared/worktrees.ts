@@ -36,6 +36,8 @@ export interface ManagedWorktreeSummary {
    * is on disk. Its chat's next run brings it back as it was.
    */
   setAsideAt: number | null
+  /** Uncommitted files its snapshot holds while it is set aside; they are lost if it is removed. */
+  setAsideChangedFiles: number
   owners: ManagedWorktreeOwner[]
   /** Null when it is set aside, its folder is gone, or Git could not read it. */
   status: ManagedWorktreeGitStatus | null

@@ -306,8 +306,30 @@ describe('ManagedWorktreeService', () => {
           'SELECT project_id, worktree_id, home_workspace_root FROM conversations WHERE id = ?'
         )
         .get('chat-2')
-    ).toEqual({ project_id: null, worktree_id: null, home_workspace_root: project.folderPath })
+    ).toEqual({ project_id: null, worktree_id: null, home_workspace_root: source.folder_path })
+    // The model is told the chat left its project, and the chat can be dragged back into it.
+    expect(new ProjectStore(db).getConversationContext('chat-2').latestTransition).toMatchObject({
+      fromProjectId: source.id,
+      toProjectId: null,
+      fromProjectName: 'Example'
+    })
+    expect(() =>
+      new ProjectStore(db).moveConversation({ conversationId: 'chat-2', projectId: source.id })
+    ).not.toThrow()
     expect(await service.list()).toEqual([])
+  })
+
+  it('drops the row of a worktree whose repository is gone, leaving its folder', async () => {
+    const source = new ProjectStore(db).create(root, 'Example')
+    const service = new ManagedWorktreeService(db, storage)
+    const project = await service.create(source.id, 'Orphan')
+    db.prepare('UPDATE managed_worktrees SET repository_root = ? WHERE id = ?').run(
+      join(storage, 'moved-repository'),
+      project.id
+    )
+    expect(await service.remove(project.id)).toEqual({ removed: true })
+    expect(await service.list()).toEqual([])
+    await expect(access(project.folderPath)).resolves.toBeUndefined()
   })
 
   it('removes links inside a worktree without emptying their targets', async () => {
@@ -454,6 +476,82 @@ describe('ManagedWorktreeService', () => {
     db.prepare('DELETE FROM conversations WHERE id = ?').run('gone')
     expect((await service.removeIfUnused(worktree.id))?.removed).toBe(true)
     await expect(access(worktree.folderPath)).rejects.toThrow()
+  })
+
+  it('counts the uncommitted files a deleted chat would lose and can keep them', async () => {
+    const source = new ProjectStore(db).create(root, 'Example')
+    const service = new ManagedWorktreeService(db, storage, { maxOnDisk: 1 })
+    addChat(db, 'live', source.id)
+    const { worktree } = await service.createForConversation({ conversationId: 'live' })
+    expect(await service.changesLostWithChat('live')).toBe(0)
+    await writeFile(join(worktree.folderPath, 'draft.txt'), 'draft', 'utf8')
+    expect(await service.changesLostWithChat('live')).toBe(1)
+    addChat(db, 'sharing', source.id)
+    db.prepare('UPDATE conversations SET worktree_id = ? WHERE id = ?').run(worktree.id, 'sharing')
+    expect(await service.changesLostWithChat('live')).toBe(0)
+    db.prepare('DELETE FROM conversations WHERE id IN (?, ?)').run('live', 'sharing')
+    expect((await service.removeIfUnused(worktree.id, { onlyIfClean: true }))?.removed).toBe(false)
+    await expect(access(join(worktree.folderPath, 'draft.txt'))).resolves.toBeUndefined()
+
+    // A set-aside worktree's changes live in its snapshot, which removing it would delete.
+    addChat(db, 'aside', source.id)
+    const { worktree: older } = await service.createForConversation({ conversationId: 'aside' })
+    await writeFile(join(older.folderPath, 'saved.txt'), 'saved', 'utf8')
+    await service.create(source.id, 'Newer')
+    await service.settled()
+    expect((await service.list()).find(({ id }) => id === older.id)).toMatchObject({
+      setAsideChangedFiles: 1
+    })
+    expect(await service.changesLostWithChat('aside')).toBe(1)
+    db.prepare('DELETE FROM conversations WHERE id = ?').run('aside')
+    expect((await service.removeIfUnused(older.id, { onlyIfClean: true }))?.removed).toBe(false)
+    expect(await git(root, ['for-each-ref', 'refs/sidekick/worktrees'])).not.toBe('')
+  })
+
+  it('forks from its parent worktree even after the project moved to another repository', async () => {
+    const source = new ProjectStore(db).create(root, 'Example')
+    const service = new ManagedWorktreeService(db, storage)
+    const parent = await service.create(source.id, 'Parent')
+    await commitFile(parent.folderPath, 'parent.txt', 'parent\n')
+    const other = await mkdtemp(join(tmpdir(), 'sidekick-worktree-other-'))
+    try {
+      db.prepare('UPDATE projects SET folder_path = ? WHERE id = ?').run(other, source.id)
+      const child = await service.create(source.id, 'Child', { fromWorktreeId: parent.id })
+      expect(await readFile(join(child.folderPath, 'parent.txt'), 'utf8')).toBe('parent\n')
+    } finally {
+      await rm(other, { recursive: true, force: true })
+    }
+  })
+
+  it('leaves a worktree set aside, with no half-restored folder, when restoring fails', async () => {
+    const source = new ProjectStore(db).create(root, 'Example')
+    const service = new ManagedWorktreeService(db, storage, { maxOnDisk: 1 })
+    addChat(db, 'restoring', source.id)
+    const { worktree: older } = await service.createForConversation({
+      conversationId: 'restoring'
+    })
+    await writeFile(join(older.folderPath, 'draft.txt'), 'draft', 'utf8')
+    await service.create(source.id, 'Newer')
+    await service.settled()
+    const { snapshot_commit: snapshot } = db
+      .prepare('SELECT snapshot_commit FROM managed_worktrees WHERE id = ?')
+      .get(older.id) as { snapshot_commit: string }
+    db.prepare('UPDATE managed_worktrees SET snapshot_commit = ? WHERE id = ?').run(
+      '1'.repeat(40),
+      older.id
+    )
+    await expect(service.prepareConversation('restoring')).rejects.toThrow()
+    await expect(access(older.folderPath)).rejects.toThrow()
+    expect(await git(root, ['worktree', 'list', '--porcelain'])).not.toContain(
+      basename(older.folderPath)
+    )
+
+    db.prepare('UPDATE managed_worktrees SET snapshot_commit = ? WHERE id = ?').run(
+      snapshot,
+      older.id
+    )
+    await service.prepareConversation('restoring')
+    expect(await readFile(join(older.folderPath, 'draft.txt'), 'utf8')).toBe('draft')
   })
 
   it("starts a worktree from another worktree's branch, in the same project", async () => {

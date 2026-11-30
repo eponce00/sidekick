@@ -614,7 +614,7 @@ export class ProjectStore {
     )
   }
 
-  private insertTransition(transition: ConversationProjectTransition): void {
+  insertTransition(transition: ConversationProjectTransition): void {
     this.db
       .prepare(
         `INSERT INTO conversation_project_events

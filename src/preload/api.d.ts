@@ -121,6 +121,8 @@ interface ConversationsAPI {
   markRead: (id: string) => Promise<{ success: boolean }>
   delete: (id: string) => Promise<{
     success: boolean
+    /** The user declined to lose the uncommitted work in the chat's worktree; the chat stays. */
+    cancelled?: true
     worktreeCleanup?: import('../shared/worktrees').RemoveManagedWorktreeResult
   }>
   /** Removes a chat left without anything said in it; one that was used stays. */
