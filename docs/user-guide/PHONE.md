@@ -96,8 +96,9 @@ could tamper with the phone page as it loads; on public Wi-Fi, leave it off.
 - **Same Wi-Fi only.** The phone must be on the same network as the computer. Guest networks and
   some office networks keep devices apart, so phones cannot reach the computer there.
 - **The computer's address changed.** The phone remembers the address it paired at. When the
-  computer gets a new one, such as after sleep or a switch to another network, SideKick moves phone
-  access to it within about 15 seconds and shows a new code. Scan it, then remove the old entry from
+  computer loses it and gets another, such as after sleep or a switch to another network, SideKick
+  moves phone access to the new one within about 15 seconds and shows a new code. It stays where it
+  is while that address still works, even if another network connects. Scan it, then remove the old entry from
   **Paired phones**. Your router's address reservation keeps the address the same.
 - **The phone was removed** or its browser data was cleared: scan a new code.
 

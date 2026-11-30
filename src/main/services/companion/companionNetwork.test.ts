@@ -4,6 +4,7 @@ import {
   hostMatches,
   isDevelopmentPagePath,
   isLocalNetworkAddress,
+  localNetworkAddresses,
   originMatches,
   pickLocalNetworkAddress
 } from './companionNetwork'
@@ -47,6 +48,15 @@ describe('companion network checks', () => {
       })
     ).toBe('192.168.1.20')
     expect(pickLocalNetworkAddress({ 'vEthernet (WSL)': [ipv4('172.20.0.1')] })).toBeNull()
+  })
+
+  it('lists every reachable address, so one still assigned is not moved away from', () => {
+    expect(
+      localNetworkAddresses({
+        Ethernet: [ipv4('10.0.0.8')],
+        'Wi-Fi': [ipv4('192.168.1.20')]
+      })
+    ).toEqual(['192.168.1.20', '10.0.0.8'])
   })
 
   it('matches only its own host and origin', () => {

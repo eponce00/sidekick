@@ -31,6 +31,7 @@ import {
 import { CompanionDeviceStore } from '../services/companion/companionDeviceStore'
 import {
   isDevelopmentPagePath,
+  localNetworkAddresses,
   pickLocalNetworkAddress
 } from '../services/companion/companionNetwork'
 import { CompanionServer, type CompanionStaticFile } from '../services/companion/companionServer'
@@ -106,6 +107,7 @@ let companionApi: CompanionApi | null = null
 let devices: CompanionDeviceStore | null = null
 let startError: string | null = null
 let pendingChange: ReturnType<typeof setTimeout> | null = null
+let starting = false
 
 function deviceStore(): CompanionDeviceStore {
   devices ??= new CompanionDeviceStore(getDb(), {
@@ -432,6 +434,7 @@ async function setEnabled(enabled: boolean): Promise<CompanionStatus> {
     return companionStatus()
   }
   const target = companionServer()
+  starting = true
   try {
     const preferred = Number(getStore().get('companionPort', DEFAULT_PORT)) || DEFAULT_PORT
     const listening = await target.start(address, preferred, certificateFor(address))
@@ -440,6 +443,8 @@ async function setEnabled(enabled: boolean): Promise<CompanionStatus> {
   } catch (error) {
     console.warn('[Companion] Could not start:', error)
     startError = 'Phone access could not start on this network.'
+  } finally {
+    starting = false
   }
   notifyChanged()
   return companionStatus()
@@ -456,11 +461,12 @@ let movingAddress = false
  */
 async function followAddress(): Promise<void> {
   if (movingAddress || getStore().get('companionEnabled', false) !== true) return
-  const address = pickLocalNetworkAddress(networkInterfaces())
+  const addresses = localNetworkAddresses(networkInterfaces())
   const current = server?.listening?.address ?? null
-  if (!address || address === current) return
-  // Not listening yet is only worth a retry when the network was what was missing.
-  if (!current && startError !== NO_NETWORK_ERROR) return
+  // A phone paired at an address that still works keeps it, even when a preferred adapter appears.
+  if (!addresses.length || (current && addresses.includes(current))) return
+  // A start under way is left to finish; one that failed or found no network is tried again.
+  if (!current && starting) return
   movingAddress = true
   try {
     await setEnabled(true)
