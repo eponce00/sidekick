@@ -64,6 +64,53 @@ const previewSettings = {
       cwd: 'C:\\Projects\\sidekick-demo',
       approvalMode: 'prompt' as const,
       enabled: true
+    },
+    {
+      id: 'notion',
+      name: 'Notion',
+      transport: 'streamable-http' as const,
+      url: 'https://mcp.notion.com/mcp',
+      authentication: 'oauth' as const,
+      approvalMode: 'prompt' as const,
+      enabled: true,
+      catalogId: 'notion' as const
+    },
+    {
+      id: 'deepwiki',
+      name: 'DeepWiki',
+      transport: 'streamable-http' as const,
+      url: 'https://mcp.deepwiki.com/mcp',
+      authentication: 'none' as const,
+      approvalMode: 'reads-auto' as const,
+      enabled: true
+    }
+  ]
+}
+
+/** One connector in each state the Integrations page draws. */
+const previewMcpTools = {
+  ok: true,
+  tools: ['read_file', 'write_file', 'list_directory', 'search_files'].map((name) => ({
+    serverId: 'filesystem',
+    serverName: 'Workspace tools',
+    name,
+    inputSchema: {},
+    approvalMode: 'prompt' as const
+  })),
+  statuses: [
+    {
+      serverId: 'filesystem',
+      serverName: 'Workspace tools',
+      status: 'connected' as const,
+      toolCount: 4
+    },
+    { serverId: 'notion', serverName: 'Notion', status: 'needs_auth' as const, toolCount: 0 },
+    {
+      serverId: 'deepwiki',
+      serverName: 'DeepWiki',
+      status: 'error' as const,
+      toolCount: 0,
+      error: 'Connecting to MCP server DeepWiki timed out after 15 seconds.'
     }
   ]
 }
@@ -1329,10 +1376,10 @@ export function installBrowserApiMock(): void {
       }
     },
     mcp: {
-      listTools: async () => ({ ok: true, tools: [], statuses: [] }),
-      authenticate: async () => ({ ok: true, tools: [], statuses: [] }),
-      approve: async () => ({ ok: true, tools: [], statuses: [] }),
-      disconnect: async () => ({ ok: true, tools: [], statuses: [] })
+      listTools: async () => previewMcpTools,
+      authenticate: async () => previewMcpTools,
+      approve: async () => previewMcpTools,
+      disconnect: async () => previewMcpTools
     },
     permissions: {
       authorize: async (operation) => ({

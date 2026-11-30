@@ -1,29 +1,82 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Boxes, CircleAlert, Info, Plug, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import {
+  Boxes,
+  ChevronDown,
+  CircleAlert,
+  Globe,
+  Plug,
+  Plus,
+  RefreshCw,
+  SquareTerminal,
+  Trash2
+} from 'lucide-react'
 import { createCatalogMcpConfig, MCP_CONNECTOR_CATALOG } from '../../../shared/connectorCatalog'
-import { validateMcpServerConfig } from '../../../shared/mcp'
-import type { McpServerConfig, McpServerStatus } from '../../../shared/types'
+import {
+  joinCommandLine,
+  mcpConfigFromInput,
+  splitCommandLine,
+  validateMcpServerConfig
+} from '../../../shared/mcp'
+import type {
+  McpServerConfig,
+  McpServerStatus,
+  McpStdioServerConfig,
+  McpToolInfo
+} from '../../../shared/types'
 import { SettingsEmptyState, SettingsSection, SettingsSwitch } from './SettingsLayout'
 import './McpServerSettings.css'
-import { Select } from './Select'
 
 interface McpServerSettingsProps {
   servers: McpServerConfig[]
   onChange: (servers: McpServerConfig[]) => void
-  /** Why Save was refused, shown under the servers. */
+  /** Why Save was refused, shown under the connectors. */
   validationError?: string | null
 }
 
-function newServer(index: number): McpServerConfig {
-  return {
-    id: `server-${index + 1}`,
-    name: `MCP Server ${index + 1}`,
-    transport: 'stdio',
-    command: '',
-    args: [],
-    approvalMode: 'prompt',
-    enabled: false
+/** What a connector runs or contacts, on one line. */
+function connectorSummary(server: McpServerConfig): string {
+  if (server.transport === 'stdio') return joinCommandLine(commandParts(server))
+  try {
+    const url = new URL(server.url)
+    return url.host + (url.pathname === '/' ? '' : url.pathname)
+  } catch {
+    return server.url
   }
+}
+
+function commandParts(server: McpStdioServerConfig): string[] {
+  return server.command ? [server.command, ...(server.args ?? [])] : (server.args ?? [])
+}
+
+/** The program and its arguments as one line, the way they are pasted from a README. */
+function CommandLineField({
+  server,
+  onChange
+}: {
+  server: McpStdioServerConfig
+  onChange: (command: string, args: string[]) => void
+}): React.JSX.Element {
+  const parts = commandParts(server)
+  const [draft, setDraft] = useState(() => joinCommandLine(parts))
+  // The typed text stays as typed, trailing space and open quote included, while it still means
+  // the saved command.
+  const shown =
+    JSON.stringify(splitCommandLine(draft)) === JSON.stringify(parts)
+      ? draft
+      : joinCommandLine(parts)
+  return (
+    <input
+      className="mcp-code-input"
+      value={shown}
+      spellCheck={false}
+      placeholder="npx -y some-mcp-server"
+      onChange={(event) => {
+        setDraft(event.target.value)
+        const [command = '', ...args] = splitCommandLine(event.target.value)
+        onChange(command, args)
+      }}
+    />
+  )
 }
 
 export function McpServerSettings({
@@ -31,15 +84,20 @@ export function McpServerSettings({
   onChange,
   validationError: saveValidationError
 }: McpServerSettingsProps): React.JSX.Element {
-  const [statuses, setStatuses] = useState<McpServerStatus[]>([])
+  const [statuses, setStatuses] = useState<McpServerStatus[] | null>(null)
+  const [tools, setTools] = useState<McpToolInfo[]>([])
   const [checking, setChecking] = useState(false)
   const [actingOn, setActingOn] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [openIndex, setOpenIndex] = useState<number | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [pasted, setPasted] = useState('')
   const refreshStatuses = useCallback(async (): Promise<void> => {
     setChecking(true)
     try {
       const result = await window.api.mcp.listTools()
       setStatuses(result.statuses)
+      setTools(result.tools)
     } finally {
       setChecking(false)
     }
@@ -59,6 +117,7 @@ export function McpServerSettings({
             ? await window.api.mcp.approve(serverId)
             : await window.api.mcp.disconnect(serverId)
       setStatuses(result.statuses)
+      setTools(result.tools)
       // A cancelled approval is not an error; the status still says it needs approval.
       if (!result.ok && result.error) setActionError(result.error)
       else if (!result.ok && action !== 'approve') {
@@ -76,255 +135,250 @@ export function McpServerSettings({
   const update = (index: number, updater: (server: McpServerConfig) => McpServerConfig): void => {
     onChange(servers.map((server, itemIndex) => (itemIndex === index ? updater(server) : server)))
   }
+  const add = (server: McpServerConfig): void => {
+    onChange([...servers, server])
+    setOpenIndex(servers.length)
+    setAdding(false)
+    setPasted('')
+  }
+  const pastedConnector = mcpConfigFromInput(pasted, servers)
+  const suggestions = MCP_CONNECTOR_CATALOG.filter(
+    (connector) =>
+      !servers.some((server) => 'catalogId' in server && server.catalogId === connector.id)
+  )
 
   return (
     <SettingsSection
       icon={Boxes}
-      title="MCP servers"
-      description="Connectors give the agent tools from other apps and services. Local ones run as programs on this computer."
+      title="Connectors"
+      description="Tools from other apps and services, through MCP servers."
       actions={
         <>
           <button
             type="button"
-            className="settings-ghost-action is-small"
+            className="settings-ghost-action is-small is-icon"
             onClick={() => void refreshStatuses()}
             disabled={checking}
+            aria-label="Check connections"
+            title="Check connections"
           >
             <RefreshCw size={14} className={checking ? 'icon-spin' : ''} aria-hidden="true" />
-            Check saved servers
           </button>
           <button
             type="button"
             className="settings-secondary-action is-small"
-            onClick={() => onChange([...servers, newServer(servers.length)])}
+            aria-expanded={adding}
+            onClick={() => setAdding(!adding)}
           >
-            <Plus size={14} aria-hidden="true" /> Custom connector
+            <Plus size={14} aria-hidden="true" /> Add connector
           </button>
         </>
       }
     >
-      <div className="mcp-catalog">
-        <span className="mcp-catalog-label">Quick add</span>
-        <div className="mcp-catalog-options">
-          {MCP_CONNECTOR_CATALOG.map((connector) => (
-            <button
-              type="button"
-              key={connector.id}
-              onClick={() => onChange([...servers, createCatalogMcpConfig(connector.id, servers)])}
-            >
-              <Plus size={12} aria-hidden="true" /> {connector.name}
+      {adding && (
+        <form
+          className="mcp-add"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (pastedConnector) add(pastedConnector)
+          }}
+        >
+          <div className="mcp-add-line">
+            <input
+              className="mcp-code-input"
+              autoFocus
+              value={pasted}
+              spellCheck={false}
+              aria-label="Connector address or command"
+              placeholder="https://mcp.example.com/mcp  or  npx -y some-mcp-server"
+              onChange={(event) => setPasted(event.target.value)}
+            />
+            <button type="submit" className="settings-primary-action" disabled={!pastedConnector}>
+              Add
             </button>
-          ))}
-        </div>
-      </div>
-      {servers.length === 0 && (
+          </div>
+          <p className="mcp-hint">
+            Paste a connector&apos;s web address, or the command that starts it on this computer.
+          </p>
+          {suggestions.length > 0 && (
+            <div className="mcp-suggestions">
+              <span>Or pick one</span>
+              {suggestions.map((connector) => (
+                <button
+                  type="button"
+                  key={connector.id}
+                  onClick={() => add(createCatalogMcpConfig(connector.id, servers))}
+                >
+                  <Plus size={12} aria-hidden="true" /> {connector.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </form>
+      )}
+      {servers.length === 0 && !adding && (
         <SettingsEmptyState
           icon={Plug}
-          title="No MCP servers yet"
-          description="SideKick works without them. Add an official connector above, or your own for any MCP server."
+          title="No connectors yet"
+          description="SideKick works without them. Add one to give the agent tools from another app."
         />
       )}
       {servers.map((server, index) => {
-        const validId = /^[a-zA-Z0-9_-]+$/.test(server.id)
-        const validationError = server.enabled === false ? null : validateMcpServerConfig(server)
-        const status = statuses.find((item) => item.serverId === server.id)
-        const oauth = server.transport === 'streamable-http' && server.authentication === 'oauth'
+        const enabled = server.enabled !== false
+        const validationError = enabled ? validateMcpServerConfig(server) : null
+        const status = statuses?.find((item) => item.serverId === server.id)
+        const remote = server.transport === 'streamable-http'
+        const oauth = remote && server.authentication === 'oauth'
+        const open = openIndex === index
+        const busy = actingOn === server.id
+        const serverTools = tools.filter((tool) => tool.serverId === server.id)
+        const Icon = remote ? Globe : SquareTerminal
+        const name = server.name || 'Untitled connector'
         return (
-          <div className="mcp-server-card" key={`${server.id}-${index}`}>
-            <div className="mcp-server-header">
-              <SettingsSwitch
-                checked={server.enabled !== false}
-                label={`Enable ${server.name || 'this server'}`}
-                onChange={(enabled) => update(index, (current) => ({ ...current, enabled }))}
-              />
-              <strong className="mcp-server-name">{server.name || 'Untitled server'}</strong>
-              {server.transport === 'streamable-http' && server.catalogId && (
-                <span className="mcp-official-badge">Official</span>
-              )}
-              {status && (
-                <span className={`mcp-status mcp-status-${status.status}`} title={status.error}>
-                  <i aria-hidden="true" />
-                  {status.status === 'connected'
-                    ? `Connected · ${status.toolCount} tools`
-                    : status.status === 'needs_auth'
-                      ? 'Sign-in required'
-                      : status.status === 'needs_approval'
-                        ? 'Needs approval'
-                        : status.status === 'disabled'
-                          ? 'Disabled'
-                          : 'Connection error'}
+          <div className={`mcp-connector${open ? ' is-open' : ''}`} key={`${server.id}-${index}`}>
+            <div className="mcp-connector-row">
+              <button
+                type="button"
+                className="mcp-connector-main"
+                aria-expanded={open}
+                onClick={() => setOpenIndex(open ? null : index)}
+              >
+                <span className="mcp-connector-icon" aria-hidden="true">
+                  <Icon size={16} />
                 </span>
-              )}
-              <span className="mcp-server-actions">
-                {status?.status === 'needs_approval' && server.enabled && (
-                  <button
-                    type="button"
-                    className="settings-secondary-action is-small"
-                    disabled={actingOn === server.id}
-                    onClick={() => void runAuthAction(server.id, 'approve')}
-                    title="Review exactly what this connector runs, then allow it"
-                  >
-                    {actingOn === server.id ? 'Waiting…' : 'Review and allow'}
-                  </button>
-                )}
-                {oauth && status?.status === 'needs_auth' && server.enabled && (
-                  <button
-                    type="button"
-                    className="settings-secondary-action is-small"
-                    disabled={actingOn === server.id}
-                    onClick={() => void runAuthAction(server.id, 'connect')}
-                  >
-                    {actingOn === server.id ? 'Opening…' : 'Connect'}
-                  </button>
-                )}
-                {oauth && status?.status === 'connected' && (
-                  <button
-                    type="button"
-                    className="settings-secondary-action is-small"
-                    disabled={actingOn === server.id}
-                    onClick={() => void runAuthAction(server.id, 'disconnect')}
-                  >
-                    Disconnect
-                  </button>
-                )}
+                <span className="mcp-connector-copy">
+                  <strong>
+                    {name}
+                    {remote && server.catalogId && <em>Official</em>}
+                  </strong>
+                  <small>{connectorSummary(server) || 'Not set up yet'}</small>
+                </span>
+              </button>
+              {validationError ? (
+                <span className="mcp-status mcp-status-error">
+                  <i aria-hidden="true" />
+                  Needs a fix
+                </span>
+              ) : !enabled ? null : status?.status === 'needs_approval' ? (
                 <button
                   type="button"
-                  className="settings-ghost-action is-small is-icon settings-remove-action"
-                  onClick={() => onChange(servers.filter((_, itemIndex) => itemIndex !== index))}
-                  aria-label={`Remove ${server.name}`}
-                  title="Remove server"
+                  className="settings-secondary-action is-small"
+                  disabled={busy}
+                  onClick={() => void runAuthAction(server.id, 'approve')}
+                  title="Review exactly what this connector runs, then allow it"
                 >
-                  <Trash2 size={14} />
+                  {busy ? 'Waiting…' : 'Review and allow'}
                 </button>
-              </span>
+              ) : status?.status === 'needs_auth' && oauth ? (
+                <button
+                  type="button"
+                  className="settings-secondary-action is-small"
+                  disabled={busy}
+                  onClick={() => void runAuthAction(server.id, 'connect')}
+                >
+                  {busy ? 'Opening…' : 'Sign in'}
+                </button>
+              ) : status?.status === 'needs_auth' ? (
+                <span className="mcp-status mcp-status-needs_auth">
+                  <i aria-hidden="true" />
+                  Needs sign-in
+                </span>
+              ) : status?.status === 'connected' ? (
+                <span className="mcp-status mcp-status-connected">
+                  <i aria-hidden="true" />
+                  {status.toolCount === 1 ? '1 tool' : `${status.toolCount} tools`}
+                </span>
+              ) : status?.status === 'connecting' ? (
+                <span className="mcp-status">Connecting…</span>
+              ) : status && status.status !== 'disabled' ? (
+                <span className="mcp-status mcp-status-error" title={status.error}>
+                  <i aria-hidden="true" />
+                  Can&apos;t connect
+                </span>
+              ) : statuses && !status ? (
+                <span className="mcp-status">Save to connect</span>
+              ) : null}
+              <SettingsSwitch
+                checked={enabled}
+                label={`Use ${name}`}
+                onChange={(next) => update(index, (current) => ({ ...current, enabled: next }))}
+              />
+              <button
+                type="button"
+                className="settings-ghost-action is-small is-icon mcp-connector-toggle"
+                aria-label={open ? `Hide ${name} details` : `Show ${name} details`}
+                aria-expanded={open}
+                onClick={() => setOpenIndex(open ? null : index)}
+              >
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
             </div>
-            <div className="mcp-server-grid">
-              <label>
-                Display name
-                <input
-                  value={server.name}
-                  onChange={(event) =>
-                    update(index, (current) => ({ ...current, name: event.target.value }))
-                  }
-                  placeholder="Filesystem tools"
-                />
-              </label>
-              <label>
-                Server ID
-                <input
-                  value={server.id}
-                  className={validId ? '' : 'input-error'}
-                  onChange={(event) =>
-                    update(index, (current) => ({ ...current, id: event.target.value }))
-                  }
-                  placeholder="filesystem"
-                />
-              </label>
-              <label>
-                Connection
-                <Select
-                  value={server.transport}
-                  onChange={(event) => {
-                    const nextTransport = event.target.value
-                    update(index, (current) => {
-                      const base = {
-                        id: current.id,
-                        name: current.name,
-                        approvalMode: current.approvalMode,
-                        enabled: current.enabled
-                      }
-                      return nextTransport === 'streamable-http'
-                        ? {
-                            ...base,
-                            transport: 'streamable-http',
-                            url: '',
-                            authentication: 'oauth'
-                          }
-                        : { ...base, transport: 'stdio', command: '', args: [] }
-                    })
-                  }}
-                >
-                  <option value="stdio">Local process</option>
-                  <option value="streamable-http">Remote HTTPS</option>
-                </Select>
-              </label>
-              <label>
-                Approval
-                <Select
-                  value={server.approvalMode}
-                  onChange={(event) =>
-                    update(index, (current) => ({
-                      ...current,
-                      approvalMode: event.target.value as McpServerConfig['approvalMode']
-                    }))
-                  }
-                >
-                  <option value="prompt">Always ask</option>
-                  <option value="reads-auto">Auto-approve safe reads</option>
-                </Select>
-              </label>
-              {server.transport === 'stdio' ? (
-                <>
-                  <label className="mcp-wide">
-                    Command
-                    <input
-                      value={server.command ?? ''}
-                      onChange={(event) =>
-                        update(index, (current) =>
-                          current.transport === 'stdio'
-                            ? { ...current, command: event.target.value }
-                            : current
-                        )
-                      }
-                      placeholder="npx"
-                    />
-                  </label>
-                  <label className="mcp-wide">
-                    Arguments (one per line)
-                    <textarea
-                      rows={3}
-                      value={(server.args ?? []).join('\n')}
-                      onChange={(event) =>
-                        update(index, (current) =>
-                          current.transport === 'stdio'
-                            ? {
-                                ...current,
-                                args: event.target.value.split('\n').filter((arg) => arg.length > 0)
-                              }
-                            : current
-                        )
-                      }
-                      placeholder={'-y\nsome-mcp-server'}
-                    />
-                  </label>
-                  <label className="mcp-wide">
-                    Working directory (optional)
-                    <input
-                      value={server.cwd ?? ''}
-                      onChange={(event) =>
-                        update(index, (current) =>
-                          current.transport === 'stdio'
-                            ? { ...current, cwd: event.target.value || undefined }
-                            : current
-                        )
-                      }
-                      placeholder="/path/to/server"
-                    />
-                  </label>
-                  {server.envKeys?.length ? (
-                    <p className="mcp-wide mcp-env-note">
-                      Environment: {server.envKeys.join(', ')}. Values are stored encrypted and
-                      never shown; change them with <code>sidekick mcp add --replace</code>.
+            {open && (
+              <div className="mcp-connector-details">
+                {[validationError, status?.status === 'error' ? status.error : null]
+                  .filter(Boolean)
+                  .map((message) => (
+                    <p key={message} className="settings-note error">
+                      <CircleAlert size={14} aria-hidden="true" />
+                      {message}
                     </p>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <label className="mcp-wide">
-                    MCP endpoint
+                  ))}
+                <label className="mcp-field">
+                  <span>Name</span>
+                  <input
+                    value={server.name}
+                    placeholder="Filesystem"
+                    onChange={(event) =>
+                      update(index, (current) => ({ ...current, name: event.target.value }))
+                    }
+                  />
+                </label>
+                {server.transport === 'stdio' ? (
+                  <>
+                    <label className="mcp-field">
+                      <span>Command</span>
+                      <CommandLineField
+                        server={server}
+                        onChange={(command, args) =>
+                          update(index, (current) =>
+                            current.transport === 'stdio' ? { ...current, command, args } : current
+                          )
+                        }
+                      />
+                    </label>
+                    <label className="mcp-field">
+                      <span>
+                        Folder to run in <em>optional</em>
+                      </span>
+                      <input
+                        className="mcp-code-input"
+                        value={server.cwd ?? ''}
+                        spellCheck={false}
+                        onChange={(event) =>
+                          update(index, (current) =>
+                            current.transport === 'stdio'
+                              ? { ...current, cwd: event.target.value || undefined }
+                              : current
+                          )
+                        }
+                      />
+                    </label>
+                    {server.envKeys?.length ? (
+                      <p className="mcp-hint">
+                        Environment: {server.envKeys.join(', ')}. Values are stored encrypted and
+                        never shown; change them with <code>sidekick mcp add --replace</code>.
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <label className="mcp-field">
+                    <span>Address</span>
                     <input
+                      className="mcp-code-input"
                       value={server.url}
+                      spellCheck={false}
                       disabled={Boolean(server.catalogId)}
+                      placeholder="https://mcp.example.com/mcp"
                       onChange={(event) =>
                         update(index, (current) =>
                           current.transport === 'streamable-http'
@@ -332,37 +386,80 @@ export function McpServerSettings({
                             : current
                         )
                       }
-                      placeholder="https://connect.example.com/mcp"
                     />
                   </label>
-                  <label className="mcp-wide">
-                    Authentication
-                    <Select
-                      value={server.authentication}
-                      disabled={Boolean(server.catalogId)}
-                      onChange={(event) =>
+                )}
+                {server.transport === 'streamable-http' && !server.catalogId && (
+                  <label className="mcp-option">
+                    <span>
+                      <strong>Sign in to this connector</strong>
+                      <small>For one that opens a sign-in page in your browser.</small>
+                    </span>
+                    <SettingsSwitch
+                      checked={server.authentication === 'oauth'}
+                      onChange={(checked) =>
                         update(index, (current) =>
                           current.transport === 'streamable-http'
-                            ? {
-                                ...current,
-                                authentication: event.target.value as 'none' | 'oauth'
-                              }
+                            ? { ...current, authentication: checked ? 'oauth' : 'none' }
                             : current
                         )
                       }
-                    >
-                      <option value="oauth">OAuth sign-in</option>
-                      <option value="none">No authentication</option>
-                    </Select>
+                    />
                   </label>
-                </>
-              )}
-            </div>
-            {validationError && (
-              <p className="settings-note error mcp-server-error">
-                <CircleAlert size={14} aria-hidden="true" />
-                {validationError}
-              </p>
+                )}
+                <label className="mcp-option">
+                  <span>
+                    <strong>Run read-only tools without asking</strong>
+                    <small>SideKick still asks before a tool that can change something.</small>
+                  </span>
+                  <SettingsSwitch
+                    checked={server.approvalMode === 'reads-auto'}
+                    onChange={(checked) =>
+                      update(index, (current) => ({
+                        ...current,
+                        approvalMode: checked ? 'reads-auto' : 'prompt'
+                      }))
+                    }
+                  />
+                </label>
+                {serverTools.length > 0 && (
+                  <div className="mcp-tools">
+                    <span>Tools</span>
+                    <ul>
+                      {serverTools.map((tool) => (
+                        <li key={tool.name} title={tool.description}>
+                          {tool.name}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <div className="mcp-connector-footer">
+                  <span className="mcp-hint">
+                    ID <code>{server.id}</code>
+                  </span>
+                  {oauth && status?.status === 'connected' && (
+                    <button
+                      type="button"
+                      className="settings-ghost-action is-small"
+                      disabled={busy}
+                      onClick={() => void runAuthAction(server.id, 'disconnect')}
+                    >
+                      Sign out
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="settings-ghost-action is-small is-flush-end settings-remove-action"
+                    onClick={() => {
+                      onChange(servers.filter((_, itemIndex) => itemIndex !== index))
+                      setOpenIndex(null)
+                    }}
+                  >
+                    <Trash2 size={14} aria-hidden="true" /> Remove
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         )
@@ -373,11 +470,6 @@ export function McpServerSettings({
           {message}
         </p>
       ))}
-      <p className="settings-note">
-        <Info size={14} aria-hidden="true" />
-        Remote connectors require HTTPS except on this Mac. Authentication is detected safely; OAuth
-        sign-in will use the encrypted connector vault.
-      </p>
     </SettingsSection>
   )
 }
