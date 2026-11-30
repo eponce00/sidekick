@@ -239,12 +239,6 @@ interface SkillsAPI {
   openFolder: () => Promise<{ success: boolean; error?: string }>
 }
 
-interface PermissionsAPI {
-  authorize: (
-    operation: import('../shared/permissions').PermissionOperation
-  ) => Promise<import('../shared/permissions').PermissionAuthorization>
-}
-
 interface WindowAPI {
   minimize: () => void
   maximize: () => void
@@ -376,11 +370,8 @@ interface WorkspaceAPI {
     matchCount: number
     matchedFiles: string[]
   }>
-  trashFile: (
-    workspaceRoot: string,
-    filePath: string,
-    authorization: import('../shared/types').WorkspaceMutationAuthorization
-  ) => Promise<{ ok: boolean; error?: string }>
+  /** Asks first unless the permission mode is Full access. */
+  trashFile: (workspaceRoot: string, filePath: string) => Promise<{ ok: boolean; error?: string }>
   /** Whether Git could be run when last checked, or now if told to look again. */
   gitAvailable: (lookAgain?: boolean) => Promise<boolean>
   /** Asks the user, then gets Git onto this computer. */
@@ -402,10 +393,12 @@ interface WorkspaceAPI {
     captureVersion?: number
     error?: string
   }>
-  /** Puts project folders back to History points together: all of them, or none. */
+  /**
+   * Puts project folders back to History points together: all of them, or none. Asks first
+   * unless the permission mode is Full access.
+   */
   restoreHistory: (
-    targets: import('../shared/workspaceHistory').HistoryRestoreTarget[],
-    authorization: import('../shared/types').CheckpointMutationAuthorization
+    targets: import('../shared/workspaceHistory').HistoryRestoreTarget[]
   ) => Promise<import('../shared/workspaceHistory').HistoryMutationResult>
   openFolder: (folderPath: string, workspaceRoot?: string) => Promise<void>
   openFile: (filePath: string, workspaceRoot?: string) => Promise<void>
@@ -458,7 +451,6 @@ export interface DesktopApi {
   userTerminal: import('../shared/userTerminals').UserTerminalAPI
   mcp: McpAPI
   skills: SkillsAPI
-  permissions: PermissionsAPI
   browserNetwork: import('../shared/browserNetwork').BrowserNetworkAPI
   browserLibrary: import('../shared/browserLibrary').BrowserLibraryAPI
   credentials: import('../shared/credentials').CredentialsAPI
