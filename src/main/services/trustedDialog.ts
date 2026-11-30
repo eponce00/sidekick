@@ -394,6 +394,8 @@ async function presentTrusted(
       const [kind, first, second] = url.slice(RESPONSE_SCHEME.length).split('/')
       if (kind === 'size') {
         reported = true
+        // A page event can arrive after this window, or the app window, was closed.
+        if (window.isDestroyed() || parent.isDestroyed()) return
         // Fit the window to the card, centred over the app a little above the middle.
         const height = Math.min(Math.max(Number(first) || 200, 120) + 20, 640)
         const bounds = parent.getBounds()

@@ -375,7 +375,8 @@ export class ComputerUseHighlight {
         if (!url.startsWith(TEACH_SCHEME)) return
         const [kind, height] = url.slice(TEACH_SCHEME.length).split('/')
         if (kind === 'next' || kind === 'exit') return finish(kind)
-        if (kind !== 'size') return
+        // A page event can arrive after its window was closed, and a closed window throws.
+        if (kind !== 'size' || window.isDestroyed()) return
         window.setBounds(this.teachBounds(anchor, Math.max(Number(height) || 120, 80) + 20))
         if (!window.isVisible()) window.showInactive()
       })

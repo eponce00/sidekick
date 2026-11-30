@@ -45,7 +45,10 @@ vi.mock('electron', () => ({
       destroy: record.destroy,
       isVisible: () => false,
       show: vi.fn(),
-      setBounds: vi.fn(),
+      // As in Electron, a window that was closed throws when asked to move.
+      setBounds: vi.fn(() => {
+        if (destroyed) throw new TypeError('Object has been destroyed')
+      }),
       loadURL: vi.fn(() => dialogLoads.shift() ?? Promise.resolve())
     })
   }),
@@ -327,5 +330,13 @@ describe('SideKick-styled trusted dialog', () => {
     expect(dialogs[0].destroy).not.toHaveBeenCalled()
     dialogs[0].navigate('sidekick-dialog:respond/1/0')
     await expect(answer).resolves.toEqual({ response: 1, checkboxChecked: false })
+  })
+
+  it('ignores a size report that arrives after the dialog closed', async () => {
+    const answer = showTrustedDialog(appWindow() as unknown as BrowserWindow, settingsOptions)
+    await settle()
+    dialogs[0].navigate('sidekick-dialog:respond/1/0')
+    await answer
+    expect(() => dialogs[0].navigate('sidekick-dialog:size/200')).not.toThrow()
   })
 })
