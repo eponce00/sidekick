@@ -131,6 +131,8 @@ export function showAttentionToast(request: AttentionToastRequest): () => void {
     const [kind, value] = url.slice(SCHEME.length).split('/')
     if (kind === 'size') {
       reported = true
+      // A page event can arrive after its window was closed, and a closed window throws.
+      if (window.isDestroyed()) return
       const height = Math.min(Math.max(Number(value) || 100, 60) + 20, 260)
       const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
       window.setBounds({
