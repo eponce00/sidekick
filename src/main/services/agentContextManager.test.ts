@@ -463,9 +463,12 @@ describe('AgentContextManager', () => {
       { role: 'user', content: 'An earlier request.' },
       call('t0'),
       { role: 'tool', tool_call_id: 't0', content: list('Abandoned plan') },
+      { role: 'assistant', content: 'Stopped there.' },
       { role: 'user', content: 'Fix the parser.' },
       call('t1'),
       { role: 'tool', tool_call_id: 't1', content: list(forged) },
+      // Steered in while the agent works: the same run, so its list still counts.
+      { role: 'user', content: 'Also keep the old error messages.' },
       call('t2'),
       {
         role: 'tool',

@@ -188,6 +188,28 @@ function latestRequestIndex(messages: readonly ProviderChatMessage[]): number {
   return -1
 }
 
+/**
+ * Where the current run began: the last request the user sent after the agent had finished a
+ * reply. A message steered in while the agent works arrives after a tool result instead, and is
+ * part of the same run, so the run's todo list still counts after it.
+ */
+function runStartIndex(messages: readonly ProviderChatMessage[]): number {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]
+    if (message.role !== 'user' || isHarnessMessage(message)) continue
+    let previous = index - 1
+    while (
+      previous >= 0 &&
+      messages[previous].role === 'user' &&
+      (isHarnessMessage(messages[previous]) || isProjectInstructionsMessage(messages[previous]))
+    )
+      previous--
+    const before = messages[previous]
+    if (!before || (before.role === 'assistant' && !before.tool_calls?.length)) return index
+  }
+  return 0
+}
+
 const RESTORED_OPEN = '<sidekick_restored_context trust="app-policy">'
 const RESTORED_CLOSE = '</sidekick_restored_context>'
 const TODO_OPEN = '<todo_list>'
@@ -272,12 +294,12 @@ function restoredContextMessage(
   summarized: readonly ProviderChatMessage[],
   kept: readonly ProviderChatMessage[],
   contextLength: number,
-  requestIndex: number
+  runStart: number
 ): ProviderChatMessage | null {
-  // The latest request starts the run: an earlier request's list is not this run's plan. When the
-  // request is among the kept messages, everything summarized is older.
-  const before = restorableContext(summarized, Math.max(0, requestIndex))
-  const after = restorableContext(kept, Math.max(0, latestRequestIndex(kept)))
+  // An earlier run's list is not this run's plan. `runStart` indexes the summarized messages
+  // followed by the kept ones, so when the run began among the kept, everything summarized is older.
+  const before = restorableContext(summarized, runStart)
+  const after = restorableContext(kept, Math.max(0, runStart - summarized.length))
   const parts: string[] = []
   if (before.todo && !after.todo) {
     parts.push(
@@ -748,7 +770,7 @@ export class AgentContextManager implements AgentKernelContextManager {
       compactedMessages,
       recent,
       this.options.contextLength,
-      requestIndex
+      runStartIndex(conversation)
     )
     return {
       messages: [
