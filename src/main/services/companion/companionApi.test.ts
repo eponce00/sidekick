@@ -362,7 +362,7 @@ describe('CompanionApi', () => {
     ).toEqual([{ id: 'u1', content: 'Fix it better' }])
   })
 
-  it('still answers again when the files cannot go back, as the window does', async () => {
+  it('stops before deleting anything or starting a run when the files cannot go back', async () => {
     const { call, db, chat, deps } = setup({
       restoreFiles: vi.fn(async () => {
         throw new Error('Not allowed')
@@ -379,10 +379,11 @@ describe('CompanionApi', () => {
       checkpoint: 'ddddddd4',
       folder: 'C:/code/sidekick'
     })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    await call('chat.retry', { conversationId: chat.id, messageId: 'a1' })
-    warn.mockRestore()
-    expect(deps.startRun).toHaveBeenCalled()
+    await expect(call('chat.retry', { conversationId: chat.id, messageId: 'a1' })).rejects.toThrow(
+      /Not allowed/
+    )
+    expect(deps.startRun).not.toHaveBeenCalled()
+    expect(db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 2 })
   })
 
   it('refuses to retry while a run works, across a goal, or with an empty edit', async () => {
@@ -630,6 +631,23 @@ describe('CompanionApi', () => {
     const before = (db.prepare('SELECT COUNT(*) AS n FROM conversations').get() as { n: number }).n
     await expect(call('chat.send', { text: 'x', images: [{ uploadId: 'nope' }] })).rejects.toThrow()
     expect(db.prepare('SELECT COUNT(*) AS n FROM conversations').get()).toEqual({ n: before })
+  })
+
+  it('leaves no new chat behind when it has no model or its first run does not start', async () => {
+    const noModel = setup({ resolveModel: vi.fn(() => null) })
+    const count = (db: typeof noModel.db): unknown =>
+      db.prepare('SELECT COUNT(*) AS n FROM conversations').get()
+    const before = count(noModel.db)
+    await expect(noModel.call('chat.send', { text: 'Plan a trip' })).rejects.toThrow(/no model/)
+    expect(count(noModel.db)).toEqual(before)
+    const failing = setup({
+      startRun: vi.fn(async () => {
+        throw new Error('Start failed')
+      })
+    })
+    await expect(failing.call('chat.send', { text: 'Plan a trip' })).rejects.toThrow(/Start failed/)
+    expect(count(failing.db)).toEqual(before)
+    expect(failing.db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 0 })
   })
 
   it('refuses empty or oversized messages, unknown chats, and chats without a model', async () => {
