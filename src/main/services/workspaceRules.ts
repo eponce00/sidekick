@@ -41,7 +41,10 @@ export async function readGlobalInstructions(home = homedir()): Promise<GlobalIn
   }
 }
 
-/** Blank text removes the file, so an empty box adds nothing to the agent's context. */
+/**
+ * Blank text empties the file instead of deleting it, so it keeps shadowing a lower-priority global
+ * file that would otherwise take effect; an empty file adds nothing to the agent's context.
+ */
 export async function writeGlobalInstructions(
   text: string,
   home = homedir()
@@ -50,16 +53,8 @@ export async function writeGlobalInstructions(
     throw new Error(`Custom instructions can be at most ${MAX_RULE_FILE_CHARS} characters.`)
   }
   const path = await globalInstructionsFile(home)
-  if (text.trim()) {
-    await fs.mkdir(dirname(path), { recursive: true })
-    await fs.writeFile(path, text, 'utf8')
-  } else if (dirname(path) === join(home, '.sidekick')) {
-    await fs.rm(path, { force: true })
-  } else {
-    // A file outside SideKick's own folder may be read by other tools too, so it is emptied, not
-    // removed; an empty file adds nothing to the agent's context either way.
-    await fs.writeFile(path, '', 'utf8')
-  }
+  await fs.mkdir(dirname(path), { recursive: true })
+  await fs.writeFile(path, text.trim() ? text : '', 'utf8')
   instructionFileCache.delete(resolve(path))
   return readGlobalInstructions(home)
 }
@@ -184,7 +179,7 @@ export async function loadWorkspaceRules(
   for (const candidate of candidates) {
     try {
       const loaded = await readInstructionFile(candidate.path)
-      if (!loaded.isFile) continue
+      if (!loaded.isFile || !loaded.content.trim()) continue
 
       let content = loaded.content
       let sourceTruncated = false
