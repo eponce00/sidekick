@@ -1,7 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from 'path'
 import { app } from 'electron'
 import { getDb, getStore } from './state'
-import { assertPathInside } from '../utils/paths'
 import { chatIdForFolder, ensureChatFolder } from '../services/chatFolders'
 
 const APP_ROOT = resolve(app.getAppPath())
@@ -121,9 +120,4 @@ export function assertNotAppFolder(folderPath: string): void {
   if (candidate === APP_ROOT || candidate.startsWith(APP_ROOT + sep)) {
     throw new Error('Security: the workspace cannot be the app installation directory')
   }
-}
-
-/** Path-traversal guard: ensures filePath is inside workspaceRoot. */
-export function assertInsideWorkspace(filePath: string, workspaceRoot: string): void {
-  assertPathInside(workspaceRoot, filePath)
 }
