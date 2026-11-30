@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CompanionAPI, CompanionStatus } from '../../../shared/companion'
-import { companionErrorMessage } from '../utils/phoneCompanion'
+import { ipcErrorMessage } from '../utils/ipcError'
 
 export interface PhoneCompanion {
   status: CompanionStatus | null
@@ -44,7 +44,7 @@ export function usePhoneCompanionStatus(): PhoneCompanion | null {
       setActionError(null)
       void action(api)
         .then(setStatus)
-        .catch((error) => setActionError(companionErrorMessage(error)))
+        .catch((error) => setActionError(ipcErrorMessage(error)))
         .finally(() => setBusy(false))
     },
     [api]
