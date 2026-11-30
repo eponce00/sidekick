@@ -257,7 +257,8 @@ interface ChatInputProps {
   instructionSources?: string[]
   instructionsTruncated?: boolean
   instructionError?: string
-  promptRefinementHistory?: PromptRefinementHistorySelection
+  /** Read when refine runs, so the history is not rebuilt on every streamed update. */
+  getPromptRefinementHistory?: () => PromptRefinementHistorySelection
   /** This conversation's earlier prompts, oldest first, read when ArrowUp recalls one. */
   getPromptHistory?: () => readonly PromptHistoryEntry[]
   showScrollToBottom?: boolean
@@ -350,7 +351,7 @@ export function ChatInput({
   instructionSources = [],
   instructionsTruncated = false,
   instructionError,
-  promptRefinementHistory,
+  getPromptRefinementHistory,
   getPromptHistory,
   showScrollToBottom = false,
   onScrollToBottom = () => undefined,
@@ -858,7 +859,7 @@ export function ChatInput({
                 surface: workspaceFolder ? 'project' : 'conversation',
                 projectName: workspaceFolder?.split(/[\\/]/).filter(Boolean).at(-1),
                 activeObjective: goal?.objective,
-                ...promptRefinementHistory
+                ...getPromptRefinementHistory?.()
               }
             }
           : undefined

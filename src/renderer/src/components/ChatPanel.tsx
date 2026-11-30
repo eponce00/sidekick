@@ -1766,7 +1766,10 @@ function ChatPanel({
     if (!rows?.length) return null
     return <div className="family-timeline">{rows.map(renderFamilyRow)}</div>
   }
-  const promptRefinementHistory = useMemo(() => selectPromptRefinementHistory(messages), [messages])
+  const getPromptRefinementHistory = useCallback(
+    () => selectPromptRefinementHistory(messagesRef.current),
+    [messagesRef]
+  )
   const getPromptHistory = useCallback(
     () => buildPromptHistoryEntries(messagesRef.current),
     [messagesRef]
@@ -2181,7 +2184,7 @@ function ChatPanel({
         instructionSources={workspaceRules.sources}
         instructionsTruncated={workspaceRules.truncated}
         instructionError={workspaceRules.error}
-        promptRefinementHistory={promptRefinementHistory}
+        getPromptRefinementHistory={getPromptRefinementHistory}
         getPromptHistory={getPromptHistory}
         showScrollToBottom={showScrollToBottom}
         onScrollToBottom={scrollToBottom}
