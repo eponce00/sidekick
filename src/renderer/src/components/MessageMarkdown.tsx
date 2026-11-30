@@ -589,16 +589,27 @@ function MarkdownImage({
 }
 
 const resolvedReferenceCache = new Map<string, Promise<string[]>>()
+const MISSED_REFERENCE_TTL_MS = 2000
 
 /** Which project files a mention refers to; cached per workspace + reference. */
 function resolveFileReference(fileReference: string, workspaceRoot: string): Promise<string[]> {
   const key = `${workspaceRoot}\u0000${fileReference}`
   let pending = resolvedReferenceCache.get(key)
   if (!pending) {
-    pending = window.api.workspace
+    const lookup: Promise<string[]> = window.api.workspace
       .resolveFileReference(fileReference, workspaceRoot)
       .then((result) => (result.ok ? result.matches : []))
       .catch(() => [])
+      .then((matches) => {
+        // A miss is only remembered briefly: the agent may create the file a moment later.
+        if (!matches.length) {
+          window.setTimeout(() => {
+            if (resolvedReferenceCache.get(key) === lookup) resolvedReferenceCache.delete(key)
+          }, MISSED_REFERENCE_TTL_MS)
+        }
+        return matches
+      })
+    pending = lookup
     resolvedReferenceCache.set(key, pending)
   }
   return pending
@@ -762,6 +773,14 @@ function InlineWorkspaceFile({
   )
 }
 
+function safeDecodeURIComponent(value: string): string | null {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return null
+  }
+}
+
 function MarkdownLink({
   node: _node,
   href,
@@ -773,10 +792,13 @@ function MarkdownLink({
   node?: unknown
   workspaceRoot?: string | null
 }): React.JSX.Element {
-  const localPath = href?.startsWith('#sidekick-file=')
-    ? decodeURIComponent(href.slice('#sidekick-file='.length))
+  const isFileLink = Boolean(href?.startsWith('#sidekick-file='))
+  // A link the model wrote itself can carry a malformed escape; that stays plain text.
+  const localPath = isFileLink
+    ? safeDecodeURIComponent(href!.slice('#sidekick-file='.length))
     : null
   const fileOpen = useWorkspaceFileOpen(localPath, workspaceRoot)
+  if (isFileLink && localPath === null) return <>{children}</>
   if (localPath && workspaceRoot) {
     // Unresolved mentions stay as the plain text the model wrote.
     if (!fileOpen.resolved?.length) return <>{children}</>
