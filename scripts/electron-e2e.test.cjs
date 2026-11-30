@@ -440,6 +440,7 @@ test(
         page.getByRole('heading', { name: 'Integrations' }),
         'integration settings'
       )
+      await page.getByRole('button', { name: 'Add connector' }).click()
       for (const connector of ['Atlassian', 'Notion', 'Airtable']) {
         await waitForVisible(
           page.getByRole('button', { name: new RegExp(connector) }),
