@@ -7,14 +7,23 @@ const PROGRAM_EXTENSIONS: Partial<Record<NodeJS.Platform, ReadonlySet<string>>> 
   win32: new Set(
     [
       'exe com bat cmd lnk scr msi msp vbs vbe js jse wsf wsh ws wsc hta ps1 ps1xml psm1 reg pif cpl',
-      'msc jar py pyw url scf appref-ms application chm inf settingcontent-ms'
+      'msc jar py pyw pyz pyzw url scf appref-ms application chm inf settingcontent-ms',
+      'wsb jnlp appinstaller msix msixbundle appx appxbundle diagcab xll rdp'
     ]
       .join(' ')
       .split(' ')
   ),
-  darwin: new Set(['app', 'command', 'workflow', 'terminal', 'pkg', 'mpkg', 'jar']),
+  darwin: new Set([
+    ...['app', 'command', 'workflow', 'terminal', 'pkg', 'mpkg', 'jar'],
+    ...['fileloc', 'webloc', 'inetloc', 'prefpane', 'tool']
+  ]),
   linux: new Set(['desktop', 'appimage', 'sh', 'run', 'jar'])
 }
+
+/** Script extensions the system runs when the file has its executable bit set. */
+const SCRIPT_EXTENSIONS = new Set(
+  'sh bash zsh ksh csh tcsh fish py pl rb php lua tcl awk'.split(' ')
+)
 
 /** On Windows, the extensions this computer runs as commands as well, such as .PY once Python is installed. */
 function runnableExtensions(platform: NodeJS.Platform): ReadonlySet<string> {
@@ -43,6 +52,10 @@ export async function runsAsProgram(
     if (extensions.has(extname(trimmed).slice(1).toLowerCase())) return true
   }
   if (platform === 'win32') return false
+  // The executable bit counts only for a file with no extension or a script extension; a document
+  // that merely carries the bit (common on FAT drives and network shares) opens normally.
+  const extension = extname(basename(real)).slice(1).toLowerCase()
+  if (extension && !SCRIPT_EXTENSIONS.has(extension)) return false
   const stat = await fs.stat(real).catch(() => null)
   return Boolean(stat?.isFile() && stat.mode & 0o111)
 }
