@@ -841,9 +841,12 @@ export class AgentRuntimeCoordinator {
           (result.phase === 'failed' ? `Error: ${result.error || 'Agent run failed'}` : '')
       })
       this.db
-        .prepare('UPDATE conversations SET active_skills = ?, updated_at = ? WHERE id = ?')
+        .prepare(
+          'UPDATE conversations SET active_skills = ?, active_mcp_tools = ?, updated_at = ? WHERE id = ?'
+        )
         .run(
           JSON.stringify(active.prepared.toolSession.persistentSkillIds()),
+          JSON.stringify(active.prepared.toolSession.persistentMcpTools()),
           Date.now(),
           active.input.conversationId
         )
