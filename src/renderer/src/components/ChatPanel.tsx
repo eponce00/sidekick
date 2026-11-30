@@ -21,6 +21,7 @@ import { useConversationActions } from '../hooks/useConversationActions'
 import { loadTerminalSessions } from '../utils/terminalSessionStore'
 import { useConversationGoal } from '../hooks/useConversationGoal'
 import { MessageItem } from './MessageItem'
+import { CommandConversationContext } from './commandConversation'
 import { memberName, memberState, useSessionFamily } from '../hooks/useSessionFamily'
 import { sessionTimeline, workerBriefIds, type SessionTimelineRow } from '../utils/sessionTimeline'
 import { latestRunTodos } from '../utils/runTodos'
@@ -1851,37 +1852,38 @@ function ChatPanel({
       )
   )
   const renderMessage = (msg: Message, index: number): React.JSX.Element => (
-    <MessageItem
-      key={msg.id}
-      message={msg}
-      index={index}
-      isLoading={isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'}
-      expandedThinking={expandedThinking}
-      editingMessageId={editingMessageId}
-      isRewound={editingIndex >= 0 && index >= editingIndex}
-      onToggleThinking={toggleThinking}
-      onHandleArtifactResult={handleArtifactResult}
-      onEditMessage={handleStartEditMessage}
-      onCopyMessage={handleCopyMessage}
-      onRetryMessage={handleRetryMessage}
-      onContinueRun={
-        !isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'
-          ? continueRun
-          : undefined
-      }
-      onForkMessage={forkMessage}
-      onRewindMessage={isLoading ? undefined : rewindMessage}
-      rewindCanRestoreFiles={index <= lastFileChangeIndex}
-      copiedMessageId={copiedMessageId}
-      onApproveToolLimitDecision={handleApproveToolLimitDecision}
-      onDenyToolLimitDecision={handleDenyToolLimitDecision}
-      onResolveAgentInteraction={(id, response, cancelled) =>
-        resolveInteraction(id, response, cancelled)
-      }
-      workspaceFolder={filesFolder}
-      otherFolders={otherFolders}
-      onUndoCheckpoint={handleUndoCheckpoint}
-    />
+    <CommandConversationContext.Provider key={msg.id} value={conversationId}>
+      <MessageItem
+        message={msg}
+        index={index}
+        isLoading={isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'}
+        expandedThinking={expandedThinking}
+        editingMessageId={editingMessageId}
+        isRewound={editingIndex >= 0 && index >= editingIndex}
+        onToggleThinking={toggleThinking}
+        onHandleArtifactResult={handleArtifactResult}
+        onEditMessage={handleStartEditMessage}
+        onCopyMessage={handleCopyMessage}
+        onRetryMessage={handleRetryMessage}
+        onContinueRun={
+          !isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'
+            ? continueRun
+            : undefined
+        }
+        onForkMessage={forkMessage}
+        onRewindMessage={isLoading ? undefined : rewindMessage}
+        rewindCanRestoreFiles={index <= lastFileChangeIndex}
+        copiedMessageId={copiedMessageId}
+        onApproveToolLimitDecision={handleApproveToolLimitDecision}
+        onDenyToolLimitDecision={handleDenyToolLimitDecision}
+        onResolveAgentInteraction={(id, response, cancelled) =>
+          resolveInteraction(id, response, cancelled)
+        }
+        workspaceFolder={filesFolder}
+        otherFolders={otherFolders}
+        onUndoCheckpoint={handleUndoCheckpoint}
+      />
+    </CommandConversationContext.Provider>
   )
 
   const isEmptyChat = messages.length === 0 && !familyRows.size

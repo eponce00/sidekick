@@ -730,8 +730,9 @@ its list, read, input and cancel tools. Commands run in a pseudo-terminal (node-
 Windows) unless isolation or the user's setting asks for pipes; a headless terminal renders their
 output to the text the model reads. `TerminalSessionStore` keeps one record per command for the
 chat, the Terminal panel and those tools. A foreground command that waits at a prompt, that the user
-moves to the background, or that is still running when its call's time is up becomes a background
-task instead of holding the agent loop. Ended background tasks are reported to the agent before its
+moves to the background, whose run the user steers, or that is still running when its call's time is
+up becomes a background task instead of holding the agent loop, so a steered message reaches the
+model at its next step rather than when the command ends. Ended background tasks are reported to the agent before its
 next model step, and `wait` ends on a named task ending, a pattern in its output, a user message, or
 a message from another chat. Foreground commands cannot detach themselves with shell `&`. Unix
 cancellation targets the command's whole process group; on Windows the tree is ended with

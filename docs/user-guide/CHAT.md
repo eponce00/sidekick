@@ -8,7 +8,9 @@
   box, or send a message.
 - **Steer:** send a message while the agent works to redirect it. The message joins the running
   reply before its next model step, without cutting off a tool call or the text being written, and
-  appears in the reply where the agent took it in. When the reply cannot take it (it is waiting on
+  appears in the reply where the agent took it in. A command the agent is waiting on keeps running
+  in the background, and a `wait` ends, so the agent reads your message at once instead of when
+  the command finishes. When the reply cannot take it (it is waiting on
   an approval or a question, or is finishing), SideKick stops the reply and starts a new one from
   your message instead.
 - **Queue:** a message added to the queue waits for the reply to finish and is sent next. Drag

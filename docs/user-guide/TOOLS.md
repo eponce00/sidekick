@@ -186,7 +186,8 @@ plain pipes instead.
 
 - **In the chat.** A running command shows its last lines under its row, with **Stop**,
   **Background**, and **Open in Terminal**. Stop ends that one command; the agent is told you
-  stopped it and goes on. Background stops the agent waiting on it while it keeps running.
+  stopped it and goes on. Background stops the agent waiting on it while it keeps running. While
+  the agent waits, the commands it waits for show the same way under the wait's row.
 - **The Terminal tab.** It works like an editor's terminal panel: the selected terminal fills the
   tab, and a list on its right holds your own terminals and, under **Agent**, the chat's commands.
   Each command shows its title, an icon coloured by its state, and its run time, its exit code if
