@@ -727,6 +727,8 @@ export interface NativeBrowserSurface {
   onDebuggerMessage(listener: (method: string, params: Record<string, unknown>) => void): () => void
   onDestroyed(listener: () => void): () => void
   onOpenUrl(listener: (url: string) => void): () => void
+  /** The page started a download, which SideKick refused: what it was called and where from. */
+  onBlockedDownload?(listener: (download: { url: string; filename: string }) => void): () => void
   /** For a browser that has already opened the tab itself, and it has to be taken as it is. */
   onOpenSurface?(listener: (surface: NativeBrowserSurface) => void): () => void
 }
@@ -963,6 +965,8 @@ interface TabState {
   /** Something the action did that the page's own changes don't show, as scrolling doesn't. */
   actionMoved?: boolean
   actionNote?: string
+  /** What the page tried to download during this action, which SideKick refused. */
+  blockedDownload?: string
   /** When something last suggested the browser itself may be in the way, which opens up a look at its window. */
   stuckAt?: number
   /** Scripts run since the last action on the page. */
@@ -1092,10 +1096,19 @@ const PAGE_NOT_ANSWERING =
   "This page isn't answering: its own script may be keeping it busy, or a dialog of the browser's own may be holding it up. What was just done may or may not have gone through. Wait and look again, or close the tab and open the page again."
 const STUCK_LOOK_MS = 5 * 60_000
 const HOVER_SETTLE_MS = 150
+const DOWNLOAD_REPORT_MS = 200
 const CHECKED_SITE_REST_MS = 10 * 60_000
 const SCRIPTS_BEFORE_A_NUDGE = 3
 const NO_EFFECT_NOTE =
   'The page looks the same after this click. Look at the picture before trying again: something may be in the way, or it may take pressing by position in the picture.'
+/** The text of a refused download is the page's own, so it is cut short and kept to one line. */
+function blockedDownloadNote(download: { url: string; filename: string }): string {
+  const tidy = (text: string, max: number): string => {
+    const line = text.replace(/\p{Cc}/gu, ' ').trim()
+    return line.length > max ? `${line.slice(0, max)}...` : line
+  }
+  return `The page started downloading "${tidy(download.filename, 120)}" from ${tidy(download.url, 300)}. SideKick did not save it. To get the file, fetch that address into the project with a shell command, which your permission rules apply to.`
+}
 const WINDOW_LOOK_NOTE =
   " If the picture doesn't explain it, browser_screenshot with window: true shows Chrome's own dialogs, which pictures of the page can't."
 const SCRIPT_NUDGE =
@@ -1462,7 +1475,7 @@ async function readBoundedResponse(
   const declaredLength = Number(response.headers.get('content-length') ?? 0)
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
     await response.body?.cancel().catch(() => undefined)
-    throw new Error(`Remote PDF exceeds the ${Math.floor(maxBytes / (1024 * 1024))} MiB limit`)
+    throw new Error(`File exceeds the ${Math.floor(maxBytes / (1024 * 1024))} MiB limit`)
   }
   if (!response.body) return Buffer.alloc(0)
   const reader = response.body.getReader()
@@ -1476,7 +1489,7 @@ async function readBoundedResponse(
       total += chunk.byteLength
       if (total > maxBytes) {
         await reader.cancel().catch(() => undefined)
-        throw new Error(`Remote PDF exceeds the ${Math.floor(maxBytes / (1024 * 1024))} MiB limit`)
+        throw new Error(`File exceeds the ${Math.floor(maxBytes / (1024 * 1024))} MiB limit`)
       }
       chunks.push(chunk)
     }
@@ -1518,6 +1531,9 @@ export class ElectronNativeBrowserSurface implements NativeBrowserSurface {
   >()
   private readonly destroyedListeners = new Set<() => void>()
   private readonly openUrlListeners = new Set<(url: string) => void>()
+  private readonly downloadListeners = new Set<
+    (download: { url: string; filename: string }) => void
+  >()
   private navigationGuard: (url: string) => boolean = (url) => url === 'about:blank'
   private certificateGuard: (event: BrowserCertificateEvent) => boolean = () => false
   private debuggerOwned = false
@@ -2037,17 +2053,28 @@ export class ElectronNativeBrowserSurface implements NativeBrowserSurface {
     return () => this.openUrlListeners.delete(listener)
   }
 
+  onBlockedDownload(listener: (download: { url: string; filename: string }) => void): () => void {
+    this.downloadListeners.add(listener)
+    return () => this.downloadListeners.delete(listener)
+  }
+
+  reportBlockedDownload(download: { url: string; filename: string }): void {
+    for (const listener of this.downloadListeners) listener(download)
+  }
+
   private clearListeners(): void {
     this.consoleListeners.clear()
     this.failureListeners.clear()
     this.debuggerListeners.clear()
     this.destroyedListeners.clear()
     this.openUrlListeners.clear()
+    this.downloadListeners.clear()
   }
 }
 
 class ElectronNativeBrowserRuntime implements NativeBrowserRuntime {
   private readonly securedSessions = new WeakSet<object>()
+  private readonly surfaces = new Map<number, ElectronNativeBrowserSurface>()
 
   async createSurface(options: {
     partition: string
@@ -2106,12 +2133,22 @@ class ElectronNativeBrowserRuntime implements NativeBrowserRuntime {
         callback(false)
       })
       browserSession.setPermissionCheckHandler(() => false)
-      browserSession.on('will-download', (event) => event.preventDefault())
+      // The page's download is refused, and the tab that started it is told so the agent can be.
+      browserSession.on('will-download', (event, item, contents) => {
+        event.preventDefault()
+        this.surfaces
+          .get(contents?.id ?? -1)
+          ?.reportBlockedDownload({ url: item.getURL(), filename: item.getFilename() })
+      })
     }
     // Keep Chromium's compositor live for background automation without
     // putting the browser in the taskbar or on a usable display.
     window.showInactive()
-    return new ElectronNativeBrowserSurface(view.webContents, window, false, view)
+    const surface = new ElectronNativeBrowserSurface(view.webContents, window, false, view)
+    const contentsId = view.webContents.id
+    this.surfaces.set(contentsId, surface)
+    surface.onDestroyed(() => this.surfaces.delete(contentsId))
+    return surface
   }
 
   async attachSurface(webContentsId: number): Promise<NativeBrowserSurface> {
@@ -2657,6 +2694,10 @@ export class NativeBrowserSessionService {
         this.handleDebuggerMessage(session, tab, method, params)
       ),
       surface.onDestroyed(() => this.handleSurfaceDestroyed(session, tab)),
+      surface.onBlockedDownload?.((download) => {
+        tab.blockedDownload = blockedDownloadNote(download)
+        tab.actionNote = tab.blockedDownload
+      }) ?? (() => undefined),
       surface.onOpenUrl((url) => {
         void this.openPopup(session, url).catch((error) => {
           this.recordConsole(session, tab, {
@@ -3246,8 +3287,14 @@ export class NativeBrowserSessionService {
       navigationUrl = browserPdfViewerUrl(pdfSession)
     }
     const urlBefore = tab.surface.getURL()
+    tab.blockedDownload = undefined
     try {
-      await abortable(tab.surface.loadURL(navigationUrl), signal).catch((error: unknown) => {
+      await abortable(tab.surface.loadURL(navigationUrl), signal).catch(async (error: unknown) => {
+        // A file address aborts the load, and the refused download is reported a moment later.
+        if (!signal?.aborted && /ERR_ABORTED/.test(String(error))) {
+          if (!tab.blockedDownload) await delay(DOWNLOAD_REPORT_MS, signal).catch(() => undefined)
+          if (tab.blockedDownload) throw new Error(tab.blockedDownload)
+        }
         // A page that sends itself somewhere while loading, as YouTube and Google do. A download
         // aborts the same way, but goes nowhere.
         const replaced =
@@ -7777,7 +7824,8 @@ export class NativeBrowserSessionService {
         unchangedRepeatCount,
         blockedOnNextIdenticalAction: unchangedRepeatCount >= this.maxRepeatedNoChangeActions
       },
-      observation
+      observation,
+      ...(tab.actionNote ? { note: tab.actionNote } : {})
     }
   }
 
