@@ -107,8 +107,11 @@ export function takePairingSecret(): Uint8Array | null {
 /** A call on a stalled connection fails after this long instead of hanging. */
 const SESSION_TIMEOUT_MS = 10_000
 const CALL_TIMEOUT_MS = 20_000
-// Uploads and media can be large on a slow connection.
-const UPLOAD_TIMEOUT_MS = 120_000
+// Uploads and media can be large on a slow connection. A send or retry can wait on the computer
+// for a free run slot or for someone to approve the restore there, and the computer has saved the
+// message by then, so giving up early would invite a duplicate.
+const LONG_CALL_TIMEOUT_MS = 120_000
+const LONG_CALLS = new Set<string>(['upload.put', 'media.get', 'chat.send', 'chat.retry'])
 
 async function post(path: string, body: unknown, timeoutMs?: number): Promise<Response> {
   return fetch(path, {
@@ -245,7 +248,7 @@ export class CompanionClient {
           s: session.id,
           m: sealMessage(session.keys.request, counter, session.id, { id, call, input })
         },
-        call === 'upload.put' || call === 'media.get' ? UPLOAD_TIMEOUT_MS : CALL_TIMEOUT_MS
+        LONG_CALLS.has(call) ? LONG_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS
       )
       // The computer restarted or dropped the session: start a new one once.
       if (response.status === 401 && attempt === 0) {
