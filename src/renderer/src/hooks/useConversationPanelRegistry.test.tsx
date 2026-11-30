@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, useEffect } from 'react'
+import { act, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation } from '../types/app.types'
@@ -30,6 +30,7 @@ describe('useConversationPanelRegistry', () => {
   let container: HTMLDivElement
   let registry: ConversationPanelRegistry
   const conversations = [conversation('a'), conversation('b')]
+  let panelMounts: number
 
   // Reports that it stopped from its own cleanup, as a chat panel does.
   function Panel({
@@ -39,19 +40,42 @@ describe('useConversationPanelRegistry', () => {
     return null
   }
 
-  function Harness({ currentId }: { currentId: string | null }): React.JSX.Element {
-    const value = useConversationPanelRegistry(conversations, currentId)
+  // Holds state of its own, as a chat panel holds its composer and the run it follows.
+  function Slot(): null {
+    useState(() => (panelMounts += 1))
+    return null
+  }
+
+  function Harness({
+    currentId,
+    known = conversations
+  }: {
+    currentId: string | null
+    known?: Conversation[]
+  }): React.JSX.Element {
+    const value = useConversationPanelRegistry(known, currentId)
     useEffect(() => {
       registry = value
     }, [value])
-    return <Panel onBusyStateChange={value.onBusyStateChange} />
+    return (
+      <>
+        <Panel onBusyStateChange={value.onBusyStateChange} />
+        {value.panels.map(({ key }) => (
+          <Slot key={key} />
+        ))}
+      </>
+    )
   }
+
+  const mountedIds = (): (string | null)[] =>
+    registry.panels.map(({ conversationId }) => conversationId)
 
   const render = async (currentId: string | null): Promise<void> => {
     await act(async () => root.render(<Harness currentId={currentId} />))
   }
 
   beforeEach(() => {
+    panelMounts = 0
     vi.useFakeTimers()
     container = document.createElement('div')
     root = createRoot(container)
@@ -67,7 +91,7 @@ describe('useConversationPanelRegistry', () => {
     act(() => registry.onBusyStateChange('a', true))
     await render('b')
 
-    expect(registry.mountedConversationIds).toEqual(['b', 'a'])
+    expect(mountedIds()).toEqual(['b', 'a'])
     expect(registry.currentConversationBusy).toBe(false)
   })
 
@@ -77,9 +101,24 @@ describe('useConversationPanelRegistry', () => {
     await render('b')
     act(() => registry.onBusyStateChange('a', false))
 
-    expect(registry.mountedConversationIds).toEqual(['b', 'a'])
+    expect(mountedIds()).toEqual(['b', 'a'])
     act(() => vi.advanceTimersByTime(150))
-    expect(registry.mountedConversationIds).toEqual(['b'])
+    expect(mountedIds()).toEqual(['b'])
+  })
+
+  // Mounted anew, the panel that sent a new chat's first message lost the run it had started:
+  // a message queued during that reply was never sent, and the sent text stayed in the draft.
+  it('keeps the new-chat panel as the chat it saves', async () => {
+    await render(null)
+    expect(mountedIds()).toEqual([null])
+
+    await act(async () => {
+      registry.claimDraftPanel('new')
+      root.render(<Harness currentId="new" known={[conversation('new'), ...conversations]} />)
+    })
+
+    expect(mountedIds()).toEqual(['new'])
+    expect(panelMounts).toBe(1)
   })
 
   it('starts no timer for a panel that stops as the whole view unmounts', async () => {

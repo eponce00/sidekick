@@ -36,8 +36,9 @@ export function useComposerDraft(conversationId: string | null, draft: ComposerD
     return () => window.clearTimeout(timer)
   }, [key, text, images, attachments])
 
-  // A new chat gets its id when its first message is sent, so the shared
-  // new-chat draft has been used up.
+  // A new chat gets its id when it is saved, by its first message or a file attached to it, and
+  // its panel stays. What the box holds is that chat's from then on, so the shared new-chat draft
+  // has been used up.
   const previousKeyRef = useRef(key)
   useEffect(() => {
     if (previousKeyRef.current === NEW_CHAT_DRAFT_KEY && key !== NEW_CHAT_DRAFT_KEY) {

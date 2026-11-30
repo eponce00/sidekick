@@ -14,6 +14,7 @@ export function useConversationMessages({
   messages: Message[]
   setMessages: Dispatch<SetStateAction<Message[]>>
   messagesRef: MutableRefObject<Message[]>
+  /** Set by a new chat's panel as it saves the chat: its messages are the ones already shown. */
   skipNextLoadRef: MutableRefObject<boolean>
   /** This chat's saved messages are in; until then an empty list says nothing about the chat. */
   loaded: boolean
