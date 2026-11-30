@@ -104,13 +104,19 @@ export function takePairingSecret(): Uint8Array | null {
   }
 }
 
-async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+/** A call on a stalled connection fails after this long instead of hanging. */
+const SESSION_TIMEOUT_MS = 10_000
+const CALL_TIMEOUT_MS = 20_000
+// Uploads and media can be large on a slow connection.
+const UPLOAD_TIMEOUT_MS = 120_000
+
+async function post(path: string, body: unknown, timeoutMs?: number): Promise<Response> {
   return fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     cache: 'no-store',
-    signal
+    signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined
   })
 }
 
@@ -165,6 +171,9 @@ export class CompanionClient {
   private connecting: Promise<Session> | null = null
   private nextRequestId = 1
   private events: EventSource | null = null
+  // Counts stream openings, so one that was replaced while it waited gives up.
+  private generation = 0
+  private stopWaking: (() => void) | null = null
   private lastEventCounter = 0
   private stopped = false
   private retry = 0
@@ -175,11 +184,15 @@ export class CompanionClient {
   private async handshake(): Promise<Session> {
     const ephemeral = newEphemeralKey()
     const clientRandom = randomBytes(16)
-    const response = await post('/api/session', {
-      deviceId: this.device.deviceId,
-      e: toBase64Url(ephemeral.publicKey),
-      r: toBase64Url(clientRandom)
-    })
+    const response = await post(
+      '/api/session',
+      {
+        deviceId: this.device.deviceId,
+        e: toBase64Url(ephemeral.publicKey),
+        r: toBase64Url(clientRandom)
+      },
+      SESSION_TIMEOUT_MS
+    )
     if (response.status === 401) throw new CompanionForgottenError('This phone is not paired.')
     if (!response.ok) throw new Error('The computer did not answer.')
     const hello = (await response.json()) as ServerHello
@@ -214,14 +227,26 @@ export class CompanionClient {
     call: Name,
     input: CompanionCalls[Name]['input']
   ): Promise<CompanionCalls[Name]['output']> {
+    return (await this.request(call, input)).output
+  }
+
+  /** A call and the session that carried it, which is the one its ticket or reply belongs to. */
+  private async request<Name extends CompanionCallName>(
+    call: Name,
+    input: CompanionCalls[Name]['input']
+  ): Promise<{ output: CompanionCalls[Name]['output']; session: Session }> {
     for (let attempt = 0; ; attempt++) {
       const session = await this.connected()
       const counter = ++session.counter
       const id = this.nextRequestId++
-      const response = await post('/api/rpc', {
-        s: session.id,
-        m: sealMessage(session.keys.request, counter, session.id, { id, call, input })
-      })
+      const response = await post(
+        '/api/rpc',
+        {
+          s: session.id,
+          m: sealMessage(session.keys.request, counter, session.id, { id, call, input })
+        },
+        call === 'upload.put' || call === 'media.get' ? UPLOAD_TIMEOUT_MS : CALL_TIMEOUT_MS
+      )
       // The computer restarted or dropped the session: start a new one once.
       if (response.status === 401 && attempt === 0) {
         if (this.session === session) this.session = null
@@ -238,21 +263,30 @@ export class CompanionClient {
       ).value as CompanionReply
       if (reply.id !== id) throw new Error('The computer answered another request.')
       if (!reply.ok) throw new Error(reply.error)
-      return reply.output as CompanionCalls[Name]['output']
+      return { output: reply.output as CompanionCalls[Name]['output'], session }
     }
   }
 
   /**
-   * Follows SideKick's events. `onReconnect` runs each time the stream opens again after a break,
-   * since events sent meanwhile are lost and the page should load the current state.
+   * Follows SideKick's events. `onConnection(true)` runs each time the stream opens again after a
+   * break, since events sent meanwhile are lost and the page should load the current state.
+   * `onForgotten` runs when the computer no longer knows this phone.
    */
-  listen(onEvent: (event: CompanionEvent) => void, onConnection: (open: boolean) => void): void {
+  listen(
+    onEvent: (event: CompanionEvent) => void,
+    onConnection: (open: boolean) => void,
+    onForgotten?: () => void
+  ): void {
     this.stopped = false
     const open = async (): Promise<void> => {
       if (this.stopped) return
+      const generation = ++this.generation
       try {
-        const session = await this.connected()
-        const { ticket } = await this.call('events.ticket', {})
+        // The ticket belongs to the session that carried it, which is a new one if that call had
+        // to start over.
+        const { output, session } = await this.request('events.ticket', {})
+        if (generation !== this.generation) return
+        const { ticket } = output
         const source = new EventSource(`/api/events?t=${encodeURIComponent(ticket)}`)
         this.events = source
         source.onopen = () => {
@@ -283,9 +317,10 @@ export class CompanionClient {
           schedule()
         }
       } catch (error) {
+        if (generation !== this.generation) return
         onConnection(false)
-        if (error instanceof CompanionForgottenError) throw error
-        schedule()
+        if (error instanceof CompanionForgottenError) onForgotten?.()
+        else schedule()
       }
     }
     const schedule = (): void => {
@@ -299,11 +334,36 @@ export class CompanionClient {
         void open()
       }, delay)
     }
+    // A locked or backgrounded phone, or one that changed networks, can be left on a stream that
+    // never reports an error, so the stream is reopened on a fresh session when the page wakes.
+    const wake = (): void => {
+      if (this.stopped || document.visibilityState === 'hidden') return
+      if (this.retryTimer) clearTimeout(this.retryTimer)
+      this.retryTimer = null
+      this.events?.close()
+      this.events = null
+      this.session = null
+      this.lastEventCounter = 0
+      this.retry = 0
+      void open()
+    }
+    this.stopWaking?.()
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('pageshow', wake)
+    window.addEventListener('online', wake)
+    this.stopWaking = () => {
+      document.removeEventListener('visibilitychange', wake)
+      window.removeEventListener('pageshow', wake)
+      window.removeEventListener('online', wake)
+    }
     void open()
   }
 
   close(): void {
     this.stopped = true
+    this.generation++
+    this.stopWaking?.()
+    this.stopWaking = null
     this.events?.close()
     this.events = null
     if (this.retryTimer) clearTimeout(this.retryTimer)

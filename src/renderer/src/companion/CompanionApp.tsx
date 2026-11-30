@@ -271,10 +271,11 @@ function Connected({
           opened = true
           void refreshPhoneVoice(connection)
         }
-      }
+      },
+      onRemoved
     )
     return () => connection.close()
-  }, [connection, refreshList])
+  }, [connection, refreshList, onRemoved])
 
   const subscribe = useCallback((listener: (event: CompanionEvent) => void) => {
     listeners.current.add(listener)
