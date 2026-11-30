@@ -34,6 +34,21 @@ export function pastedTextBudget(contextTokens?: number): number {
   return Math.min(MAX_PASTED_TEXT_CHARACTERS, Math.max(MIN_PASTED_TEXT_CHARACTERS, budget))
 }
 
+/** The file a paste too long to send whole is saved as, numbered when the name is taken. */
+export const PASTED_TEXT_FILE_NAME = 'Pasted text.txt'
+
+/**
+ * Whether a paste is too long to send whole, counting the pasted text the message already
+ * carries. Such a paste is saved as an attached file instead, which the agent reads in parts.
+ */
+export function pastedTextNeedsFile(
+  characters: number,
+  alreadyPasted: number,
+  contextTokens?: number
+): boolean {
+  return characters + alreadyPasted > pastedTextBudget(contextTokens)
+}
+
 /** A comment on changed lines: the comment itself and the quoted diff lines stay small. */
 export const MAX_REVIEW_COMMENT_CHARACTERS = 4_000
 export const MAX_REVIEW_EXCERPT_CHARACTERS = 20_000

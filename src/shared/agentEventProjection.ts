@@ -650,6 +650,11 @@ export function projectAgentRunEvents(events: readonly AgentRunEvent[]): Project
       const id = toolCallId(event)
       if (!pendingTurnTools.includes(id)) pendingTurnTools.push(id)
     }
+    if (event.type === 'tool.completed' && event.payload.calledBySideKick === true) {
+      // An attached file SideKick read before the model's turn comes ahead of what the model
+      // writes. Left for the turn's end, it would follow the answer, which then reads as work.
+      emitTool(toolCallId(event))
+    }
     if (event.type === 'assistant.completed') {
       const content = typeof event.payload.content === 'string' ? event.payload.content : ''
       if (event.payload.provisional === true) {

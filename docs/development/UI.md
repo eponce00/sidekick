@@ -404,6 +404,10 @@ bounces or loops except something live, and everything stops under reduced motio
   in a `<sidekick_pasted_text>` block. Since the text is sent again with every later turn, a
   message's pasted text may fill about half the selected model's context window (3.5 characters a
   token), at least 20,000 characters and at most 2,000,000; 200,000 when the window is unknown.
+  A paste past that is never refused: it is saved as `Pasted text.txt` through the attached-file
+  path and shown as a file chip, with no message, as ChatGPT and Claude's apps turn a long paste
+  into a file. The agent reads it in parts with its file tools. Ctrl+Shift+V does the same for
+  such a paste.
 - When a run is active, Enter queues a follow-up. Pressing Enter again with an empty composer sends
   the oldest queued message immediately as steering.
 - Do not render permanent pills for capabilities the agent manages automatically. Built-in web search and auto-discovered skills remain invisible unless their execution appears in the conversation.

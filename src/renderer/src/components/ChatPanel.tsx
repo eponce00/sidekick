@@ -75,7 +75,8 @@ import { MAX_MESSAGE_IMAGES, type MessageImageAttachment } from '../../../shared
 import {
   MAX_ATTACHED_FILE_BYTES,
   MAX_MESSAGE_CONTEXT_ATTACHMENTS,
-  pastedTextBudget,
+  PASTED_TEXT_FILE_NAME,
+  pastedTextNeedsFile,
   createPastedTextAttachment,
   createReviewCommentAttachment,
   isBrowserAnnotationAttachment,
@@ -88,7 +89,12 @@ import {
   type ReviewCommentInput
 } from '../../../shared/messageContextAttachments'
 import { fileToMessageImage } from '../utils/messageImageAttachments'
-import { loadComposerDraft } from '../services/composerDrafts'
+import {
+  NEW_CHAT_DRAFT_KEY,
+  deleteComposerDraft,
+  loadComposerDraft,
+  saveComposerDraft
+} from '../services/composerDrafts'
 import { composerDraftKey, useComposerDraft } from '../hooks/useComposerDraft'
 import { ReviewCommentSinkContext } from '../hooks/useReviewCommentSink'
 import { SubAgentNavigation, type SubAgentTarget } from './subAgentNavigation'
@@ -1447,6 +1453,12 @@ function ChatPanel({
       : undefined
     : 'Select a model before attaching images'
 
+  // What the box holds now, for work that finishes after a wait.
+  const attachedImagesRef = useRef(attachedImages)
+  attachedImagesRef.current = attachedImages
+  const attachedContextRef = useRef(attachedContext)
+  attachedContextRef.current = attachedContext
+
   const addImageFiles = async (files: File[]): Promise<void> => {
     if (!visionAvailable || !selectedPinnedModel) {
       setAttachmentError(visionUnavailableReason || 'Image input is unavailable')
@@ -1459,7 +1471,9 @@ function ChatPanel({
     }
     try {
       const additions = await Promise.all(files.slice(0, available).map(fileToMessageImage))
-      setAttachedImages((previous) => [...previous, ...additions].slice(0, MAX_MESSAGE_IMAGES))
+      const next = [...attachedImagesRef.current, ...additions].slice(0, MAX_MESSAGE_IMAGES)
+      attachedImagesRef.current = next
+      setAttachedImages(next)
       setAttachmentError(
         files.length > available ? `Only ${MAX_MESSAGE_IMAGES} images can be attached` : null
       )
@@ -1468,52 +1482,70 @@ function ChatPanel({
     }
   }
 
-  /** Where attached files go; a chat not saved yet is saved first, as sending would, to have one. */
-  const attachmentFolder = async (): Promise<string | null> => {
-    if (filesFolder) return filesFolder
-    if (conversationId || workspaceFolder) return null
-    const title = 'New chat'
-    const created = await window.api.conversations.create(title, null, 'fallback')
-    skipNextLoadRef.current = true
-    onConversationCreated(created.id, title)
-    const context = await window.api.projects.getConversationContext(created.id)
-    return context.chatFolder ? context.workspaceRoot : null
-  }
-
   const addAttachedFiles = (attachments: ProjectContextAttachment[]): void => {
-    setAttachedContext((previous) => {
-      const pastedAndComments = previous.filter(
-        (attachment) => !isProjectContextAttachment(attachment)
-      )
-      const byPath = new Map(
-        previous
-          .filter(isProjectContextAttachment)
-          .map((attachment) => [attachment.relativePath, attachment])
-      )
-      for (const attachment of attachments) byPath.set(attachment.relativePath, attachment)
-      return [...byPath.values(), ...pastedAndComments].slice(0, MAX_MESSAGE_CONTEXT_ATTACHMENTS)
-    })
+    const previous = attachedContextRef.current
+    const byPath = new Map(
+      previous
+        .filter(isProjectContextAttachment)
+        .map((attachment) => [attachment.relativePath, attachment])
+    )
+    for (const attachment of attachments) byPath.set(attachment.relativePath, attachment)
+    const next = [
+      ...byPath.values(),
+      ...previous.filter((attachment) => !isProjectContextAttachment(attachment))
+    ].slice(0, MAX_MESSAGE_CONTEXT_ATTACHMENTS)
+    attachedContextRef.current = next
+    setAttachedContext(next)
     setAttachmentError(
-      attachedContext.length + attachments.length > MAX_MESSAGE_CONTEXT_ATTACHMENTS
+      previous.length + attachments.length > MAX_MESSAGE_CONTEXT_ATTACHMENTS
         ? `A message can contain up to ${MAX_MESSAGE_CONTEXT_ATTACHMENTS} attachments`
         : null
     )
   }
 
-  const addContextAttachments = async (): Promise<void> => {
-    const folder = await attachmentFolder()
-    if (!folder) {
-      setAttachmentError('Open a project before attaching files or folders')
-      return
+  /**
+   * Adds what `attach` saves in this chat's folder. A chat not saved yet is saved first, as sending
+   * would, to have one. Its panel is mounted anew when it opens, so what the box holds goes into
+   * the chat's stored draft, where the new panel finds it.
+   */
+  const attachInChatFolder = async (
+    missing: string,
+    failed: string,
+    attach: (
+      folder: string
+    ) => Promise<{ ok: boolean; attachments: ProjectContextAttachment[]; error?: string }>
+  ): Promise<void> => {
+    let folder = filesFolder
+    let created: { id: string; title: string } | null = null
+    if (!folder && !conversationId && !workspaceFolder) {
+      const title = 'New chat'
+      created = { id: (await window.api.conversations.create(title, null, 'fallback')).id, title }
+      const context = await window.api.projects.getConversationContext(created.id)
+      folder = context.chatFolder ? context.workspaceRoot : null
     }
-    const result = await window.api.workspace.selectContextAttachments(folder)
-    if (!result.ok) {
-      setAttachmentError(result.error || 'Could not attach project context')
-      return
+    try {
+      const result = folder ? await attach(folder) : { ok: false, attachments: [], error: missing }
+      if (result.ok) addAttachedFiles(result.attachments)
+      else setAttachmentError(result.error || failed)
+    } finally {
+      if (created) {
+        saveComposerDraft(composerDraftKey(created.id), {
+          text: inputRef.current?.value ?? '',
+          images: attachedImagesRef.current,
+          attachments: attachedContextRef.current
+        })
+        deleteComposerDraft(NEW_CHAT_DRAFT_KEY)
+        onConversationCreated(created.id, created.title)
+      }
     }
-    if (result.canceled) return
-    addAttachedFiles(result.attachments)
   }
+
+  const addContextAttachments = (): Promise<void> =>
+    attachInChatFolder(
+      'Open a project before attaching files or folders',
+      'Could not attach project context',
+      (folder) => window.api.workspace.selectContextAttachments(folder)
+    )
 
   /** Dropped or pasted files: images go in the message when the model sees them, the rest as files. */
   const addFiles = async (files: File[]): Promise<void> => {
@@ -1530,28 +1562,25 @@ function ChatPanel({
       setAttachmentError(`${tooLarge.name} is over 100 MB`)
       return
     }
-    const folder = await attachmentFolder()
-    if (!folder) {
-      setAttachmentError('Open a project before attaching files')
-      return
-    }
-    const dropped = await Promise.all(
-      others.slice(0, MAX_MESSAGE_CONTEXT_ATTACHMENTS).map(async (file) => ({
-        name: file.name,
-        path: window.api.workspace.pathForFile(file),
-        // A folder has no bytes to read; only one inside the project can be attached.
-        bytes: await file
-          .arrayBuffer()
-          .then((buffer) => new Uint8Array(buffer))
-          .catch(() => undefined)
-      }))
+    await attachInChatFolder(
+      'Open a project before attaching files',
+      'Could not attach the files',
+      async (folder) =>
+        window.api.workspace.attachFiles(
+          folder,
+          await Promise.all(
+            others.slice(0, MAX_MESSAGE_CONTEXT_ATTACHMENTS).map(async (file) => ({
+              name: file.name,
+              path: window.api.workspace.pathForFile(file),
+              // A folder has no bytes to read; only one inside the project can be attached.
+              bytes: await file
+                .arrayBuffer()
+                .then((buffer) => new Uint8Array(buffer))
+                .catch(() => undefined)
+            }))
+          )
+        )
     )
-    const result = await window.api.workspace.attachFiles(folder, dropped)
-    if (!result.ok) {
-      setAttachmentError(result.error || 'Could not attach the files')
-      return
-    }
-    addAttachedFiles(result.attachments)
   }
 
   const addFileMention = (relativePath: string): void => {
@@ -1582,37 +1611,39 @@ function ChatPanel({
     })
   }
 
-  const addPastedText = (text: string): void => {
+  const addPastedText = async (text: string): Promise<void> => {
     if (attachedContext.length >= MAX_MESSAGE_CONTEXT_ATTACHMENTS) {
       setAttachmentError(
         `A message can contain up to ${MAX_MESSAGE_CONTEXT_ATTACHMENTS} attachments`
       )
       return
     }
-    const budget = pastedTextBudget(selectedPinnedModel?.contextLength)
-    const pastedCharacters = attachedContext
+    const alreadyPasted = attachedContext
       .filter(isPastedTextAttachment)
-      .reduce((total, attachment) => total + attachment.content.length, text.length)
-    if (pastedCharacters > budget) {
-      const model = selectedPinnedModel?.contextLength
-        ? `about half of ${selectedPinnedModel.name}'s ${Math.round(selectedPinnedModel.contextLength / 1024)}K-token context`
-        : 'what this model is assumed to fit'
-      setAttachmentError(
-        `This paste would bring the message to ${pastedCharacters.toLocaleString()} characters of pasted text; up to ${budget.toLocaleString()} fit, ${model}. Save it as a project file and attach that, so the agent reads it in parts.`
-      )
+      .reduce((total, attachment) => total + attachment.content.length, 0)
+    if (!pastedTextNeedsFile(text.length, alreadyPasted, selectedPinnedModel?.contextLength)) {
+      setAttachedContext((previous) => [
+        ...previous,
+        createPastedTextAttachment(text, crypto.randomUUID())
+      ])
+      setAttachmentError(null)
       return
     }
-    setAttachedContext((previous) => [
-      ...previous,
-      createPastedTextAttachment(text, crypto.randomUUID())
-    ])
-    setAttachmentError(null)
+    // Too long to send whole: saved as an attached file, which the agent reads in parts.
+    const bytes = new TextEncoder().encode(text.replace(/\r\n?/g, '\n'))
+    if (bytes.byteLength > MAX_ATTACHED_FILE_BYTES) {
+      setAttachmentError('That paste is over 100 MB')
+      return
+    }
+    await attachInChatFolder(
+      'Open a project before pasting this much text',
+      'Could not attach the pasted text',
+      (folder) => window.api.workspace.attachFiles(folder, [{ name: PASTED_TEXT_FILE_NAME, bytes }])
+    )
   }
 
   // Comments written on diff lines in this chat's change reviews become composer chips.
   // Stable, so the memoized messages that show those diffs are not re-rendered.
-  const attachedContextRef = useRef(attachedContext)
-  attachedContextRef.current = attachedContext
   const addReviewComment = useCallback((comment: ReviewCommentInput): boolean => {
     if (attachedContextRef.current.length >= MAX_MESSAGE_CONTEXT_ATTACHMENTS) {
       setAttachmentError(
@@ -2099,7 +2130,7 @@ function ChatPanel({
         onAddContextAttachments={() => void addContextAttachments()}
         onAddFileMention={addFileMention}
         contextMeter={contextMeter}
-        onAddPastedText={addPastedText}
+        onAddPastedText={(text) => void addPastedText(text)}
         onInsertPastedText={insertPastedText}
         onRemoveImage={(id) => {
           setAttachedImages((previous) => previous.filter((image) => image.id !== id))

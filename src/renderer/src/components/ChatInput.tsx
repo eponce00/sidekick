@@ -44,6 +44,7 @@ import {
   isBrowserAnnotationAttachment,
   isPastedTextAttachment,
   isReviewCommentAttachment,
+  pastedTextNeedsFile,
   reviewCommentLineLabel,
   shouldAttachPastedText,
   type BrowserAnnotationAttachment,
@@ -876,9 +877,10 @@ export function ChatInput({
           onAddFiles(files)
           return
         }
-        if (plainPaste) return
         const text = event.clipboardData.getData('text/plain')
-        if (!shouldAttachPastedText(text)) return
+        // Ctrl+Shift+V keeps a paste in the box, unless it is too long to send whole.
+        const needsFile = pastedTextNeedsFile(text.length, 0, selectedPinnedModel?.contextLength)
+        if (!needsFile && (plainPaste || !shouldAttachPastedText(text))) return
         event.preventDefault()
         onAddPastedText(text)
       }}
