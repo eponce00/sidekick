@@ -35,14 +35,19 @@ export function isTrustedRendererNavigation(value: string): boolean {
   }
 }
 
+// A window closed mid-load, or a dev server that is down, rejects the load and nobody awaits it.
+function warnLoadFailed(error: unknown): void {
+  console.warn('[Window] Could not load the app page:', error)
+}
+
 /** Loads SideKick's own page in a window, with a query for what that window shows. */
 export function loadAppPage(window: BrowserWindow, query: Record<string, string> = {}): void {
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     const url = new URL(process.env['ELECTRON_RENDERER_URL'])
     for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
-    void window.loadURL(url.toString())
+    window.loadURL(url.toString()).catch(warnLoadFailed)
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'), { query })
+    window.loadFile(join(__dirname, '../renderer/index.html'), { query }).catch(warnLoadFailed)
   }
 }
 
