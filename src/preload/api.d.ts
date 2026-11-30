@@ -133,6 +133,10 @@ interface ConversationsAPI {
   ) => Promise<
     Array<{ id: string; role: string; content: string; timestamp: number; [key: string]: unknown }>
   >
+  /** Saves the chat as Markdown to a place the user picks in a save dialog the main process opens. */
+  exportMarkdown: (
+    conversationId: string
+  ) => Promise<import('../shared/conversationMarkdown').ConversationExportResult>
   getLatestCompaction: (
     conversationId: string
   ) => Promise<import('../shared/conversationCompactions').ConversationCompactionRecord | null>
