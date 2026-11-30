@@ -137,6 +137,19 @@ describe('CommandService', () => {
     expect(row.status).toBe('success')
   })
 
+  it('says a missing working directory does not exist instead of failing to spawn', async () => {
+    const { root, service } = await setup()
+    await expect(
+      service.execute({
+        runId: 'run-missing-cwd',
+        title: 'Missing',
+        command: 'pwd',
+        workspaceRoot: root,
+        cwd: 'frontend'
+      })
+    ).rejects.toMatchObject({ code: 'invalid_arguments', message: /"frontend" does not exist/ })
+  })
+
   it('rejects a working directory outside the project', async () => {
     const { root, service } = await setup()
     await expect(

@@ -429,6 +429,16 @@ describe('argument names from other harnesses', () => {
     })
   })
 
+  it('reads numbers written as strings, and leaves other text to validation', () => {
+    expect(normalizeAgentToolArguments(shell, { command: 'ls', timeout: ' 120 ' })).toEqual({
+      arguments: { command: 'ls', timeout: 120 },
+      repairs: ['timeout: parsed number']
+    })
+    expect(
+      normalizeAgentToolArguments(shell, { command: 'ls', timeout: '2 min' }).arguments
+    ).toEqual({ command: 'ls', timeout: '2 min' })
+  })
+
   it('takes ask_user options written as plain labels', () => {
     // "options[0] must be object" lost the model a round.
     const askUser = getAgentToolEntry({ surface: 'conversation' }, 'ask_user')!.definition
