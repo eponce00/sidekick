@@ -70,3 +70,111 @@ export function mcpToolRisk(tool: McpToolInfo): ToolRisk {
   }
   return 'network'
 }
+
+/** Splits a command line into its program and arguments. Quotes group; nothing is expanded. */
+export function splitCommandLine(line: string): string[] {
+  const parts: string[] = []
+  let part = ''
+  let started = false
+  let quote = ''
+  for (const character of line) {
+    if (quote) {
+      if (character === quote) quote = ''
+      else part += character
+    } else if (character === '"' || character === "'") {
+      quote = character
+      started = true
+    } else if (/\s/.test(character)) {
+      if (started) parts.push(part)
+      part = ''
+      started = false
+    } else {
+      part += character
+      started = true
+    }
+  }
+  if (started) parts.push(part)
+  return parts
+}
+
+/** The command line that `splitCommandLine` reads back as these parts. */
+export function joinCommandLine(parts: readonly string[]): string {
+  return parts
+    .map((part) => {
+      if (part && !/[\s"']/.test(part)) return part
+      if (!part.includes('"')) return `"${part}"`
+      if (!part.includes("'")) return `'${part}'`
+      return part
+        .split('"')
+        .map((piece) => `"${piece}"`)
+        .join(`'"'`)
+    })
+    .join(' ')
+}
+
+/** Programs that run the package named after them, so the package names the connector. */
+const PACKAGE_RUNNERS = new Set(['npx', 'bunx', 'pnpx', 'uvx', 'pipx', 'deno', 'docker'])
+
+function connectorNameFor(config: McpServerConfig): string {
+  let source: string
+  if (config.transport === 'streamable-http') {
+    const labels = new URL(config.url).hostname.split('.')
+    // mcp.notion.com is Notion's, not "Mcp".
+    source = labels.length > 1 ? labels[labels.length - 2] : labels[0]
+  } else {
+    const program = config.command.replace(/^.*[\\/]/, '').replace(/\.(exe|cmd|bat)$/i, '')
+    const named = PACKAGE_RUNNERS.has(program.toLowerCase())
+      ? (config.args ?? []).find((arg) => !arg.startsWith('-') && !/^(run|dlx|x)$/.test(arg))
+      : ['node', 'python', 'python3', 'bun'].includes(program.toLowerCase())
+        ? config.args?.[0]
+        : program
+    source = (named ?? program)
+      .replace(/^.*[\\/]/, '')
+      .replace(/\.[a-z]+$/i, '')
+      .replace(/@[\w.-]+$/, '')
+  }
+  const words = source
+    .split(/[^a-zA-Z0-9]+/)
+    .filter((word) => word && !/^(mcp|server)$/i.test(word))
+  const name = words.join(' ') || source || 'Connector'
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
+/**
+ * The connector a pasted web address or command describes: a remote one for an address, else a
+ * program to run on this computer. Null when the text is neither.
+ */
+export function mcpConfigFromInput(
+  input: string,
+  existing: readonly McpServerConfig[]
+): McpServerConfig | null {
+  const text = input.trim()
+  if (!text) return null
+  const base = { approvalMode: 'prompt' as const, enabled: true }
+  let config: McpServerConfig
+  if (/^https?:\/\//i.test(text)) {
+    if (/\s/.test(text) || !URL.canParse(text)) return null
+    config = {
+      ...base,
+      id: '',
+      name: '',
+      transport: 'streamable-http',
+      url: text,
+      authentication: 'none'
+    }
+  } else {
+    const [command, ...args] = splitCommandLine(text)
+    if (!command) return null
+    config = { ...base, id: '', name: '', transport: 'stdio', command, args }
+  }
+  const name = connectorNameFor(config)
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'connector'
+  const taken = new Set(existing.map((server) => server.id))
+  let id = slug
+  for (let suffix = 2; taken.has(id); suffix++) id = `${slug}-${suffix}`
+  return { ...config, id, name }
+}
