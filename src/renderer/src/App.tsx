@@ -20,7 +20,7 @@ import { useManagedWorktrees } from './hooks/useManagedWorktrees'
 import { useChatFolder } from './hooks/useChatFolder'
 import CommandPalette from './components/CommandPalette'
 import type { TodoItem } from '../../shared/types'
-import type { MoveConversationInput } from '../../shared/projects'
+import type { MoveConversationInput, MoveProjectInput } from '../../shared/projects'
 import type { ManagedWorktreeSummary } from '../../shared/worktrees'
 import { normalizePermissionMode, type PermissionMode } from '../../shared/permissions'
 import { resolveStoredToolCallLimit } from '../../shared/agentLimits'
@@ -1084,6 +1084,10 @@ function App(): React.JSX.Element {
       })
     : []
 
+  const handleMoveProject = async (input: MoveProjectInput): Promise<void> => {
+    setProjects(await window.api.projects.move(input))
+  }
+
   const handleMoveConversation = async (input: MoveConversationInput): Promise<void> => {
     if (runningConversationIds.has(input.conversationId)) return
     await window.api.projects.moveConversation(input)
@@ -1576,6 +1580,7 @@ function App(): React.JSX.Element {
           onForkConversation={handleForkConversation}
           onRenameConversation={handleUpdateConversationTitle}
           onMoveConversation={(input) => void handleMoveConversation(input)}
+          onMoveProject={(input) => void handleMoveProject(input)}
           onRenameProject={(id, name) => void handleRenameProject(id, name)}
           onToggleConversationPin={(id, pinned) => void handleToggleConversationPin(id, pinned)}
           onToggleProjectPin={(id, pinned) => void handleToggleProjectPin(id, pinned)}

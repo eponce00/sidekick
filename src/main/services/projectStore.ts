@@ -6,6 +6,7 @@ import type {
   ConversationProjectTransition,
   MoveConversationInput,
   MoveConversationResult,
+  MoveProjectInput,
   Project,
   ProjectConversation,
   WorkspaceFolder
@@ -79,10 +80,32 @@ export class ProjectStore {
          FROM projects p
          LEFT JOIN conversations c ON c.project_id = p.id
          GROUP BY p.id
-         ORDER BY p.is_pinned DESC, last_activity_at DESC, p.name COLLATE NOCASE ASC`
+         ORDER BY p.is_pinned DESC, p.sidebar_order ASC, last_activity_at DESC,
+           p.name COLLATE NOCASE ASC`
       )
       .all() as Project[]
     return projects.map((project) => ({ ...project, folders: folders.get(project.id) ?? [] }))
+  }
+
+  /**
+   * Puts a project before or after another in the sidebar. Projects list by latest activity until
+   * one is placed by hand; from then on they keep the order given, and a new one starts on top,
+   * since a project without a place sorts first.
+   */
+  moveProject(input: MoveProjectInput): Project[] {
+    const order = this.list()
+    const moved = order.find((project) => project.id === input.projectId)
+    const anchor = order.find((project) => project.id === input.anchorProjectId)
+    if (!moved || !anchor) throw new Error('Project not found')
+    if (moved.id === anchor.id) return order
+    if (moved.is_pinned !== anchor.is_pinned) {
+      throw new Error('A pinned project stays with the pinned projects.')
+    }
+    const rest = order.filter((project) => project.id !== moved.id)
+    rest.splice(rest.indexOf(anchor) + (input.placement === 'after' ? 1 : 0), 0, moved)
+    const place = this.db.prepare('UPDATE projects SET sidebar_order = ? WHERE id = ?')
+    this.db.transaction(() => rest.forEach((project, index) => place.run(index, project.id)))()
+    return this.list()
   }
 
   get(id: string): Project | undefined {

@@ -117,6 +117,13 @@ export interface ConversationProjectContext {
   latestTransition: ConversationProjectTransition | null
 }
 
+export interface MoveProjectInput {
+  projectId: string
+  /** The project it lands next to. */
+  anchorProjectId: string
+  placement: 'before' | 'after'
+}
+
 export interface MoveConversationResult {
   conversation: ProjectConversation
   transition: ConversationProjectTransition | null
