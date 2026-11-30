@@ -218,6 +218,7 @@ const KNOWN_STORED_KEYS: Record<keyof ProviderSettings | keyof PublicProviderSet
   toolCallLimitVersion: true,
   commandPermissionMode: true,
   mcpServers: true,
+  disabledSkills: true,
   closeToTray: true
 }
 /**

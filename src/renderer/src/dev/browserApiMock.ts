@@ -1388,6 +1388,31 @@ export function installBrowserApiMock(): void {
       approve: async () => previewMcpTools,
       disconnect: async () => previewMcpTools
     },
+    skills: {
+      list: async () => [
+        {
+          id: 'release-notes',
+          description:
+            'Write release notes from the merged pull requests. Use when the user asks for a changelog entry or release notes.',
+          source: 'personal',
+          directory: 'C:\\Users\\demo\\.agents\\skills\\release-notes'
+        },
+        {
+          id: 'api-conventions',
+          description: "This project's API naming, errors and versioning rules.",
+          source: 'project',
+          directory: 'C:\\Projects\\sidekick-demo\\.claude\\skills\\api-conventions'
+        },
+        {
+          id: 'pdf',
+          description: 'Fill in and split PDF files.',
+          source: 'personal',
+          directory: 'C:\\Users\\demo\\.claude\\skills\\pdf',
+          hiddenBy: 'built-in'
+        }
+      ],
+      openFolder: async () => ({ success: true })
+    },
     permissions: {
       authorize: async (operation) => ({
         approved: true,

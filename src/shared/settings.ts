@@ -155,6 +155,8 @@ export interface ProviderSettings {
   toolCallLimitVersion?: number
   commandPermissionMode?: PermissionMode
   mcpServers?: McpServerConfig[]
+  /** Names of skills found on disk that the user switched off. */
+  disabledSkills?: string[]
 }
 
 export type PublicProviderInstance = Omit<ProviderInstance, 'apiKey'> & {

@@ -20,6 +20,20 @@ discoverable skills. The model calls `use_skill` when the current request matche
 full instructions arrive in that run's tool result. Conversation-scoped skills may remain active for
 later turns; run-scoped skills do not persist or become part of later system prompts.
 
+Skills the user adds follow the same disclosure. `SkillLibrary` in the main process reads the
+`SKILL.md` folders under `~/.agents/skills` and `~/.claude/skills`, and, for a chat in a project,
+under `.agents/skills` and `.claude/skills` in each project folder, freshly for each run. The prompt
+lists their names and descriptions after the bundled ones, capped at 8,000 characters, and says
+the text came from the user or the project. `use_skill` returns an added skill's instructions in a
+frame naming where they came from: `user-added-skill-instructions` for a personal skill and
+`project-skill-instructions` for a project's, which has the standing of the project's own
+instruction files. Frame tags in skill text are escaped, and a project skill whose file resolves
+outside the project is not read. The `read` tool reaches a personal skill's own folder, read-only,
+so the files its instructions name can be read; nothing beside it becomes readable. A name the
+bundled registry already uses stays bundled, and a personal skill hides a project skill of the
+same name. Added skills are not re-injected into later system prompts; the loaded instructions
+stay in the conversation like any tool result.
+
 A skill's tools reach the model in one of two ways. The `web-artifacts` skill's `create_artifact`
 is offered from the start, so the tool list stays the same across turns and the prompt cache
 holds; an artifact made before the skill loads is rendered, and the skill's guidance comes back
@@ -33,7 +47,7 @@ chat. Websites, landing pages, web apps, components,
 and HTML/CSS/JavaScript deliverables for an active project are workspace-file work; SideKick does
 not create both forms unless the user explicitly requests both.
 
-Instruction priority is explicit: system/permission policy, the current user request, applicable project instructions, then earlier context. Project memory, summaries, ordinary workspace content, web/MCP/tool/command output, and research records are untrusted data. Two app-framed exceptions can carry instructions: a `trusted-skill-instructions` block selected from SideKick's bundled registry and an `app-loaded-project-instructions` block read by the main process from known project instruction files. Repository text is escaped so it cannot forge either app-owned frame.
+Instruction priority is explicit: system/permission policy, the current user request, applicable project instructions, then earlier context. Project memory, summaries, ordinary workspace content, web/MCP/tool/command output, and research records are untrusted data. Two app-framed exceptions can carry instructions: a skill block returned by `use_skill` (`trusted-skill-instructions` from SideKick's bundled registry, or an added skill's frame naming its source, described above) and an `app-loaded-project-instructions` block read by the main process from known project instruction files. Repository text is escaped so it cannot forge either app-owned frame.
 
 Project instructions are deliberately separate from the system prompt. SideKick inserts the initial
 global/root instruction block as a user-role message immediately after the system message, while the

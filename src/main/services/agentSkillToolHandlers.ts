@@ -6,6 +6,7 @@ import {
 import type { InspectedArtifactType } from '../../shared/artifactInspection'
 import { skillToolNames, WEB_ARTIFACTS_SKILL_ID } from '../../shared/agentToolCatalog'
 import { getSkillById, getSkillRuntimeGuidance } from '../../shared/skills'
+import { addedSkillInstructions, type AddedSkill } from '../../shared/skills/added'
 import type { AgentChildRunLauncher, ArtifactBuildResult } from './agentToolRuntime'
 import type { AgentToolHandlerRegistry } from './agentToolHandlerRegistry'
 import type { ArtifactInspection, ArtifactInspectorLike } from './artifactInspector'
@@ -146,6 +147,11 @@ export function registerSkillToolHandlers(
   registry: AgentToolHandlerRegistry,
   options: {
     activeSkillIds: Set<string>
+    /** Skills found on disk for this run, and how to read one's instructions as they are now. */
+    addedSkills?: {
+      skills: readonly AddedSkill[]
+      instructions: (skill: AddedSkill) => Promise<string>
+    }
     readReceipts: Map<string, string>
     childLauncher: () => AgentChildRunLauncher | undefined
     officeHelpersAvailable?: () => boolean
@@ -207,6 +213,16 @@ export function registerSkillToolHandlers(
 
   registry.register('use_skill', async ({ title, arguments: args }) => {
     const skillId = String(args.skill_id || '')
+    const added = options.addedSkills?.skills.find(
+      ({ id }) => id.toLowerCase() === skillId.toLowerCase()
+    )
+    if (added && options.addedSkills) {
+      return toolExecutionSucceeded({
+        title,
+        data: { id: added.id, name: added.id, source: added.source },
+        modelContent: addedSkillInstructions(added, await options.addedSkills.instructions(added))
+      })
+    }
     const skill = getSkillById(skillId)
     if (!skill || skill.invocation === 'manual') {
       return toolExecutionFailed({

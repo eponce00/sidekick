@@ -395,6 +395,10 @@ const api = {
     approve: (serverId: string) => ipcRenderer.invoke('mcp:approve', serverId),
     disconnect: (serverId: string) => ipcRenderer.invoke('mcp:disconnect', serverId)
   },
+  skills: {
+    list: (projectId: string | null) => ipcRenderer.invoke('skills:list', projectId),
+    openFolder: () => ipcRenderer.invoke('skills:openFolder')
+  },
   permissions: {
     authorize: (operation: import('../shared/permissions').PermissionOperation) =>
       ipcRenderer.invoke('permissions:authorize', operation)

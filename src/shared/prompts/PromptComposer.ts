@@ -1,5 +1,6 @@
 import { getPermissionPrompt } from '../permissions'
 import { getActiveSkillInjections, getSkillsDirectory } from '../skills'
+import { addedSkillsDirectory } from '../skills/added'
 import { AGENT_PROMPT_VERSION, type ComposedPrompt, type PromptComposerInput } from './promptTypes'
 import { formatProjectInstructionsMessage } from '../projectInstructions'
 import { isWorkspaceMutationTool } from '../workspaceMutations'
@@ -238,7 +239,7 @@ function skillsSection(input: PromptComposerInput): string {
   const scripts = input.skillAssetsPath
     ? `\n\nBundled skill helper assets are available to shell commands through \`$env:SIDEKICK_SKILLS\` on Windows and \`$SIDEKICK_SKILLS\` on macOS/Linux. Use the exact helper command supplied by the active skill; do not search for or recreate a shipped helper.`
     : ''
-  return `${getSkillsDirectory([...input.activeSkillIds])}${getActiveSkillInjections([...input.activeSkillIds])}${scripts}`
+  return `${getSkillsDirectory([...input.activeSkillIds])}${addedSkillsDirectory(input.addedSkills ?? [])}${getActiveSkillInjections([...input.activeSkillIds])}${scripts}`
 }
 
 export class PromptComposer {
