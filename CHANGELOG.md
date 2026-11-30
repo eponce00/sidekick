@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.13 — 2026-11-30
+
+- Attach a paste that is too long to send whole as a file, `Pasted text.txt`, instead of refusing
+  it. It shows as a file chip you can remove, and the agent reads it in parts.
+- Drag a project to rearrange the sidebar, as chats already could be. Projects list by latest
+  activity until you place one; after that they keep your order.
+- Send a message queued during a new chat's first reply, which was left unsent.
+
 ## 0.27.12 — 2026-11-30
 
 - Show connectors as a short list in Settings: an icon, the name, what it runs or contacts, its
