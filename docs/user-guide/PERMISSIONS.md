@@ -2,7 +2,9 @@
 
 SideKick has one authorization policy for privileged operations. Model-originated operations stay
 inside the main-process kernel, which either proceeds or creates a durable in-chat permission
-interaction. User-initiated destructive UI actions use an exact main-process broker grant.
+interaction. Moving a file to the trash from the Files panel and restoring files from History are
+classified by the main process, which names the exact path or History points in SideKick's own
+dialog when your mode asks. That dialog follows the question in the window.
 
 ## Modes
 
@@ -35,8 +37,8 @@ reply. Switching to Full access from a stricter mode asks you to confirm in Side
 | MCP connector start               | Approved content           | Fingerprint check before any connector process or connection starts                 |
 | Agent and child-agent tools       | Shared catalog policy      | Same kernel suspension and result envelope                                          |
 | Agent starting other chats        | Mode-dependent             | Start card unless Full access; a new project always asks; see below                 |
-| Checkpoint restore/rewind/reset   | Confirm                    | Exact broker grant consumed before private-History mutation                         |
-| User file or folder deletion      | Auto after in-app intent   | Exact broker grant consumed before system Trash / Recycle Bin                       |
+| Checkpoint restore/rewind/reset   | Confirm                    | Main-process approval of the checked folders and points before History changes      |
+| User file or folder deletion      | Confirm                    | Path resolved through links inside the project, Git's folder in any case refused    |
 | External browser navigation       | Auto                       | Main-window policy before opening                                                   |
 
 A shell command counts as only reading when every command in it is one of a short list of

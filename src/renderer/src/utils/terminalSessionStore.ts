@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { TerminalSessionSummary } from '../../../shared/terminalSessions'
 
 /**
@@ -83,16 +83,18 @@ export function useTerminalSessionForTool(
   toolCallId: string | undefined,
   sessionId?: string
 ): TerminalSessionSummary | undefined {
-  const all = useSyncExternalStore(subscribe, snapshot)
-  return useMemo(
+  // Selecting inside the snapshot re-renders a card only when its own session object changes;
+  // upsert keeps every other session's identity.
+  const select = useCallback(
     () =>
       sessionId
-        ? all.find((session) => session.id === sessionId)
+        ? sessions.find((session) => session.id === sessionId)
         : toolCallId
-          ? all.find((session) => session.toolCallId === toolCallId)
+          ? sessions.find((session) => session.toolCallId === toolCallId)
           : undefined,
-    [all, sessionId, toolCallId]
+    [sessionId, toolCallId]
   )
+  return useSyncExternalStore(subscribe, select)
 }
 
 /** Raw output as it arrives, for a terminal view that already replayed what came before. */

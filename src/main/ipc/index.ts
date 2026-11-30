@@ -5,7 +5,6 @@ import { registerConversationModelHandlers } from './conversationModels'
 import { registerWorkspaceHandlers } from './workspace'
 import { registerCheckpointHandlers } from './checkpointHandlers'
 import { registerMcpHandlers } from './mcp'
-import { registerPermissionHandlers } from './permissions'
 import { registerProjectHandlers } from './projects'
 import { registerSkillHandlers } from './skills'
 import { registerProviderRuntimeHandlers } from './providerRuntime'
@@ -44,7 +43,6 @@ export function registerAllHandlers(): void {
   registerCheckpointHandlers()
   registerMcpHandlers()
   registerSkillHandlers()
-  registerPermissionHandlers()
   registerBrowserNetworkHandlers()
   registerBrowserLibraryHandlers()
   registerCredentialHandlers()
