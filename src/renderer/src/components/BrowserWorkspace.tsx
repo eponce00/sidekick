@@ -28,6 +28,7 @@ import { BrowserImportDialog, BrowserSuggestions } from './BrowserLibrary'
 import { BrowserMenu, type BrowserMenuCommand } from './BrowserMenu'
 import { browserAddress } from '../../../shared/browserAddress'
 import { DEFAULT_BROWSER_ZOOM } from '../../../shared/browserZoom'
+import { shortcutLabel } from '../../../shared/keyboardShortcuts'
 import { BROWSER_RESPONSIVE_DEVICE } from '../../../shared/browserDevices'
 import { useVoiceState } from '../hooks/useVoice'
 import { startNoteDictation, type NoteDictation } from '../services/voice/noteDictation'
@@ -522,7 +523,7 @@ export function BrowserWorkspace({
               type="button"
               className="browser-workspace-chip"
               aria-label={`Page zoom ${zoomed}%. Reset to 100%`}
-              title={`Zoomed to ${zoomed}%. Click for 100%; Ctrl + and Ctrl − on the page zoom it.`}
+              title={`Zoomed to ${zoomed}%. Click for 100%; ${shortcutLabel('zoom-in', window.api.app.platform)} and ${shortcutLabel('zoom-out', window.api.app.platform)} on the page zoom it.`}
               onClick={() => void act('zoom', { zoomStep: 'reset' })}
             >
               {zoomed < DEFAULT_BROWSER_ZOOM ? (
