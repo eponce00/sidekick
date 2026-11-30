@@ -37,6 +37,8 @@ function actions(): CommandPaletteActions {
     toggleSidebar: vi.fn(),
     toggleBrowserPanel: vi.fn(),
     toggleVoice: vi.fn(),
+    focusComposer: vi.fn(),
+    stopReply: vi.fn(),
     toggleTheme: vi.fn(),
     checkForUpdates: vi.fn(),
     previousConversation: vi.fn(),
@@ -57,6 +59,7 @@ function context(overrides: Partial<CommandPaletteContext> = {}): CommandPalette
     sidebarCollapsed: false,
     browserPanelOpen: false,
     voiceOn: false,
+    replyRunning: false,
     theme: 'dark',
     actions: actions(),
     ...overrides

@@ -60,6 +60,7 @@ import { AppUpdateSettings, AppVersionButton } from './AppUpdateControls'
 import { VoiceSettings } from './VoiceSettings'
 import { SettingsPageHeader, SettingsRow, SettingsSection, ToggleField } from './SettingsLayout'
 import { useModalDialog } from '../hooks/useModalDialog'
+import ConfirmDialog from './ConfirmDialog'
 import { settingsSectionContributions, type SettingsSectionId } from '../services/uiContributions'
 import './SettingsModal.css'
 import { Select } from './Select'
@@ -143,13 +144,19 @@ function SettingsModal({
     kind: 'success' | 'error'
     message: string
   } | null>(null)
-  // The title bar's theme and settings buttons stay usable beside Settings, so Tab reaches them.
-  const dialogRef = useModalDialog<HTMLDivElement>(true, onClose, '.title-bar-actions')
-  const controlId = useId()
   const unsaved = useMemo(
     () => JSON.stringify(settings) !== JSON.stringify(initialSettings),
     [settings, initialSettings]
   )
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
+  // Esc, Back to app and Cancel ask first when closing would drop the draft.
+  const requestClose = (): void => {
+    if (unsaved && !saving) setConfirmingDiscard(true)
+    else onClose()
+  }
+  // The title bar's theme and settings buttons stay usable beside Settings, so Tab reaches them.
+  const dialogRef = useModalDialog<HTMLDivElement>(true, requestClose, '.title-bar-actions')
+  const controlId = useId()
   const planningModels = pinnedModelsFromProviderInstances(settings.providerInstances || []).filter(
     (model) => model.supportsTools !== false
   )
@@ -806,7 +813,7 @@ function SettingsModal({
           Settings
         </h1>
         <aside className="settings-sidebar">
-          <button type="button" className="settings-back-button" onClick={onClose}>
+          <button type="button" className="settings-back-button" onClick={requestClose}>
             <ArrowLeft size={16} aria-hidden="true" />
             <span>Back to app</span>
           </button>
@@ -876,7 +883,7 @@ function SettingsModal({
                   {unsaved ? 'Unsaved changes' : ''}
                 </span>
               )}
-              <button type="button" className="settings-ghost-action" onClick={onClose}>
+              <button type="button" className="settings-ghost-action" onClick={requestClose}>
                 Cancel
               </button>
               {/* The view's one accent fill appears only when there is something to save. */}
@@ -894,6 +901,16 @@ function SettingsModal({
           </div>
         </footer>
       </div>
+      <ConfirmDialog
+        isOpen={confirmingDiscard}
+        title="Discard changes?"
+        message="Your unsaved settings changes will be lost."
+        confirmText="Discard"
+        cancelText="Keep editing"
+        variant="danger"
+        onConfirm={onClose}
+        onCancel={() => setConfirmingDiscard(false)}
+      />
     </div>
   )
 }
