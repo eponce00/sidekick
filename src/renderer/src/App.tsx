@@ -19,6 +19,7 @@ import { AppMenuHost } from './components/AppMenuHost'
 import { useManagedWorktrees } from './hooks/useManagedWorktrees'
 import { useChatFolder } from './hooks/useChatFolder'
 import CommandPalette from './components/CommandPalette'
+import { ShortcutsDialog } from './components/ShortcutsDialog'
 import type { TodoItem } from '../../shared/types'
 import type { MoveConversationInput, MoveProjectInput } from '../../shared/projects'
 import type { ManagedWorktreeSummary } from '../../shared/worktrees'
@@ -232,6 +233,7 @@ function App(): React.JSX.Element {
   )
   const [isCompactActivityOpen, setIsCompactActivityOpen] = useState(false)
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false)
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false)
   // Reported by the sidebar and the activity panel, for keyboard navigation and the command
   // palette. They change only when what those show changes.
   const [sidebarOrder, setSidebarOrder] = useState<string[]>([])
@@ -988,6 +990,8 @@ function App(): React.JSX.Element {
         void handleNewConversation(null)
       } else if (command === 'open-project') {
         void handleOpenProject(false)
+      } else if (command === 'show-shortcuts') {
+        setIsShortcutsOpen(true)
       }
     }
   })
@@ -1181,6 +1185,7 @@ function App(): React.JSX.Element {
           openSchedules: () => setIsSchedulesOpen(true),
           openProject: () => void handleOpenProject(false),
           openSettings,
+          showShortcuts: () => setIsShortcutsOpen(true),
           toggleSidebar,
           toggleBrowserPanel,
           toggleVoice: () => void toggleDictation(),
@@ -1738,6 +1743,12 @@ function App(): React.JSX.Element {
         isOpen={isCommandPaletteOpen}
         items={commandPaletteItems}
         onClose={() => setIsCommandPaletteOpen(false)}
+      />
+
+      <ShortcutsDialog
+        isOpen={isShortcutsOpen}
+        platform={platform}
+        onClose={() => setIsShortcutsOpen(false)}
       />
 
       {isSettingsOpen && (

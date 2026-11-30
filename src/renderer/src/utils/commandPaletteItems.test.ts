@@ -34,6 +34,7 @@ function actions(): CommandPaletteActions {
     openSchedules: vi.fn(),
     openProject: vi.fn(),
     openSettings: vi.fn(),
+    showShortcuts: vi.fn(),
     toggleSidebar: vi.fn(),
     toggleBrowserPanel: vi.fn(),
     toggleVoice: vi.fn(),

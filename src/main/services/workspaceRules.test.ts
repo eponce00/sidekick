@@ -6,8 +6,10 @@ import {
   beginWorkspaceInstructionScope,
   clearWorkspaceInstructionScope,
   loadWorkspaceRules,
+  readGlobalInstructions,
   resetWorkspaceInstructionScope,
-  resolveWorkspaceInstructionsForPath
+  resolveWorkspaceInstructionsForPath,
+  writeGlobalInstructions
 } from './workspaceRules'
 
 const tempRoots: string[] = []
@@ -103,6 +105,28 @@ describe('loadWorkspaceRules', () => {
 
     expect(result.sources).toEqual(['~/.sidekick/AGENTS.md', 'AGENTS.md'])
     expect(result.sourceDetails.map(({ kind }) => kind)).toEqual(['global', 'project'])
+  })
+
+  it('loads the custom instructions Settings saves, and loads nothing once they are cleared', async () => {
+    const root = await createWorkspace()
+    const home = await createWorkspace()
+    const options = { homeDirectory: home }
+
+    const saved = await writeGlobalInstructions('Answer in Spanish.', home)
+    expect(saved).toMatchObject({
+      text: 'Answer in Spanish.',
+      displayPath: '~/.sidekick/AGENTS.md'
+    })
+    expect((await loadWorkspaceRules(root, root, options)).content).toContain('Answer in Spanish.')
+
+    // Settings edits the file the agent already loads, not a second one that would shadow it.
+    await fs.writeFile(join(home, '.sidekick', 'AGENTS.override.md'), 'Override')
+    expect((await readGlobalInstructions(home)).displayPath).toBe('~/.sidekick/AGENTS.override.md')
+    await fs.rm(join(home, '.sidekick', 'AGENTS.override.md'))
+
+    await writeGlobalInstructions('  \n', home)
+    expect((await loadWorkspaceRules(root, root, options)).sources).toEqual([])
+    await expect(writeGlobalInstructions('x'.repeat(32_001), home)).rejects.toThrow('at most')
   })
 
   it('delivers nested instructions once and requires a retry before mutation', async () => {

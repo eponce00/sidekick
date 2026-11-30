@@ -563,6 +563,8 @@ const api = {
     getPath: () => ipcRenderer.invoke('workspace:getPath'),
     getRules: (workspaceRoot?: string, scopeId?: string) =>
       ipcRenderer.invoke('workspace:getRules', workspaceRoot, scopeId),
+    getGlobalInstructions: () => ipcRenderer.invoke('instructions:getGlobal'),
+    setGlobalInstructions: (text: string) => ipcRenderer.invoke('instructions:setGlobal', text),
     resolveRulesForPath: (
       workspaceRoot: string,
       targetPath: string,

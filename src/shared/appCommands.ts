@@ -1,4 +1,4 @@
-export const APP_COMMANDS = ['open-settings', 'new-chat', 'open-project'] as const
+export const APP_COMMANDS = ['open-settings', 'new-chat', 'open-project', 'show-shortcuts'] as const
 
 export type AppCommand = (typeof APP_COMMANDS)[number]
 

@@ -27,8 +27,10 @@ import {
   beginWorkspaceInstructionScope,
   clearWorkspaceInstructionScope,
   loadWorkspaceRules,
+  readGlobalInstructions,
   resetWorkspaceInstructionScope,
-  resolveWorkspaceInstructionsForPath
+  resolveWorkspaceInstructionsForPath,
+  writeGlobalInstructions
 } from '../services/workspaceRules'
 import { workspacePermissionOperation } from '../../shared/permissions'
 import type { WorkspaceMutationAuthorization } from '../../shared/types'
@@ -190,6 +192,11 @@ export function registerWorkspaceHandlers(): void {
   ipcMain.handle('workspace:getPath', async () => {
     return getStore().get('workspacePath', null) as string | null
   })
+
+  ipcMain.handle('instructions:getGlobal', () => readGlobalInstructions())
+  ipcMain.handle('instructions:setGlobal', (_, text: unknown) =>
+    writeGlobalInstructions(text as string)
+  )
 
   ipcMain.handle('workspace:getRules', async (_, passedRoot?: string, scopeId?: string) => {
     try {

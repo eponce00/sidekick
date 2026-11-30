@@ -279,7 +279,8 @@ lost.
 ## Keyboard
 
 **Ctrl+K** (**⌘K** on macOS) opens the command palette: search conversations, projects, and actions,
-each shown with its shortcut.
+each shown with its shortcut. **Ctrl+/** (**⌘/**), the Help menu's **Keyboard Shortcuts…**, and the
+palette's **Keyboard shortcuts** open a sheet listing every shortcut below with this platform's keys.
 
 | Keys (macOS: ⌘ for Ctrl)   | Action                                         |
 | -------------------------- | ---------------------------------------------- |
@@ -287,6 +288,7 @@ each shown with its shortcut.
 | Ctrl+N                     | New chat                                       |
 | Ctrl+O                     | Open a project folder                          |
 | Ctrl+,                     | Settings                                       |
+| Ctrl+/                     | Keyboard shortcuts                             |
 | Ctrl+1 … Ctrl+9            | Go to a conversation by its place in the list  |
 | Ctrl+Shift+[ / ]           | Previous or next conversation                  |
 | Ctrl+B                     | Show or hide the sidebar                       |

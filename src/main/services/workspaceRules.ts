@@ -2,6 +2,7 @@ import { promises as fs } from 'fs'
 import { homedir } from 'os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import type {
+  GlobalInstructions,
   WorkspaceInstructionResolution,
   WorkspaceInstructionSource,
   WorkspaceRulesResult
@@ -17,6 +18,47 @@ const GLOBAL_RULE_CANDIDATES = [
   join('.sidekick', 'AGENTS.md'),
   join('.agents', 'AGENTS.md')
 ] as const
+
+/** The user-wide file the agent loads: the first that exists, else the one Settings creates. */
+async function globalInstructionsFile(home: string): Promise<string> {
+  return (
+    (await firstExistingFile(home, GLOBAL_RULE_CANDIDATES)) ?? join(home, '.sidekick', 'AGENTS.md')
+  )
+}
+
+export async function readGlobalInstructions(home = homedir()): Promise<GlobalInstructions> {
+  const path = await globalInstructionsFile(home)
+  let text = ''
+  try {
+    text = await fs.readFile(path, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  return {
+    text,
+    displayPath: `~/${relative(home, path).replace(/\\/g, '/')}`,
+    maxChars: MAX_RULE_FILE_CHARS
+  }
+}
+
+/** Blank text removes the file, so an empty box adds nothing to the agent's context. */
+export async function writeGlobalInstructions(
+  text: string,
+  home = homedir()
+): Promise<GlobalInstructions> {
+  if (typeof text !== 'string' || text.length > MAX_RULE_FILE_CHARS) {
+    throw new Error(`Custom instructions can be at most ${MAX_RULE_FILE_CHARS} characters.`)
+  }
+  const path = await globalInstructionsFile(home)
+  if (text.trim()) {
+    await fs.mkdir(dirname(path), { recursive: true })
+    await fs.writeFile(path, text, 'utf8')
+  } else {
+    await fs.rm(path, { force: true })
+  }
+  instructionFileCache.delete(resolve(path))
+  return readGlobalInstructions(home)
+}
 
 interface InstructionCandidate {
   path: string

@@ -97,6 +97,8 @@ Discovery follows the Codex/OpenCode directory-scope model within the project bo
 
 1. Load the first user-wide file found at `~/.sidekick/AGENTS.override.md`,
    `~/.sidekick/AGENTS.md`, or `~/.agents/AGENTS.md`.
+   **Settings → Agent → Custom instructions** edits this file for you (the first one that exists,
+   else `~/.sidekick/AGENTS.md`); emptying the box removes the file.
 2. Load the SideKick-specific project-root additions, `SIDEKICK.md` and `.sidekick/rules.md`.
 3. Walk from the project root toward the current file or command working directory. In each
    directory, use `AGENTS.override.md` when present; otherwise use `AGENTS.md`.
