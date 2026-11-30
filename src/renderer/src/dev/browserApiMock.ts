@@ -1029,6 +1029,7 @@ export function installBrowserApiMock(): void {
         conversationId === 'preview-1'
           ? previewMessages
           : ((previewSessionTranscripts[conversationId] ?? []) as typeof previewMessages),
+      exportMarkdown: async () => ({ success: true }),
       getLatestCompaction: async () => null,
       saveCompaction: async (input) => ({
         id: `preview-compaction-${Date.now()}`,
@@ -1412,13 +1413,6 @@ export function installBrowserApiMock(): void {
         }
       ],
       openFolder: async () => ({ success: true })
-    },
-    permissions: {
-      authorize: async (operation) => ({
-        approved: true,
-        token: 'ui-preview',
-        effectiveAccess: operation.requestedAccess
-      })
     },
     browserNetwork: {
       list: async () => [...previewBrowserNetwork],

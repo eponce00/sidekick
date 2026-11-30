@@ -7,7 +7,9 @@ export function trashRefusal(relativePath: string): string | null {
   if (!segments.length || segments.every((segment) => segment === '.')) {
     return 'The project folder itself cannot be moved to the Recycle Bin from SideKick.'
   }
-  if (segments.includes('.git')) return 'Git’s own folder cannot be moved to the Recycle Bin.'
+  // Windows and macOS name the same folder in any letter case.
+  if (segments.some((segment) => segment.toLowerCase() === '.git'))
+    return 'Git’s own folder cannot be moved to the Recycle Bin.'
   return null
 }
 
