@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.27.14 — 2026-11-30
+
+- Use skills you add and skills a project carries. SideKick finds Agent Skills folders, each with a
+  `SKILL.md`, in `~/.agents/skills` and `~/.claude/skills`, and in a project's `.agents/skills` and
+  `.claude/skills`, so skills written for Claude Code, Codex or OpenCode work unchanged. The agent
+  loads one only when a task matches it. **Settings → Integrations → Skills** lists them, with a
+  switch for each.
+- Keep the agent's todo list and the skills it loaded word for word when a long chat is
+  summarized to fit the context window, and ask the summary for your requirements, decisions and
+  any request not yet answered.
+
 ## 0.27.13 — 2026-11-30
 
 - Attach a paste that is too long to send whole as a file, `Pasted text.txt`, instead of refusing
