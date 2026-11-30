@@ -680,6 +680,35 @@
   background: var(--color-error-subtle);
 }
 
+/* A project being dragged, and the line that shows where it will land. */
+.project-group {
+  position: relative;
+}
+
+.project-group.dragging {
+  opacity: 0.42;
+}
+
+.project-group.drop-before::before,
+.project-group.drop-after::after {
+  position: absolute;
+  z-index: 2;
+  right: 7px;
+  left: 7px;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  content: '';
+}
+
+.project-group.drop-before::before {
+  top: -3px;
+}
+
+.project-group.drop-after::after {
+  bottom: -3px;
+}
+
 .project-row {
   min-height: var(--sidebar-row-height);
   display: flex;

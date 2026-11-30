@@ -1134,7 +1134,14 @@ export function installBrowserApiMock(): void {
           home_project_name: null
         },
         transition: null
-      })
+      }),
+      move: async (input) => {
+        const moved = previewProjects.findIndex(({ id }) => id === input.projectId)
+        const [project] = previewProjects.splice(moved, 1)
+        const anchor = previewProjects.findIndex(({ id }) => id === input.anchorProjectId)
+        previewProjects.splice(anchor + (input.placement === 'after' ? 1 : 0), 0, project)
+        return [...previewProjects]
+      }
     },
     worktrees: previewWorktreesApi,
     menus: {

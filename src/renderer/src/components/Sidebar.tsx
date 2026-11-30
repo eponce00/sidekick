@@ -32,7 +32,7 @@ import {
 import type { Conversation, Project } from '../types/app.types'
 import { AppVersionLabel } from './AppUpdateControls'
 import { SearchField } from './SearchField'
-import type { MoveConversationInput } from '../../../shared/projects'
+import type { MoveConversationInput, MoveProjectInput } from '../../../shared/projects'
 import { sidebarConversationOrder } from '../utils/sidebarConversationOrder'
 import { LAYOUT_MOTION_MS } from '../utils/activityPanelLayout'
 import { conversationRunStatus, type ConversationRunStatus } from '../utils/conversationAttention'
@@ -129,6 +129,7 @@ interface SidebarProps {
   onForkConversation: (id: string) => void
   onRenameConversation: (id: string, title: string) => void
   onMoveConversation: (input: MoveConversationInput) => void
+  onMoveProject: (input: MoveProjectInput) => void
   onRenameProject: (id: string, name: string) => void
   onToggleConversationPin: (id: string, pinned: boolean) => void
   onToggleProjectPin: (id: string, pinned: boolean) => void
@@ -187,6 +188,7 @@ function Sidebar({
   onForkConversation,
   onRenameConversation,
   onMoveConversation,
+  onMoveProject,
   onRenameProject,
   onToggleConversationPin,
   onToggleProjectPin,
@@ -236,6 +238,8 @@ function Sidebar({
     placement: 'before' | 'after' | 'end'
     allowed: boolean
   } | null>(null)
+  const [draggingProjectId, setDraggingProjectId] = useState<string | null>(null)
+  const [projectDropTarget, setProjectDropTarget] = useState<MoveProjectInput | null>(null)
   const [collapsedProjectIds, setCollapsedProjectIds] = useState<Set<string>>(() => {
     try {
       return new Set(JSON.parse(window.localStorage.getItem('collapsedProjectIds') || '[]'))
@@ -1426,22 +1430,66 @@ function Sidebar({
                                     ? 'drop-zone-active'
                                     : 'drop-zone-invalid'
                                   : ''
+                              } ${draggingProjectId === project.id ? 'dragging' : ''} ${
+                                projectDropTarget?.anchorProjectId === project.id
+                                  ? `drop-${projectDropTarget.placement}`
+                                  : ''
                               }`}
                               key={project.id}
-                              onDragOver={(event) => setSectionDropTarget(event, project.id)}
+                              onDragOver={(event) => {
+                                if (!draggingProjectId) {
+                                  setSectionDropTarget(event, project.id)
+                                  return
+                                }
+                                // A pinned project stays among the pinned ones.
+                                const dragged = projects.find(({ id }) => id === draggingProjectId)
+                                if (
+                                  draggingProjectId === project.id ||
+                                  dragged?.is_pinned !== project.is_pinned
+                                ) {
+                                  setProjectDropTarget(null)
+                                  return
+                                }
+                                event.preventDefault()
+                                const bounds = event.currentTarget.getBoundingClientRect()
+                                setProjectDropTarget({
+                                  projectId: draggingProjectId,
+                                  anchorProjectId: project.id,
+                                  placement:
+                                    event.clientY < bounds.top + bounds.height / 2
+                                      ? 'before'
+                                      : 'after'
+                                })
+                              }}
                               onDragLeave={(event) => {
                                 if (!event.currentTarget.contains(event.relatedTarget as Node)) {
                                   setDropTarget(null)
+                                  setProjectDropTarget(null)
                                 }
                               }}
                               onDrop={(event) => {
                                 event.preventDefault()
                                 event.stopPropagation()
-                                if (dropTarget) finishDrop(dropTarget)
+                                if (draggingProjectId) {
+                                  if (projectDropTarget) onMoveProject(projectDropTarget)
+                                  setDraggingProjectId(null)
+                                  setProjectDropTarget(null)
+                                } else if (dropTarget) finishDrop(dropTarget)
                               }}
                             >
                               <div
                                 className={`project-row ${hasActiveConversation ? 'contains-active' : ''}`}
+                                // As with chats, the order is the user's only in the unfiltered list.
+                                draggable={!filtering && renamingProjectId !== project.id}
+                                onDragStart={(event) => {
+                                  setDraggingProjectId(project.id)
+                                  event.dataTransfer.effectAllowed = 'move'
+                                  event.dataTransfer.setData('text/plain', project.name)
+                                }}
+                                onDragEnd={() => {
+                                  setDraggingProjectId(null)
+                                  setProjectDropTarget(null)
+                                }}
                               >
                                 <button
                                   type="button"

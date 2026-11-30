@@ -110,6 +110,22 @@ describe('ProjectStore', () => {
     expect(order(null)).toEqual(['outside'])
   })
 
+  it('keeps projects where they are placed, with a new one on top', () => {
+    const [a, b, c] = ['a', 'b', 'c'].map((name) => store.create(`/tmp/sidekick-${name}`, name))
+    const names = (): string[] => store.list().map(({ name }) => name)
+
+    store.moveProject({ projectId: c.id, anchorProjectId: a.id, placement: 'before' })
+    store.moveProject({ projectId: b.id, anchorProjectId: a.id, placement: 'after' })
+    expect(names()).toEqual(['c', 'a', 'b'])
+    store.create('/tmp/sidekick-d', 'd')
+    expect(names()).toEqual(['d', 'c', 'a', 'b'])
+
+    store.update(a.id, { isPinned: true })
+    expect(() =>
+      store.moveProject({ projectId: b.id, anchorProjectId: a.id, placement: 'before' })
+    ).toThrow('pinned')
+  })
+
   it('persists manual order inside one group without changing project context', () => {
     insertConversation('conversation-1', 1)
     insertConversation('conversation-2', 2)

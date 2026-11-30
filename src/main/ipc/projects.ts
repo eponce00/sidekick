@@ -4,7 +4,11 @@ import { basename, resolve } from 'path'
 import { getDb } from './state'
 import { ProjectStore } from '../services/projectStore'
 import { assertNotAppFolder, assertPickedFolder } from './workspaceUtils'
-import type { MoveConversationInput, UpdateProjectFoldersInput } from '../../shared/projects'
+import type {
+  MoveConversationInput,
+  MoveProjectInput,
+  UpdateProjectFoldersInput
+} from '../../shared/projects'
 
 async function normalizeProjectFolder(folderPath: string): Promise<string> {
   const normalized = resolve(folderPath)
@@ -100,5 +104,20 @@ export function registerProjectHandlers(): void {
       throw new Error('Invalid conversation move')
     }
     return store.moveConversation(input)
+  })
+
+  ipcMain.handle('projects:move', async (_, input: MoveProjectInput) => {
+    const validId = (id: unknown): boolean =>
+      typeof id === 'string' && id.length > 0 && id.length <= 100
+    if (
+      !input ||
+      typeof input !== 'object' ||
+      !validId(input.projectId) ||
+      !validId(input.anchorProjectId) ||
+      (input.placement !== 'before' && input.placement !== 'after')
+    ) {
+      throw new Error('Invalid project move')
+    }
+    return store.moveProject(input)
   })
 }

@@ -180,7 +180,9 @@ const api = {
     getConversationContext: (conversationId: string) =>
       ipcRenderer.invoke('projects:getConversationContext', conversationId),
     moveConversation: (input: import('../shared/projects').MoveConversationInput) =>
-      ipcRenderer.invoke('projects:moveConversation', input)
+      ipcRenderer.invoke('projects:moveConversation', input),
+    move: (input: import('../shared/projects').MoveProjectInput) =>
+      ipcRenderer.invoke('projects:move', input)
   },
   worktrees: {
     list: () => ipcRenderer.invoke('worktrees:list'),

@@ -78,6 +78,7 @@ describe('Sidebar chat section', () => {
           onForkConversation={vi.fn()}
           onRenameConversation={vi.fn()}
           onMoveConversation={vi.fn()}
+          onMoveProject={vi.fn()}
           onRenameProject={vi.fn()}
           onToggleConversationPin={vi.fn()}
           onToggleProjectPin={vi.fn()}

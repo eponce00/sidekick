@@ -162,6 +162,10 @@ interface ProjectsAPI {
   moveConversation: (
     input: import('../shared/projects').MoveConversationInput
   ) => Promise<import('../shared/projects').MoveConversationResult>
+  /** Places a project next to another in the sidebar; resolves to the projects in their new order. */
+  move: (
+    input: import('../shared/projects').MoveProjectInput
+  ) => Promise<import('../shared/projects').Project[]>
 }
 
 interface AgentRunsAPI {

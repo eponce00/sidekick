@@ -34,6 +34,7 @@ const REQUIRED_COLUMNS = [
   },
   { table: 'conversations', column: 'title_backfill_error', definition: 'TEXT' },
   { table: 'conversations', column: 'sidebar_order', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'projects', column: 'sidebar_order', definition: 'INTEGER' },
   {
     table: 'conversations',
     column: 'project_context_version',
@@ -782,6 +783,7 @@ function applyDatabaseSchemaTransaction(db: Database.Database): void {
       name TEXT NOT NULL,
       folder_path TEXT NOT NULL UNIQUE,
       is_pinned INTEGER NOT NULL DEFAULT 0,
+      sidebar_order INTEGER,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
