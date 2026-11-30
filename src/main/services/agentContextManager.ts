@@ -12,6 +12,7 @@ import {
 } from '../../shared/compactionPrompt'
 import type { CompactionFallbackReason } from '../../shared/conversationCompactions'
 import { isProjectInstructionsMessage } from '../../shared/projectInstructions'
+import { neutralizeSkillFrames } from '../../shared/skills/added'
 import {
   providerConnectionFailureKind,
   providerContextWindowError
@@ -187,14 +188,56 @@ function latestRequestIndex(messages: readonly ProviderChatMessage[]): number {
   return -1
 }
 
+/**
+ * Where the current run began: the last request the user sent after the agent had finished a
+ * reply. A message steered in while the agent works arrives after a tool result instead, and is
+ * part of the same run, so the run's todo list still counts after it.
+ */
+function runStartIndex(messages: readonly ProviderChatMessage[]): number {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]
+    if (message.role !== 'user' || isHarnessMessage(message)) continue
+    let previous = index - 1
+    while (
+      previous >= 0 &&
+      messages[previous].role === 'user' &&
+      (isHarnessMessage(messages[previous]) || isProjectInstructionsMessage(messages[previous]))
+    )
+      previous--
+    const before = messages[previous]
+    if (!before || (before.role === 'assistant' && !before.tool_calls?.length)) return index
+  }
+  return 0
+}
+
 const RESTORED_OPEN = '<sidekick_restored_context trust="app-policy">'
 const RESTORED_CLOSE = '</sidekick_restored_context>'
 const TODO_OPEN = '<todo_list>'
 const TODO_CLOSE = '</todo_list>'
+const RESTORE_FRAME_TAG = /<(\s*\/?\s*(?:sidekick[_-]restored[_-]context|todo[_-]list)\b)/gi
 const SKILL_FRAME = /<skill_instructions id="([^"]*)"[^>]*>[\s\S]*?<\/skill_instructions>/g
 /** A loaded skill's instructions come back up to this size each, as Claude Code does. */
 const RESTORED_SKILL_TOKENS = 5_000
 const RESTORED_TODO_TOKENS = 2_000
+
+/** Keeps restored text from closing the restore frame or the todo list. */
+function neutralizeRestoreFrames(text: string): string {
+  return text.replace(RESTORE_FRAME_TAG, '&lt;$1')
+}
+
+/** A successful `manage_todo_list` result, not an error or a denial that happens to be text. */
+function isTodoListResult(content: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(content)
+    return (
+      !!parsed &&
+      typeof parsed === 'object' &&
+      Array.isArray((parsed as { todoList?: unknown }).todoList)
+    )
+  } catch {
+    return false
+  }
+}
 
 function headOf(text: string, maxTokens: number, note: string): string {
   const tokens = estimateTextTokens(text)
@@ -206,9 +249,13 @@ function headOf(text: string, maxTokens: number, note: string): string {
  * What a summary would otherwise reduce to a paraphrase: the run's latest todo list and the
  * instructions of each skill it loaded, from the messages being summarized. Only results of
  * `manage_todo_list` and `use_skill` count, so no other tool's output can pass as either, and an
- * earlier restore carries them through the next compaction.
+ * earlier restore carries them through the next compaction. A todo list counts only from a
+ * successful result at or after message `todoFrom`, the run's own part of the history.
  */
-function restorableContext(messages: readonly ProviderChatMessage[]): {
+function restorableContext(
+  messages: readonly ProviderChatMessage[],
+  todoFrom: number
+): {
   todo: string | null
   skills: Map<string, string>
 } {
@@ -221,12 +268,13 @@ function restorableContext(messages: readonly ProviderChatMessage[]): {
       skills.set(match[1], match[0])
     }
   }
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
     for (const call of message.tool_calls ?? []) if (call.id) calls.set(call.id, call.function.name)
     const content = message.content ?? ''
     if (message.role === 'tool' && message.tool_call_id) {
       const name = calls.get(message.tool_call_id)
-      if (name === 'manage_todo_list' && content.trim()) todo = content.trim()
+      if (name === 'manage_todo_list' && index >= todoFrom && isTodoListResult(content))
+        todo = content.trim()
       if (name === 'use_skill') takeSkills(content)
     } else if (message.role === 'user' && content.startsWith(RESTORED_OPEN)) {
       const start = content.indexOf(TODO_OPEN)
@@ -245,14 +293,17 @@ function restorableContext(messages: readonly ProviderChatMessage[]): {
 function restoredContextMessage(
   summarized: readonly ProviderChatMessage[],
   kept: readonly ProviderChatMessage[],
-  contextLength: number
+  contextLength: number,
+  runStart: number
 ): ProviderChatMessage | null {
-  const before = restorableContext(summarized)
-  const after = restorableContext(kept)
+  // An earlier run's list is not this run's plan. `runStart` indexes the summarized messages
+  // followed by the kept ones, so when the run began among the kept, everything summarized is older.
+  const before = restorableContext(summarized, runStart)
+  const after = restorableContext(kept, Math.max(0, runStart - summarized.length))
   const parts: string[] = []
   if (before.todo && !after.todo) {
     parts.push(
-      `Your todo list as you last wrote it:\n${TODO_OPEN}\n${headOf(before.todo, RESTORED_TODO_TOKENS, 'todo list shortened')}\n${TODO_CLOSE}`
+      `Your todo list as you last wrote it:\n${TODO_OPEN}\n${neutralizeRestoreFrames(neutralizeSkillFrames(headOf(before.todo, RESTORED_TODO_TOKENS, 'todo list shortened')))}\n${TODO_CLOSE}`
     )
   }
   let room = Math.min(25_000, Math.floor(contextLength * 0.1))
@@ -268,7 +319,9 @@ function restoredContextMessage(
     if (tokens > room) continue
     room -= tokens
     skills.unshift(
-      block.endsWith('</skill_instructions>') ? block : `${block}\n</skill_instructions>`
+      neutralizeRestoreFrames(
+        block.endsWith('</skill_instructions>') ? block : `${block}\n</skill_instructions>`
+      )
     )
   }
   if (skills.length) parts.push(`Skills you loaded earlier in this run:\n${skills.join('\n\n')}`)
@@ -713,7 +766,12 @@ export class AgentContextManager implements AgentKernelContextManager {
     // wrote an earlier question in as the objective, and the agent answered that one instead.
     const requestIndex = latestRequestIndex(conversation)
     const request = requestIndex >= 0 && requestIndex < split ? [conversation[requestIndex]] : []
-    const restored = restoredContextMessage(compactedMessages, recent, this.options.contextLength)
+    const restored = restoredContextMessage(
+      compactedMessages,
+      recent,
+      this.options.contextLength,
+      runStartIndex(conversation)
+    )
     return {
       messages: [
         ...system,

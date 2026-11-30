@@ -11,6 +11,11 @@ function bounded(value: unknown, fallback: number, min: number, max: number): nu
   return Math.max(min, Math.min(max, Number.isFinite(parsed) ? parsed : fallback))
 }
 
+/** Kept outputs are deleted after a week, and a handle from before then names nothing. */
+function isGone(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
 export function registerCoreToolHandlers(
   registry: AgentToolHandlerRegistry,
   outputs: ToolOutputStore
@@ -37,8 +42,23 @@ export function registerCoreToolHandlers(
         recoveryAction: 'correct_input',
         recovery: 'Look for a shorter, distinctive part of the text, such as a key or an ID.'
       })
+    const handle = String(args.handle)
+    const expired = (): ReturnType<typeof toolExecutionFailed> =>
+      toolExecutionFailed({
+        title,
+        code: 'not_found',
+        message: 'That tool output is no longer stored; outputs are kept for 7 days.',
+        retryable: false,
+        recoveryAction: 'change_strategy',
+        recovery:
+          'Run the original tool call again to get the output; do not look for the file on disk.'
+      })
     if (find.trim()) {
-      const found = await outputs.search(String(args.handle), find)
+      const found = await outputs.search(handle, find).catch((error: unknown) => {
+        if (isGone(error)) return undefined
+        throw error
+      })
+      if (!found) return expired()
       const shown = found.matches.length
       const summary =
         `[tool_output: ${found.totalMatches.toLocaleString('en-US')} ` +
@@ -55,11 +75,17 @@ export function registerCoreToolHandlers(
         ].join('\n')
       })
     }
-    const result = await outputs.read(
-      String(args.handle || ''),
-      bounded(args.offset, 0, 0, Number.MAX_SAFE_INTEGER),
-      bounded(args.max_bytes, 50 * 1024, 1_024, 50 * 1024)
-    )
+    const result = await outputs
+      .read(
+        handle,
+        bounded(args.offset, 0, 0, Number.MAX_SAFE_INTEGER),
+        bounded(args.max_bytes, 50 * 1024, 1_024, 50 * 1024)
+      )
+      .catch((error: unknown) => {
+        if (isGone(error)) return undefined
+        throw error
+      })
+    if (!result) return expired()
     // Without the range, a model reading in pieces could not tell where to go on or that it had
     // reached the end.
     const end = result.offset + Buffer.byteLength(result.content, 'utf8')

@@ -45,11 +45,33 @@ export function pageFetchFailure(title: string, page: PageContent): ToolExecutio
     reason
   )
   const invalid = /^(?:Invalid (?:page )?URL|Only HTTP and HTTPS)/i.test(reason)
+  // A page that is gone or a host that does not exist stays that way.
+  const gone = /status code (?:404|410)\b|ENOTFOUND/i.test(reason)
+  const file = /^Unsupported page content type/i.test(reason)
   return toolExecutionFailed({
     title,
-    code: unsupported ? 'unsupported' : invalid ? 'invalid_arguments' : 'transient',
+    code: gone
+      ? 'not_found'
+      : unsupported
+        ? 'unsupported'
+        : invalid
+          ? 'invalid_arguments'
+          : 'transient',
     message: reason,
-    retryable: !unsupported && !invalid,
+    retryable: !gone && !unsupported && !invalid,
+    ...(gone
+      ? {
+          recoveryAction: 'change_strategy' as const,
+          recovery:
+            'This address is gone. Do not retry it; use a different URL from search results.'
+        }
+      : file
+        ? {
+            recoveryAction: 'change_strategy' as const,
+            recovery:
+              'web_fetch reads HTML and text only. For a PDF or other file, download it into the project with a shell command (curl or Invoke-WebRequest), then open it with read.'
+          }
+        : {}),
     data: page
   })
 }

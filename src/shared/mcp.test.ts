@@ -72,6 +72,14 @@ describe('a connector from pasted text', () => {
     expect(mcpConfigFromInput('https://not a url', [])).toBeNull()
   })
 
+  it('names a connector at a numeric, local or multi-part address by what tells it apart', () => {
+    const named = (url: string) => mcpConfigFromInput(url, [])?.name
+    expect(named('http://localhost:3000/mcp')).toBe('Localhost 3000')
+    expect(named('http://127.0.0.1:3000/mcp')).toBe('127.0.0.1 3000')
+    expect(named('http://[::1]:8000/mcp')).toBe('::1 8000')
+    expect(named('https://mcp.example.co.uk/mcp')).toBe('Example')
+  })
+
   it('writes a command line that reads back as the same arguments', () => {
     const parts = ['node', 'C:\\My Dir\\', '', `it's "quoted"`, '--flag=1']
     expect(splitCommandLine(joinCommandLine(parts))).toEqual(parts)

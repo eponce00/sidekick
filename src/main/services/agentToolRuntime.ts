@@ -309,13 +309,20 @@ function outputBlock(text: string): string {
   return text ? `<output>\n${text}${text.endsWith('\n') ? '' : '\n'}</output>` : 'No new output.'
 }
 
+/** Earlier lines a read left out are marked read; only a larger `lines` or a pattern reaches them. */
+function omittedLinesNote(omitted: number | undefined): string[] {
+  return omitted
+    ? [
+        `${omitted} earlier lines are not shown and now count as read; to see them, read again with mode "tail" and a larger lines value (up to 400) or a pattern.`
+      ]
+    : []
+}
+
 function commandReadContent(read: TerminalModelRead): string {
   return [
     `Task ${read.id}: ${read.state.replaceAll('_', ' ')}` +
       (read.exitCode !== undefined ? `, exit code ${read.exitCode}` : ''),
-    ...(read.omittedLines
-      ? [`${read.omittedLines} earlier lines are not shown; read with mode "tail" or a pattern.`]
-      : []),
+    ...omittedLinesNote(read.omittedLines),
     outputBlock(read.text)
   ].join('\n')
 }
@@ -619,6 +626,7 @@ export class AgentToolRuntime {
     const readReceipts = this.receiptsFor(input)
     const mcpByFunction = new Map<string, McpToolInfo>()
     const enabledMcpByFunction = new Map<string, McpToolInfo>()
+    const unavailableMcpNames = new Set<string>()
     const baselineRevision = this.verification.beginSession(input.workspaceRoot)
     // Every project folder can start its own language servers; one the project ships itself runs
     // its code, so any such folder makes the tool a command.
@@ -645,6 +653,17 @@ export class AgentToolRuntime {
       for (const name of input.persistentMcpTools ?? []) {
         const tool = mcpByFunction.get(name)
         if (tool) enabledMcpByFunction.set(name, tool)
+        else if (
+          // A connector that is offline, starting or signed out has no tools to offer right now,
+          // so the chat keeps its choice until the connector answers again.
+          listed.statuses.some(
+            ({ serverId, status }) =>
+              status !== 'connected' &&
+              status !== 'disabled' &&
+              name.startsWith(`mcp__${mcpNameSegment(serverId)}__`)
+          )
+        )
+          unavailableMcpNames.add(name)
       }
       mcpDirectory.push(...mcpDirectoryFor(listed))
     }
@@ -837,7 +856,7 @@ export class AgentToolRuntime {
       catalog,
       persistentSkillIds: () =>
         [...activeSkillIds].filter((id) => getSkillById(id)?.activationScope === 'conversation'),
-      persistentMcpTools: () => [...enabledMcpByFunction.keys()],
+      persistentMcpTools: () => [...enabledMcpByFunction.keys(), ...unavailableMcpNames],
       verificationController,
       router: {
         execute: async (name, args, context) => {
@@ -1902,6 +1921,7 @@ export class AgentToolRuntime {
           ]
         : []),
       ...(summary.note ? [summary.note] : []),
+      ...omittedLinesNote(read?.omittedLines),
       ...(read?.text ? [outputBlock(read.text)] : [])
     ]
     return this.success(title, summary, lines.join('\n'))
