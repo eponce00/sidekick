@@ -1578,7 +1578,8 @@ export function installBrowserApiMock(): void {
               `${name}/src/`,
               `${name}/src/Button.tsx`
             ])
-          ]
+          ],
+          truncated: false
         }
       },
       listPrompts: async () => ({

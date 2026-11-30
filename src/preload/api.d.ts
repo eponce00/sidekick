@@ -335,6 +335,8 @@ interface WorkspaceAPI {
     ok: boolean
     folders: import('../shared/projects').WorkspaceFolder[]
     files: string[]
+    /** A folder had more entries than were listed, so late ones may look empty. */
+    truncated: boolean
     error?: string
   }>
   /** Saved prompts from the project's and your own prompt folders, offered as `/` commands. */

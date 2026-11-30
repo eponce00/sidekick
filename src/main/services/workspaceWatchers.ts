@@ -5,6 +5,8 @@ import type { WebContents } from 'electron'
 const DEBOUNCE_MS = 400
 const RETRY_BASE_DELAY_MS = 2_000
 const MAX_RETRIES = 5
+/** A watch that ran this long before dropping was healthy, so its failures start counting afresh. */
+const STABLE_MS = 60_000
 
 interface Subscription {
   folder: string
@@ -90,6 +92,7 @@ export class WorkspaceWatchers {
 
   private attach(folder: string, watch: FolderWatch): void {
     try {
+      const attachedAt = Date.now()
       watch.watcher = fsWatch(folder, { recursive: true }, (_eventType, filename) => {
         const name = filename ? filename.toString() : ''
         if (name === '.git' || name.startsWith('.git\\') || name.startsWith('.git/')) return
@@ -103,7 +106,7 @@ export class WorkspaceWatchers {
         console.warn('[FileWatcher] Error:', error)
         watch.watcher?.close()
         watch.watcher = null
-        this.scheduleRetry(folder, watch)
+        this.scheduleRetry(folder, watch, Date.now() - attachedAt)
       })
     } catch (error) {
       console.warn('[FileWatcher] Could not start watcher:', error)
@@ -114,12 +117,17 @@ export class WorkspaceWatchers {
   /** A dropped watch is silent, so retry a few times: a network share blipping or a
    * tool replacing the directory should not cost the session its live file tree,
    * while a deleted folder still gives up instead of spinning forever. */
-  private scheduleRetry(folder: string, watch: FolderWatch): void {
-    if (watch.retryTimer || watch.retries >= MAX_RETRIES) return
+  private scheduleRetry(folder: string, watch: FolderWatch, ranMs = 0): void {
+    if (watch.retryTimer) return
+    if (ranMs >= STABLE_MS) watch.retries = 0
+    if (watch.retries >= MAX_RETRIES) return
     watch.retries += 1
     watch.retryTimer = setTimeout(() => {
       watch.retryTimer = null
-      if (this.folders.get(folder) === watch) this.attach(folder, watch)
+      if (this.folders.get(folder) !== watch) return
+      this.attach(folder, watch)
+      // Whatever changed while the watch was down was never reported, so panels list again.
+      if (watch.watcher) this.notify(watch)
     }, RETRY_BASE_DELAY_MS * watch.retries)
   }
 }
