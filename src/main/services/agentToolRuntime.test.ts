@@ -451,6 +451,57 @@ describe('AgentToolRuntime file receipts', () => {
     }
   }, 60_000)
 
+  it('moves a foreground command to the background when the user steers the run', async () => {
+    // A message sent during a long command waited for it to end, so the agent never read it.
+    const workspace = await temporaryRoot('sidekick-tool-runtime-steer-')
+    const data = await temporaryRoot('sidekick-tool-runtime-steer-data-')
+    const { db, commands, runtime } = runtimeIn(data)
+    const session = await runtime.createSession({
+      runId: 'run-steer',
+      surface: 'conversation',
+      workspaceRoot: workspace,
+      webSearchEnabled: false,
+      capabilities: ['command.execute', 'command.background']
+    })
+    try {
+      const startedAt = Date.now()
+      const call = session.router.execute(
+        'shell',
+        {
+          title: 'Sleep',
+          command: `node -e "console.log('started'); setTimeout(() => {}, 60000)"`,
+          timeout: 120,
+          accessLevel: 'auto'
+        },
+        {
+          runId: 'run-steer',
+          conversationId: 'chat',
+          workspaceRoot: workspace,
+          signal: new AbortController().signal
+        }
+      ) as Promise<ToolExecutionResult>
+      await vi.waitFor(() => expect(commands.terminals.list('chat')).toHaveLength(1), {
+        timeout: 10_000
+      })
+      // Another run's message leaves this command alone.
+      runtime.notifyUserMessage('run-other')
+      runtime.notifyUserMessage('run-steer')
+      const result = await call
+      expect(Date.now() - startedAt).toBeLessThan(15_000)
+      expect(result.modelContent).toContain('The user sent you a message while this command ran')
+      const id = (result.data as { id: string }).id
+      expect(commands.terminals.get(id)).toMatchObject({ background: true, state: 'running' })
+      commands.cancelBackground(id, { conversationId: 'chat' })
+      await vi.waitFor(() => expect(commands.terminals.get(id)?.state).toBe('stopped'), {
+        timeout: 10_000
+      })
+    } finally {
+      commands.cancelAll()
+      await runtime.close()
+      db.close()
+    }
+  }, 30_000)
+
   it('reads a binary file as a description, so it can be deleted without the shell', async () => {
     // read refused binary files, delete_file needs a read receipt, so the agent deleted stray
     // screenshots with Remove-Item, outside the mutation service and its history.

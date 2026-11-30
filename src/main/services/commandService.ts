@@ -41,9 +41,9 @@ export interface OwnedBackgroundTask extends BackgroundTask {
 
 /**
  * Why a foreground command went on in the background: it stopped at a prompt, the user moved it,
- * or it was still running when its call's time was up.
+ * the user sent the run a message, or it was still running when its call's time was up.
  */
-export type CommandDetachReason = 'waiting_for_input' | 'user' | 'still_running'
+export type CommandDetachReason = 'waiting_for_input' | 'user' | 'user_message' | 'still_running'
 
 /** A background command that ended without the agent having seen it end. */
 export interface BackgroundTaskNotice {
@@ -165,7 +165,10 @@ export class CommandService {
   readonly terminals: TerminalSessionStore
   private readonly terminalEnabled: () => boolean
   /** Ends a foreground command's wait, leaving it running as a background task. */
-  private readonly detachers = new Map<string, (reason: CommandDetachReason) => void>()
+  private readonly detachers = new Map<
+    string,
+    { runId: string; detach: (reason: CommandDetachReason) => void }
+  >()
   private readonly stoppedByUser = new Set<string>()
   /** Ended background commands the agent has not yet seen end, by task ID. */
   private readonly notices = new Map<string, BackgroundTaskNotice & { conversationId: string }>()
@@ -185,7 +188,7 @@ export class CommandService {
     // A foreground command stopped at a prompt cannot be answered while the agent waits on it.
     this.terminals.onStateChange((session) => {
       if (session.state === 'waiting_for_input')
-        this.detachers.get(session.id)?.('waiting_for_input')
+        this.detachers.get(session.id)?.detach('waiting_for_input')
     })
     this.restore()
   }
@@ -350,10 +353,12 @@ export class CommandService {
     // host command can go on in the background.
     const detached = sandbox
       ? new Promise<never>(() => undefined)
-      : new Promise<CommandDetachReason>((resolve) => this.detachers.set(id, resolve))
+      : new Promise<CommandDetachReason>((resolve) =>
+          this.detachers.set(id, { runId: input.runId, detach: resolve })
+        )
     const callTime = sandbox
       ? undefined
-      : setTimeout(() => this.detachers.get(id)?.('still_running'), waitSeconds * 1_000)
+      : setTimeout(() => this.detachers.get(id)?.detach('still_running'), waitSeconds * 1_000)
     try {
       const outcome = await Promise.race([
         run.then((result) => ({ result })),
@@ -596,10 +601,24 @@ export class CommandService {
 
   /** Stops waiting on a foreground command and lets it run on in the background. */
   moveToBackground(id: string): boolean {
-    const detach = this.detachers.get(id)
-    if (!detach) return false
-    detach('user')
+    const detacher = this.detachers.get(id)
+    if (!detacher) return false
+    detacher.detach('user')
     return true
+  }
+
+  /**
+   * The user sent a run a message: the foreground commands it waits on go on in the background,
+   * so their calls return and the model reads the message now rather than when they end.
+   */
+  detachRun(runId: string): number {
+    let moved = 0
+    for (const { runId: owner, detach } of this.detachers.values()) {
+      if (owner !== runId) continue
+      detach('user_message')
+      moved++
+    }
+    return moved
   }
 
   /** Types into a running command, as at its terminal. */

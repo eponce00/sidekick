@@ -264,6 +264,13 @@ function backgroundNote(task: OwnedBackgroundTask): string {
   if (task.detached === 'user') {
     return `The user moved this command to the background; it keeps running as task ${task.id}. You will be told when it ends; check on it with read_command_output.`
   }
+  if (task.detached === 'user_message') {
+    return (
+      `The user sent you a message while this command ran, so it goes on in the background as task ${task.id}; ` +
+      'below is what it printed so far. Read the message and act on it. You will be told when the command ends; ' +
+      'wait for it with its task ID, or stop it with cancel_background_task if the message makes it unnecessary.'
+    )
+  }
   if (task.detached === 'still_running') {
     return (
       `The command was still running when its time was up, so it goes on in the background as task ${task.id}; ` +
@@ -1835,9 +1842,13 @@ export class AgentToolRuntime {
     return this.success(title, summary, lines.join('\n'))
   }
 
-  /** The user sent a message to the run; a wait in it ends so the agent reads it now. */
+  /**
+   * The user sent a message to the run. A wait in it ends, and a foreground command it waits on
+   * goes on in the background, so the agent reads the message now rather than when they end.
+   */
   notifyUserMessage(runId: string): void {
     for (const wake of [...(this.userMessageWaiters.get(runId) ?? [])]) wake()
+    this.commands.detachRun(runId)
   }
 
   cancelRun(runId: string): void {

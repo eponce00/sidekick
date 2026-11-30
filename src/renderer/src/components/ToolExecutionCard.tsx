@@ -14,7 +14,7 @@ import {
   WebPageOutput
 } from './StructuredToolOutput'
 import { parseNumberedLines } from '../utils/codeHighlight'
-import { CommandLiveView } from './CommandLiveView'
+import { CommandLiveView, WaitedCommandsView } from './CommandLiveView'
 import { requestTerminalView, useTerminalSessionForTool } from '../utils/terminalSessionStore'
 import { terminalSessionIsLive } from '../../../shared/terminalSessions'
 import { Reveal } from './Reveal'
@@ -140,6 +140,9 @@ export function ToolExecutionCard({
       />
       {view === 'terminal' && !(commandLive && liveHidden) && (
         <CommandLiveView toolCallId={tool.id} />
+      )}
+      {tool.name === 'wait' && tool.status === 'running' && (
+        <WaitedCommandsView input={tool.input} />
       )}
       {previewUrl && (
         <button
