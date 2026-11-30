@@ -5226,16 +5226,23 @@ body.is-resizing-table {
   overflow-wrap: anywhere;
 }
 
-/* "Recommended": a grey chip, since the choice is not made yet. */
+/* "Recommended": tinted in the accent so the suggested choice is the first one seen. */
 .agent-question-option em {
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: var(--radius-full);
-  color: var(--text-secondary);
-  background: var(--surface-3);
-  font-size: var(--text-sm);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-size: var(--text-xs);
   font-style: normal;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 16px;
+}
+
+/* On a chosen row, which is tinted itself, the chip goes solid to stay apart from it. */
+.agent-question-option.selected em,
+.agent-question-option[aria-current='true'] em {
+  color: var(--on-accent);
+  background: var(--accent);
 }
 
 .agent-question-option small {
