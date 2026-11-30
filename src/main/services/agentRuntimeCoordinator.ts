@@ -487,6 +487,8 @@ export class AgentRuntimeCoordinator {
     ) {
       throw new Error('This interrupted reply can no longer be continued')
     }
+    // A chat at work moves to the top of the sidebar, wherever its run came from.
+    new ProjectStore(this.db).raiseConversation(input.conversationId)
     const preparingWorkspace = this.prepareWorkspace?.(input.conversationId)
     if (preparingWorkspace) await preparingWorkspace
     // Research only reads. Every other run may write, so it must not join a folder where another

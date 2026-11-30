@@ -539,6 +539,19 @@ export class ProjectStore {
     })()
   }
 
+  /** Puts a chat at the top of its project, or of the chats outside projects. */
+  raiseConversation(conversationId: string): void {
+    const others = `SELECT MIN(other.sidebar_order) FROM conversations other
+       WHERE other.project_id IS conversations.project_id AND other.id <> conversations.id`
+    // A chat alone, or already above the rest, keeps its place.
+    this.db
+      .prepare(
+        `UPDATE conversations SET sidebar_order = (${others}) - 1
+         WHERE id = ? AND sidebar_order >= (${others})`
+      )
+      .run(conversationId)
+  }
+
   private listConversationPlacement(projectId: string | null): ProjectConversation[] {
     return this.db
       .prepare(
