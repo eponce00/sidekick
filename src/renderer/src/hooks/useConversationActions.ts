@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ipcErrorMessage } from '../utils/ipcError'
 import type { Dispatch, SetStateAction } from 'react'
 import { messageTextForClipboard } from '../utils/messageClipboard'
-import { authorizeCheckpointMutation } from '../utils/checkpointAuthorization'
 import type { Message } from '../types/chat.types'
 import type { MessageImageAttachment } from '../../../shared/messageImages'
 import type { MessageContextAttachment } from '../../../shared/messageContextAttachments'
@@ -117,9 +116,7 @@ export function useConversationActions(options: ConversationActionsOptions): {
   const restoreHistory = async (targets: HistoryRestoreTarget[]): Promise<string | null> => {
     if (!targets.length) return null
     try {
-      const authorization = await authorizeCheckpointMutation(targets)
-      if (!authorization) return 'Restoring the files was not approved.'
-      const result = await window.api.workspace.restoreHistory(targets, authorization)
+      const result = await window.api.workspace.restoreHistory(targets)
       return result.ok ? null : result.error || 'The files could not be restored.'
     } catch (error) {
       return ipcErrorMessage(error)

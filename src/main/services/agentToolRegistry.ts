@@ -497,6 +497,14 @@ export function normalizeAgentToolArguments(
       normalized[name] = String(normalized[name]).toLowerCase() === 'true'
       repairs.push(`${name}: parsed boolean`)
     }
+    if (
+      (property.type === 'number' || property.type === 'integer') &&
+      typeof normalized[name] === 'string' &&
+      /^\s*-?\d+(?:\.\d+)?\s*$/.test(normalized[name] as string)
+    ) {
+      normalized[name] = Number(normalized[name])
+      repairs.push(`${name}: parsed number`)
+    }
     if (property.type !== 'array' || !(name in normalized)) continue
     const parsed = parseArrayString(normalized[name])
     if (parsed !== normalized[name]) {

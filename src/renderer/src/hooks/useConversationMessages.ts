@@ -48,7 +48,13 @@ export function useConversationMessages({
       .getMessages(conversationId)
       .then((loadedMessages) => {
         if (cancelled) return
-        setMessages(loadedMessages as Message[])
+        const loaded = loadedMessages as Message[]
+        const saved = new Set(loaded.map((message) => message.id))
+        // A run attached while this load was pending has an unsaved reply already on screen.
+        setMessages((previous) => [
+          ...loaded,
+          ...previous.filter((message) => message.runId && !saved.has(message.id))
+        ])
         setLoadedFor(conversationId)
       })
       .catch((error) => console.error('Error loading messages:', error))
