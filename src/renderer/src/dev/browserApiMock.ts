@@ -1414,13 +1414,6 @@ export function installBrowserApiMock(): void {
       ],
       openFolder: async () => ({ success: true })
     },
-    permissions: {
-      authorize: async (operation) => ({
-        approved: true,
-        token: 'ui-preview',
-        effectiveAccess: operation.requestedAccess
-      })
-    },
     browserNetwork: {
       list: async () => [...previewBrowserNetwork],
       revoke: async (origin) => {
