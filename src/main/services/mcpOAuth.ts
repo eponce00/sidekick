@@ -75,12 +75,19 @@ export async function createMcpOAuthCallback(
     rejectCode = reject
   })
   const server = createServer((request, response) => {
-    const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1')
     const headers = {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store'
+    }
+    let requestUrl: URL
+    try {
+      requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1')
+    } catch {
+      // Any local process can send a target such as "//", which does not parse.
+      response.writeHead(400, headers).end('Bad request')
+      return
     }
     if (request.method !== 'GET' || requestUrl.pathname !== '/oauth/callback') {
       response.writeHead(404, headers).end('Not found')

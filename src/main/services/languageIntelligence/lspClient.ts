@@ -84,6 +84,8 @@ export class LspClient {
       this.consume()
     })
     child.stderr.on('data', () => undefined)
+    // A server that dies mid-write breaks the pipe; 'exit' below fails the pending requests.
+    child.stdin.on('error', () => undefined)
     child.on('exit', (code) =>
       this.failAll(new Error(`${this.server.name} exited with code ${code ?? 'unknown'}`))
     )

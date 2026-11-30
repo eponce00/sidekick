@@ -200,6 +200,8 @@ export class CompanionServer {
     const server = createNetServer({ pauseOnConnect: true }, (socket) => {
       this.sockets.add(socket)
       socket.once('close', () => this.sockets.delete(socket))
+      // A phone dropping off the network resets the connection; that must not crash the app.
+      socket.on('error', () => socket.destroy())
       socket.setTimeout(OPENING_MS, () => socket.destroy())
       socket.once('data', (first: Buffer) => {
         socket.pause()
@@ -231,6 +233,7 @@ export class CompanionServer {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
       await listen(0)
     }
+    server.on('error', (error) => console.warn('[Companion] Listener error:', error.message))
     this.server = server
     this.address = address
     this.port = (server.address() as AddressInfo).port

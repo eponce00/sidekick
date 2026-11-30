@@ -154,3 +154,54 @@ it('opens Integrations and explains an invalid enabled connector instead of savi
   expect(onSave).not.toHaveBeenCalled()
   expect(container.querySelector('h2')?.textContent).toBe('Integrations')
 })
+
+const escape = (): void => {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+}
+
+async function renderSettings(
+  section: 'appearance' | 'providers',
+  onClose: () => void
+): Promise<void> {
+  await act(async () =>
+    root.render(
+      <SettingsModal
+        settings={SETTINGS}
+        onSave={vi.fn(async () => ({ success: true }))}
+        onTextScaleChange={vi.fn()}
+        onClose={onClose}
+        initialSection={section}
+      />
+    )
+  )
+}
+
+it('asks before Esc discards unsaved changes, and closes at once without any', async () => {
+  const onClose = vi.fn()
+  await renderSettings('appearance', onClose)
+  await act(async () => escape())
+  expect(onClose).toHaveBeenCalledOnce()
+
+  onClose.mockClear()
+  await act(async () => button('Blue').click())
+  await act(async () => escape())
+  expect(onClose).not.toHaveBeenCalled()
+  expect(document.body.textContent).toContain('Discard changes?')
+  await act(async () => button('Keep editing').click())
+  expect(onClose).not.toHaveBeenCalled()
+  await act(async () => button('Back to app').click())
+  await act(async () => document.querySelector<HTMLButtonElement>('.confirm-btn-confirm')!.click())
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+it('closes only the provider picker on Esc, leaving Settings open', async () => {
+  const onClose = vi.fn()
+  // With no providers the picker opens by itself.
+  await renderSettings('providers', onClose)
+  expect(document.querySelector('[aria-labelledby="provider-add-title"]')).not.toBeNull()
+  await act(async () => escape())
+  expect(document.querySelector('[aria-labelledby="provider-add-title"]')).toBeNull()
+  expect(onClose).not.toHaveBeenCalled()
+  await act(async () => escape())
+  expect(onClose).toHaveBeenCalledOnce()
+})

@@ -895,4 +895,73 @@ describe('AgentToolRuntime connector tools', () => {
       db.close()
     }
   })
+
+  it('keeps the tools a chat enabled while their connector is offline, not once it is gone', async () => {
+    const data = await temporaryRoot('sidekick-mcp-offline-')
+    const echo = {
+      serverId: 'echo',
+      serverName: 'Echo',
+      name: 'echo',
+      inputSchema: { type: 'object', properties: {} },
+      approvalMode: 'prompt' as const
+    }
+    vi.spyOn(McpClientManager.prototype, 'sync').mockResolvedValue(undefined)
+    const listTools = vi.spyOn(McpClientManager.prototype, 'listTools').mockResolvedValue({
+      tools: [echo],
+      statuses: [{ serverId: 'echo', serverName: 'Echo', status: 'connected', toolCount: 1 }]
+    })
+    const { db, runtime } = runtimeIn(data)
+    const config = {
+      id: 'echo',
+      name: 'Echo',
+      transport: 'stdio' as const,
+      command: 'node',
+      enabled: true,
+      approvalMode: 'prompt' as const
+    }
+    const start = (runId: string, persistentMcpTools: string[], mcpConfigs = [config]) =>
+      runtime.createSession({
+        runId,
+        surface: 'conversation',
+        webSearchEnabled: false,
+        mcpConfigs,
+        persistentMcpTools
+      })
+    try {
+      const first = await start('first', [])
+      await first.router.execute(
+        'search_tools',
+        { query: 'echo' },
+        { runId: 'first', signal: new AbortController().signal }
+      )
+      const found = first.persistentMcpTools()
+      expect(found).toHaveLength(1)
+
+      listTools.mockResolvedValue({
+        tools: [],
+        statuses: [
+          {
+            serverId: 'echo',
+            serverName: 'Echo',
+            status: 'error',
+            toolCount: 0,
+            error: 'timed out'
+          }
+        ]
+      })
+      expect((await start('offline', found)).persistentMcpTools()).toEqual(found)
+
+      listTools.mockResolvedValue({
+        tools: [],
+        statuses: [{ serverId: 'echo', serverName: 'Echo', status: 'connected', toolCount: 0 }]
+      })
+      expect((await start('changed', found)).persistentMcpTools()).toEqual([])
+
+      listTools.mockResolvedValue({ tools: [], statuses: [] })
+      expect((await start('removed', found, [])).persistentMcpTools()).toEqual([])
+    } finally {
+      await runtime.close()
+      db.close()
+    }
+  })
 })
