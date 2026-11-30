@@ -361,6 +361,12 @@ export class CommandRunner {
     const maxCaptureBytes = options.maxCaptureBytes ?? COMMAND_CAPTURE_BYTES
     mkdirSync(dirname(options.outputPath), { recursive: true })
     const log = createWriteStream(options.outputPath, { flags: 'w' })
+    // A full or locked disk must not crash the app: the captured output still reaches the result.
+    let logFailed = false
+    log.on('error', (error) => {
+      logFailed = true
+      console.warn('[Command] Could not write the command output file:', error.message)
+    })
     const launch =
       process.platform === 'win32'
         ? windowsScriptLaunch(options.outputPath, options.command, false)
@@ -397,7 +403,7 @@ export class CommandRunner {
       let settleTimer: NodeJS.Timeout | undefined
 
       const out = redactedOutput(this.redactor, (chunk) => {
-        log.write(chunk)
+        if (!logFailed) log.write(chunk)
         if (!truncated) {
           const remaining = Math.max(0, maxCaptureBytes - capturedBytes)
           const bytes = Buffer.from(chunk)
@@ -505,6 +511,12 @@ export class CommandRunner {
     const maxCaptureBytes = options.maxCaptureBytes ?? COMMAND_CAPTURE_BYTES
     mkdirSync(dirname(options.outputPath), { recursive: true })
     const log = createWriteStream(options.outputPath, { flags: 'w' })
+    // A full or locked disk must not crash the app: the captured output still reaches the result.
+    let logFailed = false
+    log.on('error', (error) => {
+      logFailed = true
+      console.warn('[Command] Could not write the command output file:', error.message)
+    })
     const shell = process.platform === 'win32' ? 'powershell.exe' : 'bash'
     const launch =
       process.platform === 'win32' && !options.process
@@ -543,12 +555,12 @@ export class CommandRunner {
         return value
       }
       const out = redactedOutput(this.redactor, (chunk) => {
-        log.write(chunk)
+        if (!logFailed) log.write(chunk)
         stdout += capture(chunk)
         options.onOutput?.({ commandId: options.id, chunk, stream: 'stdout' })
       })
       const err = redactedOutput(this.redactor, (chunk) => {
-        log.write(chunk)
+        if (!logFailed) log.write(chunk)
         stderr += capture(chunk)
         options.onOutput?.({ commandId: options.id, chunk, stream: 'stderr' })
       })

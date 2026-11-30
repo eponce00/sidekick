@@ -1,3 +1,4 @@
+import { request } from 'http'
 import { describe, expect, it, vi } from 'vitest'
 import type { McpHttpServerConfig } from '../../shared/types'
 import { ConnectorCredentialStore } from './connectorCredentialStore'
@@ -49,6 +50,28 @@ describe('MCP OAuth', () => {
       )
       expect(accepted.status).toBe(200)
       await expect(callback.waitForCode()).resolves.toBe('authorized')
+    } finally {
+      await callback.close()
+    }
+  })
+
+  it('answers a request target that is not a valid URL and keeps listening', async () => {
+    const callback = await createMcpOAuthCallback(2_000)
+    try {
+      const target = new URL(callback.redirectUrl)
+      const status = await new Promise<number | undefined>((resolve, reject) => {
+        request({ host: target.hostname, port: target.port, path: '//' }, (response) => {
+          response.resume()
+          resolve(response.statusCode)
+        })
+          .on('error', reject)
+          .end()
+      })
+      expect(status).toBe(400)
+      const accepted = await fetch(
+        `${callback.redirectUrl}?state=${encodeURIComponent(callback.state)}&code=authorized`
+      )
+      expect(accepted.status).toBe(200)
     } finally {
       await callback.close()
     }
