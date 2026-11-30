@@ -283,7 +283,15 @@ describe('workspace file IPC', () => {
   })
 
   it('opens a document but shows a program file in its folder', async () => {
-    const program = join(workspaceState.root, process.platform === 'win32' ? 'run.cmd' : 'run.sh')
+    // Each platform's own script that runs when opened; macOS opens a .sh file in an editor.
+    const program = join(
+      workspaceState.root,
+      process.platform === 'win32'
+        ? 'run.cmd'
+        : process.platform === 'darwin'
+          ? 'run.command'
+          : 'run.sh'
+    )
     const document = join(workspaceState.root, 'notes.txt')
     await writeFile(program, 'echo', 'utf8')
     await writeFile(document, 'notes', 'utf8')
