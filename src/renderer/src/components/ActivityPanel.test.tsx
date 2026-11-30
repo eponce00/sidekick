@@ -231,10 +231,7 @@ describe('ActivityPanel inspector', () => {
   })
 
   it('moves a folder to the bin after saying what it holds, but never Git’s folder', async () => {
-    const api = window.api as unknown as {
-      workspace: Record<string, unknown>
-      permissions?: Record<string, unknown>
-    }
+    const api = window.api as unknown as { workspace: Record<string, unknown> }
     const trashFile = vi.fn(async () => ({ ok: true }))
     const countPathItems = vi.fn(async () => ({ count: 214, more: false }))
     Object.assign(api.workspace, {
@@ -246,9 +243,6 @@ describe('ActivityPanel inspector', () => {
       trashFile,
       countPathItems
     })
-    api.permissions = {
-      authorize: vi.fn(async () => ({ approved: true, token: 'token' }))
-    }
     await act(async () =>
       root.render(
         <ActivityPanel
@@ -273,11 +267,7 @@ describe('ActivityPanel inspector', () => {
       (button) => button.textContent === 'Move to Recycle Bin'
     )!
     await act(async () => confirm.click())
-    expect(trashFile).toHaveBeenCalledWith(
-      'C:/project',
-      'src',
-      expect.objectContaining({ authorizationToken: 'token' })
-    )
+    expect(trashFile).toHaveBeenCalledWith('C:/project', 'src')
   })
 
   it('auto-selects Browser once when a new run starts', async () => {
