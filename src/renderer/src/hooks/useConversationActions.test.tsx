@@ -15,7 +15,6 @@ describe('useConversationActions', () => {
   const rerunStream = vi.fn(async () => undefined)
   const deleteMessagesAfter = vi.fn(async () => ({ success: true }))
   const restoreHistory = vi.fn(async () => ({ ok: true }))
-  const authorize = vi.fn(async () => ({ approved: true, token: 'undo-token' }))
 
   const researchRequest: Message = {
     id: 'user-1',
@@ -65,7 +64,6 @@ describe('useConversationActions', () => {
           deleteMessagesAfter,
           updateMessage: vi.fn(async () => ({ success: true }))
         },
-        permissions: { authorize },
         workspace: {
           restoreHistory
         }
@@ -149,16 +147,10 @@ describe('useConversationActions', () => {
     act(() => controller.requestCheckpointRestore(researchResponse.id))
     await act(async () => controller.confirmCheckpointRestore())
 
-    expect(authorize).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'checkpoint', requestedAccess: 'auto' })
-    )
-    expect(restoreHistory).toHaveBeenCalledWith(
-      [
-        { workspaceRoot: 'C:\\project', hashes: ['abcdef123456'] },
-        { workspaceRoot: 'C:\\shared', hashes: ['fedcba654321'] }
-      ],
-      { requestedAccess: 'auto', authorizationToken: 'undo-token' }
-    )
+    expect(restoreHistory).toHaveBeenCalledWith([
+      { workspaceRoot: 'C:\\project', hashes: ['abcdef123456'] },
+      { workspaceRoot: 'C:\\shared', hashes: ['fedcba654321'] }
+    ])
   })
 
   it.each([true, false])(

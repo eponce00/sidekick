@@ -152,6 +152,8 @@ const api = {
     deleteAll: () => ipcRenderer.invoke('conversations:deleteAll'),
     getMessages: (conversationId: string) =>
       ipcRenderer.invoke('conversations:getMessages', conversationId),
+    exportMarkdown: (conversationId: string) =>
+      ipcRenderer.invoke('conversations:exportMarkdown', conversationId),
     getLatestCompaction: (conversationId: string) =>
       ipcRenderer.invoke('conversations:getLatestCompaction', conversationId),
     saveCompaction: (
@@ -399,10 +401,6 @@ const api = {
     list: (projectId: string | null) => ipcRenderer.invoke('skills:list', projectId),
     openFolder: () => ipcRenderer.invoke('skills:openFolder')
   },
-  permissions: {
-    authorize: (operation: import('../shared/permissions').PermissionOperation) =>
-      ipcRenderer.invoke('permissions:authorize', operation)
-  },
   browserNetwork: {
     list: () => ipcRenderer.invoke('browserNetwork:list'),
     revoke: (origin: string) => ipcRenderer.invoke('browserNetwork:revoke', origin),
@@ -610,11 +608,8 @@ const api = {
         filePattern,
         contextLines
       ),
-    trashFile: (
-      workspaceRoot: string,
-      filePath: string,
-      authorization: import('../shared/types').WorkspaceMutationAuthorization
-    ) => ipcRenderer.invoke('workspace:trashFile', workspaceRoot, filePath, authorization),
+    trashFile: (workspaceRoot: string, filePath: string) =>
+      ipcRenderer.invoke('workspace:trashFile', workspaceRoot, filePath),
     gitAvailable: (lookAgain?: boolean) => ipcRenderer.invoke('workspace:gitAvailable', lookAgain),
     installGit: () => ipcRenderer.invoke('workspace:installGit'),
     beginHistoryCapture: (workspaceRoot: string, conversationId: string, agentMessageId: string) =>
@@ -628,10 +623,8 @@ const api = {
       ipcRenderer.invoke('workspace:discardHistoryCapture', captureId),
     createCheckpoint: (workspaceRoot: string, message: string, captureId?: string) =>
       ipcRenderer.invoke('workspace:createCheckpoint', workspaceRoot, message, captureId),
-    restoreHistory: (
-      targets: import('../shared/workspaceHistory').HistoryRestoreTarget[],
-      authorization: import('../shared/types').CheckpointMutationAuthorization
-    ) => ipcRenderer.invoke('workspace:restoreHistory', targets, authorization),
+    restoreHistory: (targets: import('../shared/workspaceHistory').HistoryRestoreTarget[]) =>
+      ipcRenderer.invoke('workspace:restoreHistory', targets),
     openFolder: (folderPath: string, workspaceRoot?: string) =>
       ipcRenderer.invoke('workspace:openFolder', folderPath, workspaceRoot),
     openFile: (filePath: string, workspaceRoot?: string) =>

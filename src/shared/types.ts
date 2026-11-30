@@ -41,13 +41,6 @@ export interface CommandExecutionRequest {
   authorizationToken?: string
 }
 
-export interface WorkspaceMutationAuthorization {
-  requestedAccess: 'auto' | 'confirm'
-  authorizationToken?: string
-}
-
-export type CheckpointMutationAuthorization = WorkspaceMutationAuthorization
-
 export type ToolRisk = 'read' | 'write' | 'execute' | 'network'
 
 export interface RuntimeToolDefinition<

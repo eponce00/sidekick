@@ -257,6 +257,13 @@ each one as a node of its own, the primary one marked.
 - A reply after a rewind, retry or edit reads a file again before changing it, even one an earlier
   reply read, since that reply is no longer in the chat.
 
+## Exporting a chat
+
+**Export as Markdown** in a chat's menu in the sidebar, or **Export chat as Markdown…** in the command
+palette for the open chat, asks where to save a `.md` file and writes the chat there: what you and
+SideKick said, in order, with each tool call as one line. Reasoning, the commands and output of
+tool calls, and the instructions SideKick adds behind the scenes are left out.
+
 ## After an interruption
 
 A reply cut off because SideKick closed ends with **Interrupted** and a **Continue** button. Continue
