@@ -8,7 +8,7 @@ vi.mock('fs', () => ({
   mkdirSync: vi.fn(),
   writeFileSync: vi.fn(),
   rmSync: vi.fn(),
-  createWriteStream: () => ({ write: vi.fn(), end: (done: () => void) => done() })
+  createWriteStream: () => ({ write: vi.fn(), on: vi.fn(), end: (done: () => void) => done() })
 }))
 
 function fixture() {
