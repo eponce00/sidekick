@@ -34,6 +34,8 @@ import { resolveProviderContext } from '../providers/providerRuntime'
 import { editingDialectForTarget, isWorkspaceMutationTool } from '../../shared/workspaceMutations'
 import { beginWorkspaceInstructionScope, clearWorkspaceInstructionScope } from './workspaceRules'
 import { ProjectStore } from './projectStore'
+import { SkillLibrary } from './skillLibrary'
+import { workspaceFolderRoots } from '../utils/workspacePaths'
 import { ConversationCompactionStore } from './conversationCompactionStore'
 import { AgentContextManager, type AgentCompactionRecord } from './agentContextManager'
 import type {
@@ -883,6 +885,14 @@ export class ConversationRunPreparer {
       conversation.permission_ceiling
     )
     const activeSkillIds = parseJson<string[]>(conversation.active_skills, [])
+    // A chat in a project is offered that project's skills too; one outside has no project files.
+    const skillLibrary = new SkillLibrary(() => currentSettings.disabledSkills ?? [])
+    const addedSkills =
+      input.model.supportsTools === false
+        ? []
+        : await skillLibrary.available(
+            project.projectId && workspaceRoot ? workspaceFolderRoots(workspaceRoot) : []
+          )
     const executionTarget = refreshProviderTargetMetadata(
       modelTarget(input.model),
       currentSettings.providerInstances || []
@@ -946,6 +956,10 @@ export class ConversationRunPreparer {
       capabilities: input.model.supportsTools === false ? [] : sessions?.capabilities,
       sessions: sessions?.handler,
       persistentSkillIds: activeSkillIds,
+      addedSkills: {
+        skills: addedSkills,
+        instructions: (skill) => skillLibrary.instructions(skill)
+      },
       persistentMcpTools: parseJson<string[]>(conversation.active_mcp_tools, []),
       mcpConfigs: currentSettings.mcpServers,
       instructionScopeId: input.id,
@@ -1008,6 +1022,7 @@ export class ConversationRunPreparer {
         location: input.userLocation as PromptLocation | undefined,
         toolRoundLimit: normalizeToolCallLimit(currentSettings.toolCallLimit),
         activeSkillIds: runtimeCatalog.activeSkillIds ?? activeSkillIds,
+        addedSkills,
         skillAssetsPath: this.skillAssetsPath()
       })
       const mounts =

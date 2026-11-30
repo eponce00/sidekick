@@ -35,6 +35,8 @@ import type {
   ToolRisk
 } from '../../shared/types'
 import { getSkillById } from '../../shared/skills'
+import type { AddedSkill } from '../../shared/skills/added'
+import { personalSkillOwning } from './skillLibrary'
 import {
   isWorkspaceMutationTool,
   WORKSPACE_MUTATION_TOOL_NAMES,
@@ -215,6 +217,11 @@ export interface AgentToolRuntimeSessionInput {
   editingDialect?: AgentToolCatalogOptions['editingDialect']
   capabilities?: AgentToolCatalogOptions['capabilities']
   persistentSkillIds?: readonly string[]
+  /** Skills found on disk that this run may load, and how to read one's instructions. */
+  addedSkills?: {
+    skills: readonly AddedSkill[]
+    instructions: (skill: AddedSkill) => Promise<string>
+  }
   /** Connector tools an earlier run in the chat enabled, by function name. */
   persistentMcpTools?: readonly string[]
   mcpConfigs?: readonly McpServerConfig[]
@@ -673,6 +680,7 @@ export class AgentToolRuntime {
     if (this.credentials) registerCredentialToolHandlers(handlers, this.credentials)
     registerSkillToolHandlers(handlers, {
       activeSkillIds,
+      addedSkills: input.addedSkills,
       officeHelpersAvailable: () => officeSession?.available() ?? false,
       readReceipts,
       childLauncher: () => this.childLauncher,
@@ -1044,6 +1052,51 @@ export class AgentToolRuntime {
     return name.replaceAll('_', ' ')
   }
 
+  /** Reads a file or folder of an added skill: its own folder is all the path may name. */
+  private async readSkillFile(
+    skill: AddedSkill,
+    title: string,
+    path: string,
+    args: Record<string, unknown>,
+    context: AgentToolExecutionContext
+  ): Promise<ToolExecutionResult> {
+    const result = await this.workspaceReads.readPath(
+      skill.directory,
+      relative(skill.directory, resolve(path)) || '.',
+      {
+        startLine: args.start_line as number | undefined,
+        endLine: args.end_line as number | undefined,
+        cursor: args.cursor as number | undefined,
+        maxEntries: args.max_entries as number | undefined,
+        maxTokens: DEFAULT_TOOL_OUTPUT_TOKENS - 1_024,
+        glob: stringArg(args, 'glob') || undefined,
+        signal: context.signal
+      }
+    )
+    if (result.kind === 'directory') {
+      return this.success(
+        title,
+        result,
+        `[Directory: ${path} | next_cursor ${result.nextCursor ?? 'none'}]\n${result.files.join('\n')}`
+      )
+    }
+    if (result.binary) {
+      return this.success(
+        title,
+        result,
+        `[File: ${path} | binary, ${result.size} bytes]\nThis is a binary file, so its contents are not shown as text.`
+      )
+    }
+    const more = result.nextLine
+      ? `\n[Showing lines ${result.startLine}-${result.endLine} of ${result.totalLines}. Read again with start_line ${result.nextLine} to continue.]`
+      : ''
+    return this.success(
+      title,
+      result,
+      `[File: ${path} | lines ${result.startLine}-${result.endLine} of ${result.totalLines} | part of the ${skill.id} skill, read-only]\n${result.content}${more}`
+    )
+  }
+
   /** A PDF's pages as text, with images of the pages text alone misses; null for a folder. */
   private async readPdfFile(
     input: AgentToolRuntimeSessionInput,
@@ -1193,6 +1246,9 @@ export class AgentToolRuntime {
     const title = this.title(name, args)
     if (name === 'read') {
       const path = stringArg(args, 'path', '.')
+      // A personal skill's folder is outside the project, and its instructions name files in it.
+      const skill = personalSkillOwning(input.addedSkills?.skills ?? [], path)
+      if (skill) return this.readSkillFile(skill, title, path, args, context)
       if (/\.pdf$/i.test(path)) {
         const pdf = await this.readPdfFile(input, readReceipts, title, path, args, context)
         if (pdf) return pdf

@@ -1730,6 +1730,7 @@ function App(): React.JSX.Element {
           onTextScaleChange={handleTextScaleChange}
           onClose={() => setIsSettingsOpen(false)}
           initialSection={settingsInitialSection}
+          projectId={currentConversation?.project_id ?? null}
           providerKeyRequest={providerKeyRequest}
           credentialRequest={credentialRequest}
         />

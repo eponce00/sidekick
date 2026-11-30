@@ -83,6 +83,8 @@ export interface PromptComposerInput {
   location?: PromptLocation
   toolRoundLimit: number
   activeSkillIds: readonly string[]
+  /** Skills found on disk that this run may load, beside the built-in ones. */
+  addedSkills?: readonly import('../skills/added').AddedSkill[]
   skillAssetsPath: string | null
 }
 
