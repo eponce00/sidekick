@@ -64,6 +64,7 @@ import { attentionNotificationBody, shouldNotifyAttention } from './utils/conver
 import type { ConversationAttentionAlert } from '../../shared/conversationAttention'
 import { conversationJumpIndex, matchesShortcut } from '../../shared/keyboardShortcuts'
 import { buildCommandPaletteItems, latestProjectConversationId } from './utils/commandPaletteItems'
+import { focusComposer, stopRunningReply } from './utils/composerControls'
 import { adjacentConversationId } from './utils/sidebarConversationOrder'
 import { useVoiceState } from './hooks/useVoice'
 import { toggleDictation, useDictating } from './services/voice/dictationControl'
@@ -1047,6 +1048,17 @@ function App(): React.JSX.Element {
       } else if (matchesShortcut(event, 'next-conversation', platform)) {
         event.preventDefault()
         showAdjacentConversation(1)
+      } else if (
+        // A shell in the terminal panel uses Ctrl+B and Ctrl+L itself.
+        !(event.target instanceof Element && event.target.closest('.xterm'))
+      ) {
+        if (matchesShortcut(event, 'toggle-sidebar', platform)) {
+          event.preventDefault()
+          toggleSidebar()
+        } else if (matchesShortcut(event, 'focus-composer', platform)) {
+          event.preventDefault()
+          focusComposer()
+        }
       }
     }
   })
@@ -1055,50 +1067,6 @@ function App(): React.JSX.Element {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
-
-  const commandPaletteItems = isCommandPaletteOpen
-    ? buildCommandPaletteItems({
-        platform,
-        conversations,
-        projects,
-        sidebarOrder,
-        currentConversationId,
-        sidebarCollapsed: effectiveSidebarCollapsed,
-        browserPanelOpen: effectiveActivityPanelPinned && activityTab === 'browser',
-        voiceOn: voiceAvailable ? dictating : null,
-        theme,
-        actions: {
-          newChat: () => void handleNewConversation(null),
-          openSchedules: () => setIsSchedulesOpen(true),
-          openProject: () => void handleOpenProject(false),
-          openSettings,
-          toggleSidebar,
-          toggleBrowserPanel,
-          toggleVoice: () => void toggleDictation(),
-          toggleTheme: () =>
-            switchThemeFrom(document.querySelector('.theme-toggle-button'), () =>
-              setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
-            ),
-          checkForUpdates: () => void window.api.appUpdates.check(),
-          previousConversation: () => showAdjacentConversation(-1),
-          nextConversation: () => showAdjacentConversation(1),
-          openConversation: (id) => void handleSelectConversation(id),
-          openProjectConversations: (projectId) => {
-            const latest = latestProjectConversationId(conversations, projectId)
-            if (latest) void handleSelectConversation(latest)
-            else void handleNewConversation(projectId)
-          },
-          manageWorktrees: () =>
-            setWorktreesDialog({ focusWorktreeId: currentConversation?.worktree_id ?? null }),
-          ...(currentConversation
-            ? { exportConversation: () => void handleExportConversation(currentConversation.id) }
-            : {}),
-          ...(currentConversation?.project_id
-            ? { editProject: () => setEditingProjectId(currentConversation.project_id) }
-            : {})
-        }
-      })
-    : []
 
   const handleMoveProject = async (input: MoveProjectInput): Promise<void> => {
     setProjects(await window.api.projects.move(input))
@@ -1207,6 +1175,55 @@ function App(): React.JSX.Element {
   const sessionStatuses = useSessionStatuses(handleAttentionAlert)
   const runningConversationIds = sessionStatuses.active
   const waitingConversationIds = sessionStatuses.waiting
+  const commandPaletteItems = isCommandPaletteOpen
+    ? buildCommandPaletteItems({
+        platform,
+        conversations,
+        projects,
+        sidebarOrder,
+        currentConversationId,
+        sidebarCollapsed: effectiveSidebarCollapsed,
+        browserPanelOpen: effectiveActivityPanelPinned && activityTab === 'browser',
+        voiceOn: voiceAvailable ? dictating : null,
+        replyRunning: Boolean(
+          currentConversationId && sessionStatuses.active.has(currentConversationId)
+        ),
+        theme,
+        actions: {
+          newChat: () => void handleNewConversation(null),
+          openSchedules: () => setIsSchedulesOpen(true),
+          openProject: () => void handleOpenProject(false),
+          openSettings,
+          toggleSidebar,
+          toggleBrowserPanel,
+          toggleVoice: () => void toggleDictation(),
+          // The palette closes and hands focus back after this runs, so the box is focused after.
+          focusComposer: () => window.requestAnimationFrame(focusComposer),
+          stopReply: stopRunningReply,
+          toggleTheme: () =>
+            switchThemeFrom(document.querySelector('.theme-toggle-button'), () =>
+              setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+            ),
+          checkForUpdates: () => void window.api.appUpdates.check(),
+          previousConversation: () => showAdjacentConversation(-1),
+          nextConversation: () => showAdjacentConversation(1),
+          openConversation: (id) => void handleSelectConversation(id),
+          openProjectConversations: (projectId) => {
+            const latest = latestProjectConversationId(conversations, projectId)
+            if (latest) void handleSelectConversation(latest)
+            else void handleNewConversation(projectId)
+          },
+          manageWorktrees: () =>
+            setWorktreesDialog({ focusWorktreeId: currentConversation?.worktree_id ?? null }),
+          ...(currentConversation
+            ? { exportConversation: () => void handleExportConversation(currentConversation.id) }
+            : {}),
+          ...(currentConversation?.project_id
+            ? { editProject: () => setEditingProjectId(currentConversation.project_id) }
+            : {})
+        }
+      })
+    : []
   const refreshConversationsForSchedules = useCallback(() => {
     void window.api.conversations
       .list()

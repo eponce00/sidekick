@@ -11,8 +11,10 @@ import {
   PanelLeft,
   RefreshCw,
   Settings,
+  Square,
   SquarePen,
-  Sun
+  Sun,
+  TextCursorInput
 } from 'lucide-react'
 import {
   CONVERSATION_JUMP_COUNT,
@@ -31,6 +33,8 @@ export interface CommandPaletteActions {
   toggleSidebar: () => void
   toggleBrowserPanel: () => void
   toggleVoice: () => void
+  focusComposer: () => void
+  stopReply: () => void
   toggleTheme: () => void
   checkForUpdates: () => void
   previousConversation: () => void
@@ -55,6 +59,8 @@ export interface CommandPaletteContext {
   browserPanelOpen: boolean
   /** Null when voice is off in Settings or unavailable on this machine. */
   voiceOn: boolean | null
+  /** The shown chat is working on a reply. */
+  replyRunning: boolean
   theme: 'dark' | 'light'
   actions: CommandPaletteActions
 }
@@ -136,9 +142,30 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       title: context.sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar',
       icon: PanelLeft,
       keywords: 'toggle sidebar conversations list',
+      shortcut: label('toggle-sidebar'),
       run: actions.toggleSidebar
+    },
+    {
+      id: 'action:focus-composer',
+      group: 'actions',
+      title: 'Go to the message box',
+      icon: TextCursorInput,
+      keywords: 'focus composer input type write message',
+      shortcut: label('focus-composer'),
+      run: actions.focusComposer
     }
   ]
+  if (context.replyRunning) {
+    items.unshift({
+      id: 'action:stop-reply',
+      group: 'actions',
+      title: 'Stop the reply',
+      icon: Square,
+      keywords: 'stop cancel interrupt halt generation run',
+      shortcut: label('stop-reply'),
+      run: actions.stopReply
+    })
+  }
   items.push({
     id: 'action:toggle-browser-panel',
     group: 'actions',

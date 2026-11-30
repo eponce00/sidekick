@@ -60,7 +60,13 @@ describe('prompt/context eval matrix', () => {
     const prompt = compose('linux', 'sensitive-only')
     expect(prompt).toContain("system and permission policy; the user's current request")
     expect(prompt).toContain('<project_instructions trust="app-loaded-project-instructions">')
-    expect(prompt).toContain('trusted-skill-instructions')
+    for (const trust of [
+      'trusted-skill-instructions',
+      'user-added-skill-instructions',
+      'project-skill-instructions'
+    ]) {
+      expect(prompt).toContain(trust)
+    }
   })
 
   it('recognizes the supported model-family profiles from provider-independent ids', () => {

@@ -91,4 +91,21 @@ describe('useConversationMessages', () => {
     expect(getMessages).toHaveBeenCalledTimes(2)
     expect(controller.messages.map((message) => message.id)).toEqual(['one', 'phone', 'live'])
   })
+
+  it('keeps a reply attached to a running chat while its saved messages were still loading', async () => {
+    let finishLoad: (messages: unknown[]) => void = () => undefined
+    getMessages.mockReturnValueOnce(new Promise((resolve) => (finishLoad = resolve)))
+    await render()
+    await act(async () => {
+      controller.setMessages((previous) => [
+        ...previous,
+        { id: 'live', role: 'agent', content: '', timestamp: 4, runId: 'run-1' }
+      ])
+    })
+    await act(async () => {
+      finishLoad([{ id: 'one', role: 'user', content: 'Question', timestamp: 1 }])
+      await Promise.resolve()
+    })
+    expect(controller.messages.map((message) => message.id)).toEqual(['one', 'live'])
+  })
 })

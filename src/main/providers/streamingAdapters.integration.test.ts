@@ -185,6 +185,25 @@ describe('provider streaming adapters', () => {
     ])
   })
 
+  it('leaves a quoted tool call in the reply when it names a tool the request did not offer', async () => {
+    const quoted = '<tool_call>{"name": "shell", "arguments": {"command": "ls"}}</tool_call>'
+    const chunks: ProviderStreamChunk[] = []
+    await streamOpenAICompatibleChat(
+      'https://provider.test/v1',
+      { tools: request.tools },
+      {},
+      (chunk) => chunks.push(chunk),
+      vi.fn(async () =>
+        streamingResponse([
+          `data: ${JSON.stringify({ choices: [{ delta: { content: quoted } }] })}\n`,
+          'data: {"choices":[{"finish_reason":"stop"}]}\n'
+        ])
+      ) as unknown as typeof fetch
+    )
+    expect(text(chunks, 'content')).toBe(quoted)
+    expect(chunks.flatMap((chunk) => chunk.message?.tool_calls ?? [])).toEqual([])
+  })
+
   it('keeps the HTTP status a gateway names for an error inside the stream', async () => {
     // LiteLLM reports an upstream failure after it has answered 200, with the status as its code.
     const stream = (frame: string) =>
