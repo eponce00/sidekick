@@ -66,6 +66,29 @@ describe('CommandService', () => {
     expect(environment).not.toHaveProperty('GITHUB_TOKEN')
   })
 
+  it('keeps login-session sockets while still dropping secrets', () => {
+    const environment = shellChildEnvironment(
+      {
+        SSH_AUTH_SOCK: '/run/agent.sock',
+        DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/bus',
+        XDG_SESSION_TYPE: 'wayland',
+        SESSION_SECRET: 'secret',
+        AUTH_TOKEN: 'secret',
+        DB_PASSWORD: 'secret'
+      },
+      'C:\\workspace',
+      'C:\\scratch'
+    )
+
+    expect(environment).toMatchObject({
+      SSH_AUTH_SOCK: '/run/agent.sock',
+      DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/bus',
+      XDG_SESSION_TYPE: 'wayland'
+    })
+    for (const name of ['SESSION_SECRET', 'AUTH_TOKEN', 'DB_PASSWORD'])
+      expect(environment).not.toHaveProperty(name)
+  })
+
   it('gives a stored credential to its command alone, past the ambient filter, and hides it', async () => {
     const { root, service } = await setup()
     const value = `generated${Date.now().toString(36)}value`

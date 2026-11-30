@@ -7,6 +7,7 @@ import {
   installArtifactProtocol
 } from './bootstrap/artifactProtocol'
 import { openApplicationDatabase } from './bootstrap/database'
+import { applyLoginShellPath } from './bootstrap/loginShellPath'
 import { addMessageCheckpoints } from './services/messageCheckpoints'
 import { ProjectStore } from './services/projectStore'
 import { setWorkspaceFolderLookup } from './utils/workspacePaths'
@@ -219,6 +220,8 @@ if (!ownsSingleInstance) {
 }
 
 async function bootstrapApplication(): Promise<void> {
+  // Runs alongside the rest of startup and is awaited before anything can start a command.
+  const loginShellPath = applyLoginShellPath()
   configureBrowserArtifactRoot(join(app.getPath('userData'), 'browser-artifacts'))
   await installArtifactProtocol()
 
@@ -250,6 +253,7 @@ async function bootstrapApplication(): Promise<void> {
     console.log(`[History] Recovered ${recoveredCaptures.length} interrupted file change set(s)`)
   }
   await initializeWorkspaceState()
+  await loginShellPath
 
   electronApp.setAppUserModelId(PRODUCT_IDENTITY.appId)
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
