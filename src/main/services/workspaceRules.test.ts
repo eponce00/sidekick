@@ -127,6 +127,12 @@ describe('loadWorkspaceRules', () => {
     await writeGlobalInstructions('  \n', home)
     expect((await loadWorkspaceRules(root, root, options)).sources).toEqual([])
     await expect(writeGlobalInstructions('x'.repeat(32_001), home)).rejects.toThrow('at most')
+
+    // A shared file other tools may read is emptied, never deleted.
+    await fs.mkdir(join(home, '.agents'), { recursive: true })
+    await fs.writeFile(join(home, '.agents', 'AGENTS.md'), 'Shared')
+    await writeGlobalInstructions('', home)
+    expect(await fs.readFile(join(home, '.agents', 'AGENTS.md'), 'utf8')).toBe('')
   })
 
   it('delivers nested instructions once and requires a retry before mutation', async () => {

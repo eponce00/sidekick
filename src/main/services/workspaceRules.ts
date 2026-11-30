@@ -53,8 +53,12 @@ export async function writeGlobalInstructions(
   if (text.trim()) {
     await fs.mkdir(dirname(path), { recursive: true })
     await fs.writeFile(path, text, 'utf8')
-  } else {
+  } else if (dirname(path) === join(home, '.sidekick')) {
     await fs.rm(path, { force: true })
+  } else {
+    // A file outside SideKick's own folder may be read by other tools too, so it is emptied, not
+    // removed; an empty file adds nothing to the agent's context either way.
+    await fs.writeFile(path, '', 'utf8')
   }
   instructionFileCache.delete(resolve(path))
   return readGlobalInstructions(home)
