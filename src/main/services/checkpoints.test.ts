@@ -2,6 +2,7 @@
 // the history store, about 40 a checkpoint at some 100 ms each. The git project in
 // vitest.config.ts runs it beside the rest of the suite.
 import { execFile } from 'child_process'
+import { createHash } from 'crypto'
 import { promises as fs } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -13,6 +14,7 @@ import {
   createCheckpoint,
   deleteShadowRepo,
   initShadowRepo,
+  reclaimHistoryStorage,
   recoverInterruptedCheckpointCaptures,
   restoreWorkspaceHistory
 } from './checkpoints'
@@ -272,5 +274,68 @@ describe('private SideKick workspace history', () => {
     expect(await fs.readFile(join(workspace, '.sidekick', 'rules.md'), 'utf8')).toBe(
       '# Keep this\n'
     )
+  })
+  it('undoes a rename by putting the old path back and removing the new one', async () => {
+    await write(join(workspace, 'a.txt'), 'moved content\n')
+    const hash = await captureAndCreate('Rename a file', async () => {
+      await fs.rename(join(workspace, 'a.txt'), join(workspace, 'b.txt'))
+    })
+
+    const result = await rewindBefore(workspace, hash)
+
+    expect(result).toMatchObject({ ok: true })
+    expect(await fs.readFile(join(workspace, 'a.txt'), 'utf8')).toBe('moved content\n')
+    await expect(fs.access(join(workspace, 'b.txt'))).rejects.toThrow()
+  })
+
+  it('stores CRLF files untouched when the project has line-ending attributes', async () => {
+    await write(join(workspace, '.gitattributes'), '* text=auto\n')
+    await write(join(workspace, 'crlf.txt'), 'one\r\ntwo\r\n')
+    const hash = await captureAndCreate('Edit a CRLF file', async () => {
+      await write(join(workspace, 'crlf.txt'), 'one\r\ntwo\r\nthree\r\n')
+    })
+
+    const result = await rewindBefore(workspace, hash)
+
+    expect(result).toMatchObject({ ok: true })
+    expect(await fs.readFile(join(workspace, 'crlf.txt'), 'utf8')).toBe('one\r\ntwo\r\n')
+  })
+
+  it('leaves nested repositories out so they neither fail nor block History', async () => {
+    await write(join(workspace, 'agent.txt'), 'before\n')
+    await execFileAsync('git', ['init', join(workspace, 'empty-repo')])
+    const hash = await captureAndCreate('Edit beside nested repositories', async () => {
+      await write(join(workspace, 'agent.txt'), 'after\n')
+      await execFileAsync('git', ['init', join(workspace, 'new-repo')])
+    })
+
+    const result = await rewindBefore(workspace, hash)
+
+    expect(result).toMatchObject({ ok: true })
+    expect(await fs.readFile(join(workspace, 'agent.txt'), 'utf8')).toBe('before\n')
+  })
+
+  it('reclaims only History that no chat refers to and that has gone unused', async () => {
+    const kept = join(testRoot, 'kept')
+    const stale = join(testRoot, 'stale')
+    for (const folder of [kept, stale]) {
+      await fs.mkdir(folder, { recursive: true })
+      await initShadowRepo(folder)
+    }
+    const old = new Date(Date.now() - 200 * 24 * 60 * 60 * 1000)
+    for (const folder of [kept, stale]) {
+      const repo = join(storage, createHash('sha256').update(folder).digest('hex'))
+      await fs.utimes(join(repo, 'checkpoints.git', 'HEAD'), old, old)
+    }
+
+    await reclaimHistoryStorage([kept])
+
+    const exists = (folder: string) =>
+      fs.access(join(storage, createHash('sha256').update(folder).digest('hex'))).then(
+        () => true,
+        () => false
+      )
+    expect(await exists(kept)).toBe(true)
+    expect(await exists(stale)).toBe(false)
   })
 })
