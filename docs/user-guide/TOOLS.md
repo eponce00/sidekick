@@ -275,6 +275,30 @@ questions, skills, todos, waits, plan tools, and retained output are eligible. C
 mutations, MCP, artifacts, schedules, starting or messaging other chats, and child agents remain
 unavailable even when the global policy is Full access.
 
+## Skills
+
+A skill is a folder with a `SKILL.md` file: a name and a one-line description at the top, then the
+instructions, with any scripts or reference files beside it. This is the
+[Agent Skills](https://agentskills.io/specification) layout, so a skill written for Claude Code,
+Codex, OpenCode or other tools works unchanged.
+
+SideKick has built-in skills for Word, Excel, PowerPoint, PDF, artifacts, place research,
+schedules, and SideKick's own settings. It also finds skills you add:
+
+- **Yours:** in `~/.agents/skills` or `~/.claude/skills`. **Open skills folder** in **Settings →
+  Integrations** opens the first, creating it if needed.
+- **A project's:** in `.agents/skills` or `.claude/skills` in any of the project's folders, for
+  chats in that project. They come with the project's files, like its `AGENTS.md`, so they load
+  only from projects you opened, and a skill folder that links out of the project is ignored.
+
+The agent sees each skill's name and description, and loads a skill's instructions with
+`use_skill` only when a task matches it. It reads the skill's other files when the instructions
+point to them. Skills are read again for every reply, so one you add or edit is there next time.
+
+When two skills share a name, a built-in skill wins over an added one and yours wins over a
+project's. **Settings → Integrations → Skills** lists the skills found, with a switch for each,
+and says which ones another skill hides.
+
 ## Execution guarantees
 
 - Tool arguments are normalized only when the meaning is unambiguous, then recursively validated

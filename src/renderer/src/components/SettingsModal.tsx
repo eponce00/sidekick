@@ -52,6 +52,7 @@ import { ChromeUseSetup } from './ChromeUseSetup'
 import { ComputerUseAllowedApps } from './ComputerUseAllowedApps'
 import { CredentialSettings } from './CredentialSettings'
 import { McpServerSettings } from './McpServerSettings'
+import { SkillSettings } from './SkillSettings'
 import { ProviderSettingsPanel } from './ProviderSettingsPanel'
 import { BrowserNetworkSettings } from './BrowserNetworkSettings'
 import { BrowserLibrarySettings } from './BrowserLibrarySettings'
@@ -83,6 +84,8 @@ interface SettingsModalProps {
   onTextScaleChange: (textScale: number) => void
   onClose: () => void
   initialSection?: SettingsSection
+  /** The open chat's project, whose own skills Settings lists. */
+  projectId?: string | null
   /** Shows a provider's key field, when SideKick's agent asked the user for a key. */
   providerKeyRequest?: { id: string; at: number } | null
   /** Opens the credential editor, when SideKick's agent asked the user for a credential. */
@@ -112,6 +115,7 @@ function SettingsModal({
   onTextScaleChange,
   onClose,
   initialSection = 'providers',
+  projectId,
   providerKeyRequest = null,
   credentialRequest = null
 }: SettingsModalProps): React.JSX.Element {
@@ -755,12 +759,17 @@ function SettingsModal({
         <div className="settings-page">
           <SettingsPageHeader
             title="Integrations"
-            description="Tools from other apps and services, and the sidekick command."
+            description="Connectors, skills, and the sidekick command."
           />
           <McpServerSettings
             servers={settings.mcpServers || []}
             onChange={(mcpServers) => setSettings({ ...settings, mcpServers })}
             validationError={mcpValidationError}
+          />
+          <SkillSettings
+            disabled={settings.disabledSkills || []}
+            onChange={(disabledSkills) => setSettings({ ...settings, disabledSkills })}
+            projectId={projectId}
           />
           <CommandLineToolSettings />
         </div>

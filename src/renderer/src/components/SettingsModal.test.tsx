@@ -20,6 +20,7 @@ beforeEach(() => {
         onState: () => () => undefined
       },
       mcp: { listTools: async () => ({ ok: true, tools: [], statuses: [] }) },
+      skills: { list: async () => [] },
       commandLine: {
         status: async () => ({
           mode: 'development',

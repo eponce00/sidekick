@@ -232,6 +232,13 @@ interface McpAPI {
   disconnect: (serverId: string) => Promise<import('../shared/types').McpListResult>
 }
 
+interface SkillsAPI {
+  /** Skills found in the personal skills folders, and in the named project's. */
+  list: (projectId: string | null) => Promise<import('../shared/skills/added').AddedSkill[]>
+  /** Opens the personal skills folder, making it first if needed. */
+  openFolder: () => Promise<{ success: boolean; error?: string }>
+}
+
 interface PermissionsAPI {
   authorize: (
     operation: import('../shared/permissions').PermissionOperation
@@ -450,6 +457,7 @@ export interface DesktopApi {
   /** The user's own shells; no agent tool can reach them. */
   userTerminal: import('../shared/userTerminals').UserTerminalAPI
   mcp: McpAPI
+  skills: SkillsAPI
   permissions: PermissionsAPI
   browserNetwork: import('../shared/browserNetwork').BrowserNetworkAPI
   browserLibrary: import('../shared/browserLibrary').BrowserLibraryAPI

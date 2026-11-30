@@ -116,7 +116,12 @@ const BUILTIN_SETTINGS_SECTIONS = [
   },
   { id: 'agent', label: 'Agent', description: 'Behavior and permissions', icon: 'bot' },
   { id: 'appearance', label: 'Appearance', description: 'Theme and color', icon: 'palette' },
-  { id: 'integrations', label: 'Integrations', description: 'MCP servers', icon: 'boxes' },
+  {
+    id: 'integrations',
+    label: 'Integrations',
+    description: 'Connectors and skills',
+    icon: 'boxes'
+  },
   {
     id: 'credentials',
     label: 'Credentials',

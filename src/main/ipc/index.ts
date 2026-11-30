@@ -7,6 +7,7 @@ import { registerCheckpointHandlers } from './checkpointHandlers'
 import { registerMcpHandlers } from './mcp'
 import { registerPermissionHandlers } from './permissions'
 import { registerProjectHandlers } from './projects'
+import { registerSkillHandlers } from './skills'
 import { registerProviderRuntimeHandlers } from './providerRuntime'
 import { registerAgentRunHandlers } from './agentRuns'
 import { registerSessionStatusHandlers } from './sessionStatus'
@@ -42,6 +43,7 @@ export function registerAllHandlers(): void {
   registerWorkspaceHandlers()
   registerCheckpointHandlers()
   registerMcpHandlers()
+  registerSkillHandlers()
   registerPermissionHandlers()
   registerBrowserNetworkHandlers()
   registerBrowserLibraryHandlers()
