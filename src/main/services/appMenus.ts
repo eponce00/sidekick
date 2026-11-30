@@ -11,20 +11,26 @@ import type { AppMenuItem, AppMenuRequest } from '../../shared/appMenus'
 /** Edit roles the window can perform itself; any other role keeps the native menu. */
 const EDIT_ROLES: Record<
   string,
-  { label: string; shortcut: string; run: (contents: WebContents) => void }
+  { label: string; shortcut: string; mac?: string; run: (contents: WebContents) => void }
 > = {
-  undo: { label: 'Undo', shortcut: 'Ctrl+Z', run: (contents) => contents.undo() },
-  redo: { label: 'Redo', shortcut: 'Ctrl+Y', run: (contents) => contents.redo() },
-  cut: { label: 'Cut', shortcut: 'Ctrl+X', run: (contents) => contents.cut() },
-  copy: { label: 'Copy', shortcut: 'Ctrl+C', run: (contents) => contents.copy() },
-  paste: { label: 'Paste', shortcut: 'Ctrl+V', run: (contents) => contents.paste() },
+  undo: { label: 'Undo', shortcut: 'Ctrl+Z', mac: '⌘Z', run: (contents) => contents.undo() },
+  redo: { label: 'Redo', shortcut: 'Ctrl+Y', mac: '⇧⌘Z', run: (contents) => contents.redo() },
+  cut: { label: 'Cut', shortcut: 'Ctrl+X', mac: '⌘X', run: (contents) => contents.cut() },
+  copy: { label: 'Copy', shortcut: 'Ctrl+C', mac: '⌘C', run: (contents) => contents.copy() },
+  paste: { label: 'Paste', shortcut: 'Ctrl+V', mac: '⌘V', run: (contents) => contents.paste() },
   pasteAndMatchStyle: {
     label: 'Paste and Match Style',
     shortcut: 'Ctrl+Shift+V',
+    mac: '⌥⇧⌘V',
     run: (contents) => contents.pasteAndMatchStyle()
   },
   delete: { label: 'Delete', shortcut: '', run: (contents) => contents.delete() },
-  selectAll: { label: 'Select All', shortcut: 'Ctrl+A', run: (contents) => contents.selectAll() }
+  selectAll: {
+    label: 'Select All',
+    shortcut: 'Ctrl+A',
+    mac: '⌘A',
+    run: (contents) => contents.selectAll()
+  }
 }
 
 interface MenuSession {
@@ -76,7 +82,8 @@ export function appMenuItems(
         id,
         type: 'normal',
         label: entry.label ?? role.label,
-        shortcut: role.shortcut || undefined,
+        shortcut:
+          (process.platform === 'darwin' ? role.mac : undefined) ?? (role.shortcut || undefined),
         enabled: entry.enabled !== false
       })
       continue

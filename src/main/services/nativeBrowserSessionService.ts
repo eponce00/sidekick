@@ -21,7 +21,11 @@ import { capturePublicationDirectory } from '../utils/publicationDirectory'
 import { promises as fs, realpathSync } from 'fs'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'path'
-import { enterBrowserText, type BrowserTextEntryDriver } from './browserTextEntry'
+import {
+  enterBrowserText,
+  parseBrowserKeyChord,
+  type BrowserTextEntryDriver
+} from './browserTextEntry'
 import {
   captureBrowserScreenshot,
   MAX_MODEL_SCREENSHOT_BYTES,
@@ -7255,22 +7259,7 @@ export class NativeBrowserSessionService {
   }
 
   private sendKey(tab: TabState, key: string): void {
-    const parts = key
-      .split('+')
-      .map((part) => part.trim())
-      .filter(Boolean)
-    const keyCode = parts.pop()
-    if (!keyCode) throw new Error('A keyboard key is required')
-    const modifiers: Array<'shift' | 'control' | 'alt' | 'meta'> = []
-    for (const modifier of parts) {
-      const normalized = modifier.toLowerCase()
-      if (normalized === 'ctrl' || normalized === 'control') modifiers.push('control')
-      else if (normalized === 'cmd' || normalized === 'command' || normalized === 'meta')
-        modifiers.push('meta')
-      else if (normalized === 'shift') modifiers.push('shift')
-      else if (normalized === 'alt' || normalized === 'option') modifiers.push('alt')
-      else throw new Error(`Unsupported keyboard modifier: ${modifier}`)
-    }
+    const { keyCode, modifiers } = parseBrowserKeyChord(key, process.platform)
     tab.surface.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
     tab.surface.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
   }
