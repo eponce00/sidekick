@@ -32,6 +32,21 @@ function chatContextLength(
     : model.contextLength
 }
 
+/**
+ * Whether the window is what the server has loaded, read when a run starts. LM Studio loads a
+ * model at its own length, which can differ from what it reported when models were discovered.
+ */
+function usesLoadedContext(
+  instance: ProviderInstance | undefined,
+  model: ProviderInstanceModel
+): boolean {
+  return (
+    !!instance &&
+    !model.metadataOverrides?.contextLength &&
+    providerDefinitionForInstance(instance).capabilities.context === 'lmstudio-native'
+  )
+}
+
 /** A new, empty instance of a provider type, as the Settings window and the CLI create one. */
 export function createProviderInstance(
   template: ProviderDefinition,
@@ -138,7 +153,9 @@ export function refreshProviderTargetMetadata(
   if (!model) return target
   return {
     ...target,
-    contextLength: (instance && chatContextLength(instance, model)) ?? target.contextLength,
+    contextLength: usesLoadedContext(instance, model)
+      ? undefined
+      : ((instance && chatContextLength(instance, model)) ?? target.contextLength),
     maxOutputTokens:
       model.metadataOverrides?.maxOutputTokens ?? model.maxOutputTokens ?? target.maxOutputTokens,
     editingDialect: model.editingDialect ?? target.editingDialect,

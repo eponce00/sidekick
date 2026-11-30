@@ -227,7 +227,12 @@ export function withLMStudioDetails(
   const enriched: ProviderInstanceModel = {
     ...model,
     name: details.display_name || model.name,
-    contextLength: model.contextLength ?? lmStudioContextLength(details),
+    // The maximum, not the loaded length: the model may be unloaded now and loaded differently
+    // later, so a run reads the loaded length when it starts.
+    contextLength:
+      model.contextLength ??
+      positiveInteger(details.max_context_length) ??
+      lmStudioContextLength(details),
     supportsVision:
       model.supportsVision ??
       boolean(capabilities?.vision) ??

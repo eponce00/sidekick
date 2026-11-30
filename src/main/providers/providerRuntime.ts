@@ -809,6 +809,10 @@ export async function resolveProviderContext(
       contextLength = signal ? await abortablePromise(discovery, signal) : await discovery
     }
     signal?.throwIfAborted()
+    if (!contextLength && definition.capabilities.context === 'lmstudio-native') {
+      // LM Studio did not answer: use the maximum discovery stored.
+      contextLength = instance.models.find((model) => model.id === target.model)?.contextLength
+    }
     if (contextLength) {
       return { ok: true, contextLength, reliable: true, source: 'provider' }
     }

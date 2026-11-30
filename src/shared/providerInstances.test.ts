@@ -194,6 +194,31 @@ describe('Ollama chat context', () => {
   })
 })
 
+describe('LM Studio chat context', () => {
+  const lmStudio = (overrides?: { contextLength: number }): ProviderInstance[] => [
+    {
+      id: 'lm',
+      name: 'LM Studio',
+      type: 'openai-compatible',
+      preset: 'lmstudio',
+      enabled: true,
+      baseUrl: 'http://localhost:1234/v1',
+      modelSource: 'discover',
+      models: [{ id: 'm', enabled: true, contextLength: 131_072, metadataOverrides: overrides }]
+    }
+  ]
+  const refreshed = (instances: ProviderInstance[]): number | undefined =>
+    refreshProviderTargetMetadata(
+      { providerKind: 'lmstudio', providerInstanceId: 'lm', model: 'm', contextLength: 131_072 },
+      instances
+    ).contextLength
+
+  it('leaves the window to be read from the loaded model unless the user set one', () => {
+    expect(refreshed(lmStudio())).toBeUndefined()
+    expect(refreshed(lmStudio({ contextLength: 8192 }))).toBe(8192)
+  })
+})
+
 describe('mergeDiscoveredModels', () => {
   it('takes the fresh list but never drops a model the user chose', () => {
     const merged = mergeDiscoveredModels(

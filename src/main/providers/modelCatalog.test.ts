@@ -3,6 +3,7 @@ import {
   applyProviderModelOverrides,
   fetchLMStudioModelDetails,
   isChatModelMode,
+  lmStudioContextLength,
   lmStudioModelChats,
   normalizeOpenRouterModel,
   openRouterModelChats,
@@ -133,21 +134,24 @@ describe('LM Studio details', () => {
     })
   })
 
-  it('uses the context a model is loaded with, not its maximum', () => {
+  it('reads the context a model is loaded with, but stores only its maximum at discovery', () => {
     const base = { id: 'm', enabled: false }
     const max = 131_072
     expect(
-      withLMStudioDetails(base, { key: 'm', max_context_length: max, loaded_context_length: 8192 })
-        .contextLength
+      lmStudioContextLength({ key: 'm', max_context_length: max, loaded_context_length: 8192 })
     ).toBe(8192)
     expect(
-      withLMStudioDetails(base, {
+      lmStudioContextLength({
         key: 'm',
         max_context_length: max,
         loaded_instances: [{ config: { context_length: 16_384 } }]
-      }).contextLength
+      })
     ).toBe(16_384)
-    expect(withLMStudioDetails(base, { key: 'm', max_context_length: max }).contextLength).toBe(max)
+    expect(lmStudioContextLength({ key: 'm', max_context_length: max })).toBe(max)
+    expect(
+      withLMStudioDetails(base, { key: 'm', max_context_length: max, loaded_context_length: 8192 })
+        .contextLength
+    ).toBe(max)
   })
 
   it('falls back to the older model list on a server without the newer one', async () => {
