@@ -24,6 +24,15 @@ function parameterTypes(tools: unknown, name: string): Record<string, unknown> {
   return {}
 }
 
+function isOfferedTool(tools: unknown, name: string): boolean {
+  return (
+    Array.isArray(tools) &&
+    (tools as Array<{ function?: { name?: unknown } }>).some(
+      (tool) => tool?.function?.name === name
+    )
+  )
+}
+
 function xmlArgumentValue(raw: string, schema: unknown): unknown {
   // The value sits on its own lines between the tags.
   const value = raw.replace(/^\r?\n/, '').replace(/\r?\n$/, '')
@@ -82,7 +91,8 @@ export function suffixPrefixLength(value: string, marker: string): number {
 
 /**
  * Passes streamed reply text through to `emit`, holding back each `<tool_call>` block until it
- * closes. A block that parses goes into `calls`; one that doesn't is emitted as the text it was.
+ * closes. A block that parses and names an offered tool goes into `calls`; any other is emitted as
+ * the text it was, so a reply that quotes the format keeps its example.
  */
 export function createTextToolCallRouter(
   tools: unknown,
@@ -93,7 +103,7 @@ export function createTextToolCallRouter(
   let inCall = false
   const settle = (body: string, closed: boolean): void => {
     const call = parseTextToolCall(body, tools)
-    if (call) calls.push(call)
+    if (call && isOfferedTool(tools, call.name)) calls.push(call)
     else emit(`${OPEN}${body}${closed ? CLOSE : ''}`)
   }
   const route = (final: boolean): void => {
