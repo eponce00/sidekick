@@ -855,7 +855,11 @@ function applyDatabaseSchemaTransaction(db: Database.Database): void {
       FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
     );
 
-    CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id);
+    -- Serves the chat-open read (a chat's messages by time) without a sort, and any lookup by
+    -- conversation_id alone, so the plain conversation_id index it replaces is redundant.
+    CREATE INDEX IF NOT EXISTS idx_messages_conversation_timestamp
+      ON messages(conversation_id, timestamp);
+    DROP INDEX IF EXISTS idx_messages_conversation;
 
     CREATE INDEX IF NOT EXISTS idx_messages_conversation_role_timestamp
       ON messages(conversation_id, role, timestamp);

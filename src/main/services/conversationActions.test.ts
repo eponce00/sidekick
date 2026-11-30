@@ -1,7 +1,11 @@
 import Database from 'better-sqlite3'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { applyDatabaseSchema } from '../bootstrap/database'
-import { deleteConversation, removeConversationRunHistory } from './conversationActions'
+import {
+  deleteConversation,
+  removeConversationRunHistory,
+  removeOrphanedRunHistory
+} from './conversationActions'
 
 describe('deleting a chat removes its run journal', () => {
   let db: Database.Database
@@ -51,6 +55,31 @@ describe('deleting a chat removes its run journal', () => {
     removeConversationRunHistory(db, null)
     expect(db.prepare('SELECT id FROM agent_runs').all()).toEqual([{ id: 'gone-live' }])
     expect(count('agent_run_events')).toBe(1)
+  })
+
+  it('sweeps finished runs of chats deleted earlier, in batches, but keeps a schedule run', () => {
+    addRun('orphan-a', 'deleted-chat', 'completed')
+    addRun('orphan-b', 'deleted-chat', 'failed')
+    addRun('orphan-live', 'deleted-chat', 'streaming')
+    addRun('scheduled', 'deleted-schedule-chat', 'completed')
+    db.prepare(
+      `INSERT INTO schedules (id, name, prompt, model_id, cadence, hour, minute, weekday,
+         created_at, updated_at) VALUES ('s', 's', 'p', 'm', 'daily', 1, 0, 0, 1, 1)`
+    ).run()
+    db.prepare(
+      `INSERT INTO schedule_runs (id, schedule_id, scheduled_for, outcome, trigger, agent_run_id,
+         created_at) VALUES ('sr', 's', 1, 'started', 'schedule', 'scheduled', 1)`
+    ).run()
+    expect(removeOrphanedRunHistory(db, 1)).toBe(1)
+    expect(removeOrphanedRunHistory(db, 10)).toBe(1)
+    expect(removeOrphanedRunHistory(db, 10)).toBe(0)
+    expect(
+      (db.prepare('SELECT id FROM agent_runs ORDER BY id').all() as { id: string }[]).map(
+        (run) => run.id
+      )
+    ).toEqual(['gone-done', 'gone-live', 'kept-done', 'orphan-live', 'scheduled'])
+    expect(count('agent_run_events')).toBe(5)
+    expect(count('workspace_change_events')).toBe(5)
   })
 
   it('keeps one index over run, type and sequence for the event journal', () => {
