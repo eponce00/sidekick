@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ProviderSettings } from './settings'
+import type { ProviderInstance, ProviderSettings } from './settings'
 import {
   mergeDiscoveredModels,
   migrateLegacyProviderInstances,
@@ -167,6 +167,30 @@ describe('provider instance migration', () => {
       maxOutputTokens: 32_000,
       editingDialect: 'structured-edit'
     })
+  })
+})
+
+describe('Ollama chat context', () => {
+  const ollama = (overrides?: { contextLength: number }): ProviderInstance[] => [
+    {
+      id: 'local',
+      name: 'Ollama',
+      type: 'ollama',
+      enabled: true,
+      baseUrl: 'http://localhost:11434',
+      modelSource: 'discover',
+      models: [
+        { id: 'llama3.1', enabled: true, contextLength: 131_072, metadataOverrides: overrides },
+        { id: 'small', enabled: true, contextLength: 8192 }
+      ]
+    }
+  ]
+
+  it('caps the window requested for a long-context model unless the user set one', () => {
+    const lengths = (instances: ProviderInstance[]): Array<number | undefined> =>
+      pinnedModelsFromProviderInstances(instances).map((model) => model.contextLength)
+    expect(lengths(ollama())).toEqual([32_768, 8192])
+    expect(lengths(ollama({ contextLength: 65_536 }))).toEqual([65_536, 8192])
   })
 })
 

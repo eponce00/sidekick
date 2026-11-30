@@ -13,6 +13,25 @@ import {
   type ProviderKind
 } from './providerRegistry'
 
+/**
+ * The most context SideKick asks Ollama for unless the user sets more for a model. A 128K model's
+ * cache can need more memory than a typical GPU has.
+ */
+export const OLLAMA_DEFAULT_CONTEXT = 32_768
+
+/** The context window a chat uses for a configured model: a user's override, else what it reports. */
+function chatContextLength(
+  instance: ProviderInstance,
+  model: ProviderInstanceModel
+): number | undefined {
+  const override = model.metadataOverrides?.contextLength
+  if (override) return override
+  if (!model.contextLength) return undefined
+  return providerDefinitionForInstance(instance).protocol === 'ollama'
+    ? Math.min(model.contextLength, OLLAMA_DEFAULT_CONTEXT)
+    : model.contextLength
+}
+
 /** A new, empty instance of a provider type, as the Settings window and the CLI create one. */
 export function createProviderInstance(
   template: ProviderDefinition,
@@ -119,8 +138,7 @@ export function refreshProviderTargetMetadata(
   if (!model) return target
   return {
     ...target,
-    contextLength:
-      model.metadataOverrides?.contextLength ?? model.contextLength ?? target.contextLength,
+    contextLength: (instance && chatContextLength(instance, model)) ?? target.contextLength,
     maxOutputTokens:
       model.metadataOverrides?.maxOutputTokens ?? model.maxOutputTokens ?? target.maxOutputTokens,
     editingDialect: model.editingDialect ?? target.editingDialect,
@@ -250,7 +268,7 @@ export function pinnedModelsFromProviderInstances(instances: ProviderInstance[])
         providerInstanceName: instance.name,
         providerModelId: model.id,
         providerHealth: instance.health,
-        contextLength: model.contextLength,
+        contextLength: chatContextLength(instance, model),
         maxInputTokens: model.maxInputTokens,
         maxOutputTokens: model.maxOutputTokens,
         outputTokenLimit: model.outputTokenLimit,

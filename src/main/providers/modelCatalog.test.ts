@@ -133,6 +133,23 @@ describe('LM Studio details', () => {
     })
   })
 
+  it('uses the context a model is loaded with, not its maximum', () => {
+    const base = { id: 'm', enabled: false }
+    const max = 131_072
+    expect(
+      withLMStudioDetails(base, { key: 'm', max_context_length: max, loaded_context_length: 8192 })
+        .contextLength
+    ).toBe(8192)
+    expect(
+      withLMStudioDetails(base, {
+        key: 'm',
+        max_context_length: max,
+        loaded_instances: [{ config: { context_length: 16_384 } }]
+      }).contextLength
+    ).toBe(16_384)
+    expect(withLMStudioDetails(base, { key: 'm', max_context_length: max }).contextLength).toBe(max)
+  })
+
   it('falls back to the older model list on a server without the newer one', async () => {
     const fetchImpl = vi.fn(async (url: string | URL | Request) =>
       String(url).endsWith('/api/v0/models')

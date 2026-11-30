@@ -39,10 +39,12 @@ import {
   applyProviderModelOverrides,
   fetchLMStudioModelDetails,
   isChatModelMode,
+  lmStudioContextLength,
   lmStudioModelChats,
   normalizeOpenRouterModel,
   openRouterModelChats,
   withLMStudioDetails,
+  type LMStudioNativeModel,
   type OpenRouterCatalogModel
 } from './modelCatalog'
 import {
@@ -710,8 +712,8 @@ async function resolveOpenAIContext(
         signal
       })
       if (response.ok) {
-        const data = (await response.json()) as { max_context_length?: number }
-        if (data.max_context_length) return data.max_context_length
+        const context = lmStudioContextLength((await response.json()) as LMStudioNativeModel)
+        if (context) return context
       }
     } catch {
       signal?.throwIfAborted()
