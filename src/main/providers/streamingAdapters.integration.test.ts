@@ -161,6 +161,30 @@ describe('provider streaming adapters', () => {
     })
   })
 
+  it.each([
+    '<tool_call>\n{"name": "lookup", "arguments": {"query": "42"}}\n</tool_call>',
+    '<tool_call>\n<function=lookup>\n<parameter=query>\n42\n</parameter>\n</function>\n</tool_call>'
+  ])('makes a tool call a local model wrote into its reply: %j', async (written) => {
+    // Split mid-tag, as a server streams it.
+    const frames = ['Checking.', written.slice(0, 7), written.slice(7)].map(
+      (content) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n`
+    )
+    const chunks: ProviderStreamChunk[] = []
+    await streamOpenAICompatibleChat(
+      'https://provider.test/v1',
+      { tools: request.tools },
+      {},
+      (chunk) => chunks.push(chunk),
+      vi.fn(async () =>
+        streamingResponse([...frames, 'data: {"choices":[{"finish_reason":"stop"}]}\n'])
+      ) as unknown as typeof fetch
+    )
+    expect(text(chunks, 'content')).toBe('Checking.')
+    expect(chunks.flatMap((chunk) => chunk.message?.tool_calls ?? [])).toMatchObject([
+      { function: { name: 'lookup', arguments: { query: '42' } } }
+    ])
+  })
+
   it('keeps the HTTP status a gateway names for an error inside the stream', async () => {
     // LiteLLM reports an upstream failure after it has answered 200, with the status as its code.
     const stream = (frame: string) =>

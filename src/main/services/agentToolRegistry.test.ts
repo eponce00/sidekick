@@ -323,6 +323,20 @@ describe('tool refusals', () => {
     }
   )
 
+  it.each(['mcp__echo_092c79e8__echo_092c79e8', 'echo'])(
+    'sends a connector tool not enabled in this run to search_tools: %s',
+    async (name) => {
+      const result = await registry.execute(
+        input(name, {}, undefined, {
+          ...workspace,
+          mcpDirectory: [{ server: 'Echo', tools: ['echo'] }]
+        }),
+        vi.fn()
+      )
+      expect(result.error?.recovery).toContain('Call search_tools')
+    }
+  )
+
   it('says how read and shell cover listing and searching', async () => {
     const glob = await registry.execute(input('Glob', {}, undefined, workspace), vi.fn())
     expect(glob.error?.recovery).toContain('Call read with a directory path, and glob')
