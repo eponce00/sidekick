@@ -10,3 +10,13 @@ export function focusComposer(): void {
 export function stopRunningReply(): void {
   document.querySelector<HTMLButtonElement>(`${SHOWN_CHAT} .stop-button`)?.click()
 }
+
+/** Sent to a chat's panel to open its find bar. */
+export const CHAT_FIND_EVENT = 'sidekick:find-in-chat'
+
+/** Opens find in the shown chat; false when no chat is shown. */
+export function openChatFind(): boolean {
+  const panel = document.querySelector(`${SHOWN_CHAT} .chat-panel`)
+  panel?.dispatchEvent(new Event(CHAT_FIND_EVENT))
+  return panel !== null
+}

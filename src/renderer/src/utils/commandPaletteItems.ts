@@ -9,6 +9,7 @@ import {
   Moon,
   PanelLeft,
   RefreshCw,
+  Search,
   Settings,
   Square,
   SquarePen,
@@ -33,6 +34,7 @@ export interface CommandPaletteActions {
   toggleBrowserPanel: () => void
   toggleVoice: () => void
   focusComposer: () => void
+  findInChat: () => void
   stopReply: () => void
   toggleTheme: () => void
   checkForUpdates: () => void
@@ -138,6 +140,15 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       keywords: 'focus composer input type write message',
       shortcut: label('focus-composer'),
       run: actions.focusComposer
+    },
+    {
+      id: 'action:find-in-chat',
+      group: 'actions',
+      title: 'Find in chat',
+      icon: Search,
+      keywords: 'search text messages page',
+      shortcut: label('find-in-chat'),
+      run: actions.findInChat
     }
   ]
   if (context.replyRunning) {

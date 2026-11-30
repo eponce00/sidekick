@@ -1,20 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
-import { findRanges } from './chatFind'
+import { findRanges, highlightApi } from './chatFind'
 import { useBackLayer } from './navigation'
-
-type HighlightRegistry = Map<string, unknown>
-type HighlightClass = new (...ranges: Range[]) => unknown
-
-function highlights(): { registry: HighlightRegistry; Highlight: HighlightClass } | null {
-  const scope = globalThis as {
-    CSS?: { highlights?: HighlightRegistry }
-    Highlight?: HighlightClass
-  }
-  return scope.CSS?.highlights && scope.Highlight
-    ? { registry: scope.CSS.highlights, Highlight: scope.Highlight }
-    : null
-}
 
 /**
  * Find in chat, in place of the top bar: the words are marked where they show, and the arrows
@@ -45,7 +32,7 @@ export function FindBar({
 
   // The marks, and the current one brought into view.
   useEffect(() => {
-    const api = highlights()
+    const api = highlightApi()
     if (api) {
       api.registry.set('cp-find', new api.Highlight(...matches))
       api.registry.set('cp-find-current', new api.Highlight(...matches.slice(current, current + 1)))
@@ -65,7 +52,7 @@ export function FindBar({
 
   useEffect(
     () => () => {
-      const api = highlights()
+      const api = highlightApi()
       api?.registry.delete('cp-find')
       api?.registry.delete('cp-find-current')
     },

@@ -38,6 +38,7 @@ function actions(): CommandPaletteActions {
     toggleBrowserPanel: vi.fn(),
     toggleVoice: vi.fn(),
     focusComposer: vi.fn(),
+    findInChat: vi.fn(),
     stopReply: vi.fn(),
     toggleTheme: vi.fn(),
     checkForUpdates: vi.fn(),
