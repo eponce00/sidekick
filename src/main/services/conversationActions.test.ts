@@ -1,7 +1,14 @@
 import Database from 'better-sqlite3'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { applyDatabaseSchema } from '../bootstrap/database'
-import { deleteConversation, removeConversationRunHistory } from './conversationActions'
+import {
+  configureCommandOutputRoot,
+  deleteConversation,
+  removeConversationRunHistory
+} from './conversationActions'
 
 describe('deleting a chat removes its run journal', () => {
   let db: Database.Database
@@ -51,6 +58,31 @@ describe('deleting a chat removes its run journal', () => {
     removeConversationRunHistory(db, null)
     expect(db.prepare('SELECT id FROM agent_runs').all()).toEqual([{ id: 'gone-live' }])
     expect(count('agent_run_events')).toBe(1)
+  })
+
+  it('removes the output files and scratch folders of the finished runs it deletes', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sidekick-command-outputs-'))
+    try {
+      configureCommandOutputRoot(root)
+      for (const [command, run] of [
+        ['cmd-gone', 'gone-done'],
+        ['cmd-kept', 'kept-done']
+      ]) {
+        db.prepare(
+          `INSERT INTO background_tasks (id, run_id, title, command, cwd, status, started_at)
+           VALUES (?, ?, 't', 'c', '.', 'completed', 1)`
+        ).run(command, run)
+        writeFileSync(join(root, `${command}.log`), 'output')
+        mkdirSync(join(root, 'scratch', run), { recursive: true })
+      }
+      await deleteConversation(db, worktrees, 'gone')
+      expect(existsSync(join(root, 'cmd-gone.log'))).toBe(false)
+      expect(existsSync(join(root, 'scratch', 'gone-done'))).toBe(false)
+      expect(existsSync(join(root, 'cmd-kept.log'))).toBe(true)
+      expect(existsSync(join(root, 'scratch', 'kept-done'))).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('keeps one index over run, type and sequence for the event journal', () => {
