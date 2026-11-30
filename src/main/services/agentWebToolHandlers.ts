@@ -45,8 +45,9 @@ export function pageFetchFailure(title: string, page: PageContent): ToolExecutio
     reason
   )
   const invalid = /^(?:Invalid (?:page )?URL|Only HTTP and HTTPS)/i.test(reason)
-  // A page that is gone or a host that does not exist stays that way.
-  const gone = /status code (?:404|410)\b|ENOTFOUND/i.test(reason)
+  // A page that is gone stays that way. A failed DNS lookup (ENOTFOUND) may only mean the network
+  // is down for a moment, so it stays retryable.
+  const gone = /status code (?:404|410)\b/i.test(reason)
   const file = /^Unsupported page content type/i.test(reason)
   return toolExecutionFailed({
     title,

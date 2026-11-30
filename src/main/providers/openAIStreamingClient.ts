@@ -462,6 +462,13 @@ export async function streamOpenAICompatibleChat(
         finishReason = fallback.data.finishReason || finishReason
       }
     }
+    // As the non-streaming client does, a reply that also made native calls keeps its written ones
+    // as text, so one call never runs twice.
+    const nativeCalls = toolCalls.size > 0
+    if (nativeCalls) {
+      const text = writtenCalls.map((call) => call.source ?? '').join('')
+      if (text) emit({ message: { content: text }, done: false })
+    }
     const next = toolCalls.size ? Math.max(...toolCalls.keys()) + 1 : 0
     const calls = [
       ...[...toolCalls.entries()]
@@ -474,7 +481,7 @@ export async function streamOpenAICompatibleChat(
             arguments: normalizeCompletedToolInput(call.function.arguments).arguments
           }
         })),
-      ...writtenCalls.map((call, offset) => ({
+      ...(nativeCalls ? [] : writtenCalls).map((call, offset) => ({
         id: `call_${Date.now()}_${next + offset}`,
         index: next + offset,
         type: 'function',

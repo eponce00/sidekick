@@ -260,6 +260,8 @@ function boundedNumber(value: unknown, fallback: number, minimum: number, maximu
 const COMMAND_INPUT_SETTLE_MS = 1_500
 /** Chats whose read receipts are kept for their next reply. */
 const MAX_CONVERSATION_RECEIPTS = 50
+/** How many connector tools a chat keeps enabled between runs: the ones it called most recently. */
+const MAX_PERSISTENT_MCP_TOOLS = 10
 /** The whole file is parsed in memory; the model providers' own PDF limits are 32-50 MB. */
 const MAX_PDF_READ_BYTES = 100 * 1024 * 1024
 
@@ -627,6 +629,9 @@ export class AgentToolRuntime {
     const mcpByFunction = new Map<string, McpToolInfo>()
     const enabledMcpByFunction = new Map<string, McpToolInfo>()
     const unavailableMcpNames = new Set<string>()
+    // The chat's connector tools, least recently called first. A tool a search only listed does
+    // not join it, so one broad search does not leave its schemas in every later request.
+    const calledMcpNames = [...(input.persistentMcpTools ?? [])]
     const baselineRevision = this.verification.beginSession(input.workspaceRoot)
     // Every project folder can start its own language servers; one the project ships itself runs
     // its code, so any such folder makes the tool a command.
@@ -785,6 +790,11 @@ export class AgentToolRuntime {
       available: mcpByFunction,
       directory: mcpDirectory,
       enabled: enabledMcpByFunction,
+      onCalled: (name) => {
+        const known = calledMcpNames.indexOf(name)
+        if (known >= 0) calledMcpNames.splice(known, 1)
+        calledMcpNames.push(name)
+      },
       readReceipts,
       outputs: this.outputs
     })
@@ -856,7 +866,10 @@ export class AgentToolRuntime {
       catalog,
       persistentSkillIds: () =>
         [...activeSkillIds].filter((id) => getSkillById(id)?.activationScope === 'conversation'),
-      persistentMcpTools: () => [...enabledMcpByFunction.keys(), ...unavailableMcpNames],
+      persistentMcpTools: () =>
+        calledMcpNames
+          .filter((name) => enabledMcpByFunction.has(name) || unavailableMcpNames.has(name))
+          .slice(-MAX_PERSISTENT_MCP_TOOLS),
       verificationController,
       router: {
         execute: async (name, args, context) => {

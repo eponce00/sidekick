@@ -9,6 +9,8 @@ const CLOSE = '</tool_call>'
 export interface TextToolCall {
   name: string
   arguments: Record<string, unknown>
+  /** The text the model wrote, kept so a reply that is not turned into a call can show it. */
+  source?: string
 }
 
 function parameterTypes(tools: unknown, name: string): Record<string, unknown> {
@@ -103,7 +105,8 @@ export function createTextToolCallRouter(
   let inCall = false
   const settle = (body: string, closed: boolean): void => {
     const call = parseTextToolCall(body, tools)
-    if (call && isOfferedTool(tools, call.name)) calls.push(call)
+    if (call && isOfferedTool(tools, call.name))
+      calls.push({ ...call, source: `${OPEN}${body}${closed ? CLOSE : ''}` })
     else emit(`${OPEN}${body}${closed ? CLOSE : ''}`)
   }
   const route = (final: boolean): void => {

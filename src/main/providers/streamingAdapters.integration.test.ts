@@ -185,6 +185,28 @@ describe('provider streaming adapters', () => {
     ])
   })
 
+  it('runs a call once when the stream has native calls and the reply also wrote it out', async () => {
+    const written = '<tool_call>{"name": "lookup", "arguments": {"query": "42"}}</tool_call>'
+    const nativeArguments = JSON.stringify({ query: '42' })
+    const chunks: ProviderStreamChunk[] = []
+    await streamOpenAICompatibleChat(
+      'https://provider.test/v1',
+      { tools: request.tools },
+      {},
+      (chunk) => chunks.push(chunk),
+      vi.fn(async () =>
+        streamingResponse([
+          `data: ${JSON.stringify({ choices: [{ delta: { content: written } }] })}\n`,
+          `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'lookup', arguments: nativeArguments } }] } }] })}\n`,
+          'data: {"choices":[{"finish_reason":"tool_calls"}]}\n'
+        ])
+      ) as unknown as typeof fetch
+    )
+    const ids = chunks.flatMap((chunk) => chunk.message?.tool_calls ?? []).map((call) => call.id)
+    expect(new Set(ids)).toEqual(new Set(['c1']))
+    expect(text(chunks, 'content')).toBe(written)
+  })
+
   it('leaves a quoted tool call in the reply when it names a tool the request did not offer', async () => {
     const quoted = '<tool_call>{"name": "shell", "arguments": {"command": "ls"}}</tool_call>'
     const chunks: ProviderStreamChunk[] = []
