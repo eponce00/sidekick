@@ -101,6 +101,8 @@ interface ConversationsAPI {
     options?: import('../shared/conversationTitles').ConversationTitleUpdateOptions
   ) => Promise<{ success: boolean; updatedAt?: number }>
   setPinned: (id: string, pinned: boolean) => Promise<{ success: boolean }>
+  /** Mutes or unmutes notifications for finished replies and failures of this chat. */
+  setNotificationsMuted: (id: string, muted: boolean) => Promise<{ success: boolean }>
   /** Changes the model of this chat only. */
   setModel: (id: string, modelId: string) => Promise<{ success: boolean }>
   listTitleBackfillCandidates: (

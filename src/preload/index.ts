@@ -130,6 +130,8 @@ const api = {
     ) => ipcRenderer.invoke('conversations:update', id, title, options),
     setPinned: (id: string, pinned: boolean) =>
       ipcRenderer.invoke('conversations:setPinned', id, pinned),
+    setNotificationsMuted: (id: string, muted: boolean) =>
+      ipcRenderer.invoke('conversations:setNotificationsMuted', id, muted),
     setModel: (id: string, modelId: string) =>
       ipcRenderer.invoke('conversations:setModel', id, modelId),
     listTitleBackfillCandidates: (limit?: number) =>

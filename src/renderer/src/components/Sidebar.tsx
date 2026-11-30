@@ -2,6 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import {
   Archive,
   ArchiveRestore,
+  Bell,
+  BellOff,
   CalendarClock,
   Check,
   ChevronDown,
@@ -875,6 +877,23 @@ function Sidebar({
                     onClick={() => {
                       setOpenActionsMenu(null)
                       onToggleConversationPin(conversation.id, !conversation.is_pinned)
+                    }}
+                  />
+                  <MenuItem
+                    icon={
+                      conversation.notifications_muted ? <Bell size={14} /> : <BellOff size={14} />
+                    }
+                    label={
+                      conversation.notifications_muted
+                        ? 'Unmute notifications'
+                        : 'Mute notifications'
+                    }
+                    onClick={() => {
+                      setOpenActionsMenu(null)
+                      void window.api.conversations.setNotificationsMuted(
+                        conversation.id,
+                        !conversation.notifications_muted
+                      )
                     }}
                   />
                   <MenuItem

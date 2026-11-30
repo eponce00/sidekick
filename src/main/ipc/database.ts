@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import { randomUUID } from 'crypto'
 import { getDb } from './state'
 import { resolveKnownWorkspace } from './workspaceUtils'
@@ -23,9 +23,16 @@ import { refreshSessionStatuses, sessionStatusService } from './sessionStatus'
 import { existingAgentRuntimeCoordinator } from './agentRuns'
 import { isConversationModelId } from '../services/conversationModelStore'
 import { createConversation } from '../services/conversationCreation'
-import { deleteConversation, setConversationPinned } from '../services/conversationActions'
+import {
+  deleteConversation,
+  setConversationNotificationsMuted,
+  setConversationPinned
+} from '../services/conversationActions'
 import { copyChatFolder, removeOrphanChatFolders } from '../services/chatFolders'
 import { parseHistoryPoints } from '../../shared/workspaceHistory'
+import { createDesktopEventPublisher } from './desktopEventPublisher'
+
+const publishDesktopEvent = createDesktopEventPublisher(() => BrowserWindow.getAllWindows())
 
 /** A message's History points as stored: only well-formed ones, or nothing. */
 function checkpointsJson(value: unknown): string | null {
@@ -286,6 +293,17 @@ export function registerDatabaseHandlers(): void {
       throw new Error('Invalid conversation pin request')
     }
     return { success: setConversationPinned(db, id, pinned) }
+  })
+
+  ipcMain.handle('conversations:setNotificationsMuted', async (_, id: string, muted: boolean) => {
+    if (typeof id !== 'string' || !id || typeof muted !== 'boolean') {
+      throw new Error('Invalid conversation mute request')
+    }
+    const success = setConversationNotificationsMuted(db, id, muted)
+    // The sidebar menu reads the mark from the list, so every window reloads it.
+    if (success)
+      publishDesktopEvent('conversations:listChanged', { conversationId: id, removed: false })
+    return { success }
   })
 
   ipcMain.handle(

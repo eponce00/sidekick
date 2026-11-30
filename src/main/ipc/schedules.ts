@@ -4,6 +4,7 @@ import { normalizeDesktopNotificationBody } from '../../shared/desktopNotificati
 import { normalizePermissionMode } from '../../shared/permissions'
 import { pinnedModelsFromProviderInstances } from '../../shared/providerInstances'
 import { validateScheduleInput } from '../../shared/schedules'
+import { isConversationNotificationsMuted } from '../services/conversationActions'
 import { resolveConversationModel } from '../services/conversationModelStore'
 import { ScheduleService, type ScheduledRunFinishedNotice } from '../services/scheduleService'
 import { ScheduleStore } from '../services/scheduleStore'
@@ -32,6 +33,7 @@ function announceFinished(notice: ScheduledRunFinishedNotice): void {
   const settings = loadStoredSettings() as unknown as ProviderSettings
   if (settings.notificationsEnabled === false || !Notification.isSupported()) return
   if (BrowserWindow.getFocusedWindow()) return
+  if (isConversationNotificationsMuted(getDb(), notice.conversationId)) return
   const notification = new Notification({
     title: notice.title,
     body: normalizeDesktopNotificationBody(notice.reply),

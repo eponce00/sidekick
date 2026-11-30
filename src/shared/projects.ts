@@ -37,6 +37,8 @@ export interface ProjectConversation {
   /** That worktree's folder, where the chat works instead of the project folder. */
   worktree_folder?: string | null
   unread_completion_at?: number | null
+  /** 1 when finished replies and failures from this chat send no notification. */
+  notifications_muted?: number
   forked_from_conversation_id?: string | null
   forked_from_message_id?: string | null
   title_source?: import('./conversationTitles').ConversationTitleSource
