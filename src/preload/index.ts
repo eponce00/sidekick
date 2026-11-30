@@ -581,8 +581,6 @@ const api = {
     resetRuleScope: (scopeId: string) => ipcRenderer.invoke('workspace:resetRuleScope', scopeId),
     clearRuleScope: (scopeId: string) => ipcRenderer.invoke('workspace:clearRuleScope', scopeId),
     setPath: (folderPath: string | null) => ipcRenderer.invoke('workspace:setPath', folderPath),
-    listFiles: (workspaceRoot: string, subPath?: string, glob?: string) =>
-      ipcRenderer.invoke('workspace:listFiles', workspaceRoot, subPath, glob),
     listProjectFiles: (workspaceRoot: string) =>
       ipcRenderer.invoke('workspace:listProjectFiles', workspaceRoot),
     listPrompts: (workspaceRoot: string | null) =>
@@ -593,21 +591,6 @@ const api = {
       ipcRenderer.invoke('workspace:readImage', workspaceRoot, filePath),
     resolveFileReference: (fileReference: string, workspaceRoot?: string) =>
       ipcRenderer.invoke('workspace:resolveFileReference', fileReference, workspaceRoot),
-    searchFiles: (
-      workspaceRoot: string,
-      searchPath: string,
-      regexPattern: string,
-      filePattern?: string,
-      contextLines?: number
-    ) =>
-      ipcRenderer.invoke(
-        'workspace:searchFiles',
-        workspaceRoot,
-        searchPath,
-        regexPattern,
-        filePattern,
-        contextLines
-      ),
     trashFile: (
       workspaceRoot: string,
       filePath: string,

@@ -47,6 +47,7 @@ import type { ProjectContextAttachment } from '../../shared/messageContextAttach
 import { showAppMenu } from '../services/appMenus'
 import { showTrustedDialog } from '../services/trustedDialog'
 import { countPathItems } from '../services/pathItems'
+import { openProjectPath } from '../utils/programFiles'
 import { trashRefusal } from '../../shared/workspaceTrash'
 
 const workspaceReads = new WorkspaceReadService()
@@ -270,61 +271,6 @@ export function registerWorkspaceHandlers(): void {
       workspaceWatchers.unsubscribe(subscriptionId, event.sender)
   })
 
-  // Workspace: search files with regex
-  ipcMain.handle(
-    'workspace:searchFiles',
-    async (
-      _,
-      passedRoot: string,
-      searchPath: string,
-      regexPattern: string,
-      filePattern?: string,
-      contextLines?: number
-    ) => {
-      try {
-        const workspaceRoot = resolveKnownWorkspace(passedRoot)
-        const result = await workspaceReads.searchFiles(workspaceRoot, {
-          path: searchPath,
-          regex: regexPattern,
-          filePattern,
-          contextLines
-        })
-        return {
-          ok: true,
-          output: result.output,
-          matchCount: result.matchCount,
-          matchedFiles: result.matchedFiles,
-          truncated: result.truncated
-        }
-      } catch (err) {
-        return {
-          ok: false,
-          error: (err as Error).message,
-          output: '',
-          matchCount: 0,
-          matchedFiles: []
-        }
-      }
-    }
-  )
-
-  // Workspace: list files recursively (max depth 4, skips dot-files)
-  ipcMain.handle(
-    'workspace:listFiles',
-    async (_, passedRoot: string, subPath?: string, globPattern?: string) => {
-      try {
-        const workspaceRoot = resolveKnownWorkspace(passedRoot)
-        const result = await workspaceReads.listFiles(workspaceRoot, {
-          subPath,
-          glob: globPattern
-        })
-        return { ok: true, ...result }
-      } catch (err) {
-        return { ok: false, error: (err as Error).message, files: [] }
-      }
-    }
-  )
-
   // Every folder of a project, each listed from its own root, for the Files panel and mentions.
   ipcMain.handle('workspace:listProjectFiles', async (_, passedRoot: string) => {
     try {
@@ -451,13 +397,13 @@ export function registerWorkspaceHandlers(): void {
   }
 
   // Shell integrations are restricted to the active workspace. In particular,
-  // shell.openPath must never become a renderer-controlled executable launcher.
+  // Opening a file never runs it: a program file is shown in its folder instead.
   ipcMain.handle('workspace:openFolder', async (_, folderPath: string, passedRoot?: string) => {
-    const error = await shell.openPath(await resolveShellTarget(folderPath, passedRoot))
+    const error = await openProjectPath(await resolveShellTarget(folderPath, passedRoot))
     if (error) throw new Error(error)
   })
   ipcMain.handle('workspace:openFile', async (_, filePath: string, passedRoot?: string) => {
-    const error = await shell.openPath(await resolveShellTarget(filePath, passedRoot))
+    const error = await openProjectPath(await resolveShellTarget(filePath, passedRoot))
     if (error) throw new Error(error)
   })
   // Workspace: resolve a file reference from a message to project-relative
@@ -515,7 +461,7 @@ export function registerWorkspaceHandlers(): void {
           throw error
         })
         if (directStat?.isFile()) {
-          const error = await shell.openPath(directTarget)
+          const error = await openProjectPath(directTarget)
           return error
             ? { ok: false, status: 'not_found' as const, error }
             : { ok: true, status: 'opened' as const, path: directTarget }
@@ -543,7 +489,7 @@ export function registerWorkspaceHandlers(): void {
 
         if (matches.length === 1) {
           const target = await resolveSecureWorkspacePath(workspaceRoot, matches[0])
-          const error = await shell.openPath(target)
+          const error = await openProjectPath(target)
           return error
             ? { ok: false, status: 'not_found' as const, error }
             : { ok: true, status: 'opened' as const, path: target }
@@ -553,7 +499,7 @@ export function registerWorkspaceHandlers(): void {
             label: match,
             click: () => {
               void resolveSecureWorkspacePath(workspaceRoot, match)
-                .then((target) => shell.openPath(target))
+                .then((target) => openProjectPath(target))
                 .then((error) => {
                   if (error) console.warn('[Workspace] Could not open file reference:', error)
                 })
@@ -654,7 +600,7 @@ export function registerWorkspaceHandlers(): void {
             {
               label: 'Default app',
               click: () => {
-                void shell.openPath(target).then((error) => {
+                void openProjectPath(target).then((error) => {
                   if (error) console.warn('[Workspace] Could not open path:', error)
                 })
               }

@@ -328,11 +328,6 @@ interface WorkspaceAPI {
   resetRuleScope: (scopeId: string) => Promise<{ ok: boolean }>
   clearRuleScope: (scopeId: string) => Promise<{ ok: boolean }>
   setPath: (folderPath: string | null) => Promise<{ success: boolean }>
-  listFiles: (
-    workspaceRoot: string,
-    subPath?: string,
-    glob?: string
-  ) => Promise<{ ok: boolean; files: string[]; error?: string }>
   /**
    * Every folder of the project the root is the primary folder of, and their files: the primary's
    * by their own paths, another folder's starting with its name.
@@ -363,19 +358,6 @@ interface WorkspaceAPI {
     fileReference: string,
     workspaceRoot?: string
   ) => Promise<{ ok: boolean; matches: string[] }>
-  searchFiles: (
-    workspaceRoot: string,
-    searchPath: string,
-    regexPattern: string,
-    filePattern?: string,
-    contextLines?: number
-  ) => Promise<{
-    ok: boolean
-    error?: string
-    output: string
-    matchCount: number
-    matchedFiles: string[]
-  }>
   trashFile: (
     workspaceRoot: string,
     filePath: string,

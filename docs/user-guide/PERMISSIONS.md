@@ -18,7 +18,8 @@ host's original safety classification: audit records retain both requested and e
 The mode is one setting for every chat and every kind of action: commands, files, connectors, the
 browser, API calls and [stored credentials](CREDENTIALS.md). Change it from the shield beside the
 model in the composer, or in **Settings → Agent → Permissions**. A change applies from the next
-reply. Switching to Full access from a stricter mode asks you to confirm in SideKick's own dialog.
+reply. Switching to a mode that asks for less than the current one asks you to confirm in SideKick's own
+dialog.
 
 ## Operation matrix
 
@@ -73,9 +74,12 @@ that breaks a credential rule, such as sending a value over plain HTTP, is refus
 
 When SideKick's agent proposes changing one of SideKick's settings, the approval shows the current
 and proposed value and asks every time, even in Full access, and **Allow for this chat** is not
-offered. Changes that weaken security, such as switching to Full access, also show SideKick's own
+offered. Changes that weaken security, such as asking for less in the permission mode, also show SideKick's own
 dialog. The agent cannot read or set API keys; it opens a provider's key field in Settings for you
-to type into.
+to type into. Choosing a different Office Python executable shows its full path in the dialog.
+
+Opening a project file from a message or the Files panel shows a program file, such as a script,
+installer or shortcut, in its folder instead of starting it. Other files open in their default app.
 
 When the agent asks to create, change, pause, resume, or delete a
 [schedule](SCHEDULES.md#asking-the-agent), the card shows exactly what will be saved, including the

@@ -1561,10 +1561,6 @@ export function installBrowserApiMock(): void {
       resetRuleScope: async () => ({ ok: true }),
       clearRuleScope: async () => ({ ok: true }),
       setPath: async () => ({ success: true }),
-      listFiles: async () => ({
-        ok: true,
-        files: ['README.md', 'package.json', 'src/', 'src/main/', 'src/renderer/']
-      }),
       listProjectFiles: async (workspaceRoot) => {
         const folders =
           previewProjects.find(({ folder_path }) => folder_path === workspaceRoot)?.folders ?? []
@@ -1667,7 +1663,6 @@ export function installBrowserApiMock(): void {
         ok: true,
         matches: [reference.replace(/^\.\//, '')]
       }),
-      searchFiles: async () => ({ ok: true, output: '', matchCount: 0, matchedFiles: [] }),
       trashFile: async () => ({ ok: true }),
       gitAvailable: async () => !previewGitMissing,
       installGit: async () => {
