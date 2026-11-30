@@ -30,6 +30,12 @@ export interface StartConversationAgentRunInput {
   }
 }
 
+/** What `/compact` did: whether the chat now starts from a new summary, and a line saying so. */
+export interface CompactConversationResult {
+  compacted: boolean
+  message: string
+}
+
 export interface StartConversationAgentRunResult {
   run: AgentRunSnapshot
 }
