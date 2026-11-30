@@ -618,6 +618,13 @@ export function registerAgentRunHandlers(): void {
       conversationId
     })
   })
+  ipcMain.handle('agentRuns:compact', (_event, conversationId: unknown) => {
+    if (!validId(conversationId)) throw new Error('Invalid conversation ID')
+    return engine.request<import('../../shared/agentRunApi').CompactConversationResult>({
+      type: 'conversation.compact',
+      conversationId
+    })
+  })
   ipcMain.handle('agentRuns:stop', async (_event, runId: string) => ({
     stopped:
       typeof runId === 'string' && (await engine.request<boolean>({ type: 'run.stop', runId }))

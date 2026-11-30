@@ -274,8 +274,8 @@ remembers your choice:
   Previous 7 days, and Older. Each row names its project, and rows keep their time order, so they
   cannot be dragged; use **Move to** instead.
 
-The filter button narrows either layout to chats that **Need attention** (waiting on an approval or
-an answer), are **Working**, or have an **Unread** reply. Its
+The filter button narrows either layout to chats marked **Needs attention** (waiting on an approval or
+an answer), **Working**, or **Unread** (a reply you have not read). Its
 menu counts each kind, and the button itself shows how many chats are waiting on you, even inside a
 folded project. A filter opens every section and project so nothing it matches is hidden; clear it
 with the **×** on the chip under the search box. Filters reset when SideKick restarts.
@@ -283,6 +283,13 @@ with the **×** on the chip under the search box. Filters reset when SideKick re
 The **⋯** menu holds the rest: a new chat, the command palette, collapsing or expanding every
 project at once, and clearing all chats. When the sidebar is collapsed, it also opens a project, as
 it does in the recent-activity layout.
+
+A chat's own **⋯** menu offers **Rename**, pin, **Move to**, **Fork chat** and **Archive**. **Fork
+chat** starts a new chat that keeps the conversation so far and asks whether it works in the same
+folder or in a new worktree. **Archive** takes a chat out of the list without deleting it; both it
+and **Fork chat** wait while the chat is working. In the **By folder** layout, archived chats fold
+away under **Archived · N** below **Chats**. Open one there, or use its restore button to put it
+back in the list. Search still finds archived chats in either layout.
 
 Chats that another chat started sit under it in both layouts; see
 [Chats that work together](CHATS_THAT_WORK_TOGETHER.md).

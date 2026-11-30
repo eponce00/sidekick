@@ -53,7 +53,7 @@ function DiffCommentForm({
         autoFocus
         rows={2}
         value={comment}
-        placeholder="Comment for the agent… (Ctrl+Enter to add)"
+        placeholder={`Comment for the agent… (${window.api.app.platform === 'macos' ? '⌘' : 'Ctrl+'}Enter to add)`}
         aria-label={`Comment on ${selectionLabel(selection).toLowerCase()}`}
         onChange={(event) => setComment(event.target.value)}
         onKeyDown={(event) => {
