@@ -127,6 +127,34 @@ describe('credentials IPC', () => {
     })
   })
 
+  it('asks in a trusted dialog before a save lets an entry go to more websites', async () => {
+    const saved = (await call('credentials:save', input({ sites: ['example.com'] }))) as {
+      credential: { id: string }
+    }
+    const { id } = saved.credential
+    const edit = (sites: string[]) =>
+      call('credentials:save', {
+        alias: 'partner-center',
+        kind: 'secret',
+        description: '',
+        id,
+        sites
+      })
+    mocks.dialog.mockClear()
+    mocks.dialog.mockResolvedValue({ response: 0 })
+    for (const sites of [[], ['example.net'], ['example.com', 'example.net']]) {
+      expect(await edit(sites)).toMatchObject({ ok: false, cancelled: true })
+    }
+    expect(mocks.vault.get(id)?.sites).toEqual(['example.com'])
+    // Narrowing or keeping the same places asks nothing.
+    mocks.dialog.mockClear()
+    expect(await edit(['api.example.com'])).toMatchObject({ ok: true })
+    expect(mocks.dialog).not.toHaveBeenCalled()
+    mocks.dialog.mockResolvedValue({ response: 1 })
+    expect(await edit(['example.net'])).toMatchObject({ ok: true })
+    expect(mocks.dialog).toHaveBeenCalledTimes(1)
+  })
+
   it('stores a pasted key with one kind of line ending and a copied token without spaces', async () => {
     const lines = [generated(), generated(), generated()]
     await call('credentials:save', input({ values: { secret: `${lines.join('\r\n')}\r\n` } }))

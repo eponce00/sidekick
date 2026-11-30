@@ -42,12 +42,13 @@ commands and file changes, set in the composer or in Settings:
 - **Ask before every change or command** asks before each use too.
 
 A few rules hold in every mode, and a use that breaks one is refused without asking: a value is
-sent only over HTTPS (or to a server on this computer), and only to its **Website** when it has
-one, never into a variable that changes how commands run, and a password is filled in only on a
-secure page.
+sent in a web request only over HTTPS, and only to its **Website** when it has one, never into a
+variable that changes how commands run, and a password is filled in only on a secure page.
 
 Setting a **Website** is the best protection against a page or a file that tries to talk the agent
 into sending a credential somewhere else, and against a page made to look like the right site.
+Saving a change that clears the **Website** list or adds a site it did not cover asks first, in a
+confirmation SideKick shows itself.
 
 ## Web requests
 
@@ -60,8 +61,13 @@ nor the body's type when the value goes in the body.
 Some services exchange a secret for a short-lived access token, as Microsoft's sign-in endpoint
 does for Partner Center. When a request that used the credential returns one, the agent gets an
 alias such as `partner-center~1` instead, usable only in web requests, only until the reply that
-received it ends, and for at most an hour. If SideKick cannot tell whether such a response holds a
+received it ends, and for at most an hour. Such an alias goes only to the credential's
+**Website** list, so when a credential has one, list both the sign-in host and the API host. If SideKick cannot tell whether such a response holds a
 token it could not replace, the agent gets the status and headers but not the body.
+
+A web request to a server on this computer, such as `http://localhost:3000`, is refused with a
+credential, as it is without one; the agent can use the shell (`curl.exe` on Windows) for it.
+Signing in on a page on this computer in the browser is allowed.
 
 `http_request` never follows a redirect, so a response cannot lead a credential to another address;
 the agent sees where the redirect points and can make a new request.

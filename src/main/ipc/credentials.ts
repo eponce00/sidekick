@@ -1,5 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import {
+  credentialSiteMatches,
   validateCredentialInput,
   type CredentialRequest,
   type CredentialSaveResult
@@ -31,6 +32,15 @@ function ownableSite(site: string): boolean {
   return info.isIp === true || site === 'localhost' || Boolean(info.domain)
 }
 
+/** Whether a save would let an entry that has websites go to more places than before. */
+function widensSites(
+  stored: readonly string[] | undefined,
+  next: readonly string[] | undefined
+): boolean {
+  if (!stored?.length) return false
+  return !next?.length || next.some((site) => !credentialSiteMatches(stored, site))
+}
+
 /** Opens Settings at Credentials; the agent never fills the form, the user does. */
 export function openCredentialEditor(request: CredentialRequest): boolean {
   const window = appState.mainWindowRef
@@ -47,7 +57,7 @@ export function registerCredentialHandlers(): void {
     getCredentialVault().events(typeof credentialId === 'string' ? credentialId : undefined)
   )
 
-  ipcMain.handle('credentials:save', (_event, raw: unknown): CredentialSaveResult => {
+  ipcMain.handle('credentials:save', async (event, raw: unknown): Promise<CredentialSaveResult> => {
     const vault = getCredentialVault()
     const id =
       raw && typeof raw === 'object' && typeof (raw as { id?: unknown }).id === 'string'
@@ -62,6 +72,22 @@ export function registerCredentialHandlers(): void {
       return {
         ok: false,
         error: `Anyone can register a site under ${suffix}. Name the site itself, such as example.${suffix}.`
+      }
+    }
+    const sites = validated.input.sites
+    if (existing && widensSites(existing.sites, sites)) {
+      const answer = await showTrustedDialog(parentWindow(event.sender), {
+        type: 'warning',
+        title: 'Change where a credential is used',
+        message: `Let ${existing.alias} be used on ${sites?.length ? sites.join(', ') : 'any website'}?`,
+        detail: `Until now it was used only on ${existing.sites!.join(', ')}.`,
+        buttons: ['Cancel', 'Save'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true
+      })
+      if (answer.response !== 1) {
+        return { ok: false, error: 'The change was not saved.', cancelled: true }
       }
     }
     try {

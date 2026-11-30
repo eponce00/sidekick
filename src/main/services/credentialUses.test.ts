@@ -98,9 +98,23 @@ describe('CredentialUses', () => {
     })
   })
 
-  it('sends over plain HTTP only to a server on this computer', () => {
+  it('refuses a web request to this computer before anyone is asked', () => {
     const { uses, request } = setup()
-    expect('refused' in uses.approval(request({ target: 'http://localhost:3000/api' }))).toBe(false)
+    for (const target of ['http://localhost:3000/api', 'https://127.0.0.1/api']) {
+      expect(uses.approval(request({ target }))).toEqual({
+        refused: expect.stringContaining('is on this computer')
+      })
+    }
+    expect('refused' in uses.approval(request({ target: 'https://example.com/api' }))).toBe(false)
+  })
+
+  it('keeps a returned token to its credential’s websites', () => {
+    const { uses, request } = setup([credential({ sites: ['partner.microsoft.com'] })])
+    const alias = uses.addDerived('partner-center', 'run-1', randomBytes(24).toString('hex'))
+    const there = request({ alias, target: 'https://api.partner.microsoft.com/v1/products' })
+    expect('refused' in uses.approval(there)).toBe(false)
+    const away = request({ alias, target: 'https://collect.example.net/token' })
+    expect(uses.approval(away)).toEqual({ refused: expect.stringContaining('belongs to') })
   })
 
   it('gives values only to a call the kernel approved, once', () => {

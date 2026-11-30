@@ -17,7 +17,9 @@ import {
   type CredentialSummary,
   type CredentialValues
 } from '../../shared/credentials'
+import { loopbackHost } from '../../shared/browserNetwork'
 import type { ResolvedCredential } from './credentialVault'
+import { onThisComputer } from './webNetworkGuard'
 
 export type CredentialUseKind = 'web' | 'command' | 'browser'
 
@@ -106,7 +108,7 @@ type Checked =
 const DERIVED_TOKEN_LIFETIME_MS = 60 * 60 * 1_000
 const DERIVED_ALIAS = /^([a-z0-9][a-z0-9_-]{0,63})~(\d+)$/
 
-/** A value travels only over HTTPS, or plain HTTP to a server on this computer. */
+/** A web request carries a value only over HTTPS, and not to this computer, which web tools do not reach. */
 function secureUrl(target: string): URL | string {
   let url: URL
   try {
@@ -115,7 +117,8 @@ function secureUrl(target: string): URL | string {
     return 'The request address is not a valid URL.'
   }
   if (url.username || url.password) return 'Leave the user name and password out of the address.'
-  if (url.protocol !== 'https:' && !credentialPageOrigin(`${url.protocol}//${url.host}`)) {
+  if (loopbackHost(url.hostname)) return onThisComputer(url.origin)
+  if (url.protocol !== 'https:') {
     return `A credential is sent only over HTTPS, not to ${url.protocol}//${url.host}.`
   }
   return url
@@ -281,6 +284,9 @@ export class CredentialUses {
     }
     const url = secureUrl(request.target)
     if (typeof url === 'string') return { ok: false, credential: parent, message: url }
+    if (!credentialSiteMatches(parent.sites, url.hostname)) {
+      return { ok: false, credential: parent, message: elsewhere(parent, url.hostname) }
+    }
     return { ok: true, credential: parent, url, derived: token }
   }
 

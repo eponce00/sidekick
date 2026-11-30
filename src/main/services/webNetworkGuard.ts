@@ -70,7 +70,7 @@ export interface WebAdmission {
 const MAX_REDIRECTS = 5
 
 /** Named for every web tool: http_request reported it as web_fetch, and said to stop. */
-function onThisComputer(origin: string): string {
+export function onThisComputer(origin: string): string {
   return (
     `${origin} is on this computer, which SideKick's web tools do not reach. To check a server ` +
     'you started, request it from the shell (curl.exe on Windows), or open it in the browser.'

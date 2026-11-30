@@ -92,6 +92,17 @@ it('sends a new value only once, straight to the main process', async () => {
   )
 })
 
+it('keeps a sign-in this computer cannot open a sign-in when its password is entered again', async () => {
+  const moved: CredentialSummary = { ...STORED, kind: 'sign_in', needsValue: true }
+  window.api.credentials.list = async () => [moved]
+  await act(async () => root.render(<CredentialSettings />))
+  await act(async () => button('Edit partner-center').click())
+  const password = container.querySelector<HTMLTextAreaElement>('.credential-value-input textarea')!
+  await act(async () => type(password, 'a new password'))
+  await act(async () => button('Save credential').click())
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: 'one', kind: 'sign_in' }))
+})
+
 it('opens the editor the agent asked for, prefilled but without a value', async () => {
   await act(async () =>
     root.render(
