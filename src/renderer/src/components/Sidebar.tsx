@@ -722,6 +722,8 @@ function Sidebar({
           })
         }}
         onDrop={(event) => {
+          // A dragged project has no chat target; its drop belongs to the project group.
+          if (!draggingConversationId) return
           event.preventDefault()
           event.stopPropagation()
           if (dropTarget) finishDrop(dropTarget)

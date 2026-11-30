@@ -7,6 +7,8 @@ interface RenderErrorBoundaryProps {
   label?: string
   /** Show a window-wide notice with a reload button instead of an inline one. */
   root?: boolean
+  /** Try the children again when this changes, so a failed part can recover once its data does. */
+  resetKey?: string
 }
 
 /** Keeps one component that throws while rendering from unmounting the whole window. */
@@ -15,6 +17,12 @@ export class RenderErrorBoundary extends Component<RenderErrorBoundaryProps, { f
 
   static getDerivedStateFromError(): { failed: boolean } {
     return { failed: true }
+  }
+
+  componentDidUpdate(previous: RenderErrorBoundaryProps): void {
+    if (this.state.failed && previous.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false })
+    }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
