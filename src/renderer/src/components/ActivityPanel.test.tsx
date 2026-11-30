@@ -350,4 +350,33 @@ describe('ActivityPanel inspector', () => {
     await render({ tab: 'browser', at: 1 })
     expect(onActiveTabChange).toHaveBeenLastCalledWith('browser')
   })
+
+  it('moves between the panel tabs with the arrow keys and keeps one Tab stop', async () => {
+    const onActiveTabChange = vi.fn()
+    await act(async () =>
+      root.render(
+        <ActivityPanel
+          isPinned
+          onTogglePin={vi.fn()}
+          conversationId="chat-1"
+          focusChainTodos={[]}
+          workspaceFolder={null}
+          tabRequest={{ tab: 'browser', at: 1 }}
+          onActiveTabChange={onActiveTabChange}
+        />
+      )
+    )
+    const tabs = (): HTMLElement[] =>
+      Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'))
+    expect(tabs().filter((tab) => tab.tabIndex === 0)).toHaveLength(1)
+    const [first] = tabs()
+    await act(async () => {
+      first.focus()
+      first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    })
+    expect(onActiveTabChange).toHaveBeenLastCalledWith('files')
+    expect(first.getAttribute('aria-selected')).toBe('true')
+    const panel = container.querySelector('[role="tabpanel"]')
+    expect(panel?.getAttribute('aria-labelledby')).toBe(first.id)
+  })
 })
