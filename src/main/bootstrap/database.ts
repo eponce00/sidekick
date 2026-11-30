@@ -13,6 +13,7 @@ const REQUIRED_COLUMNS = [
   { table: 'messages', column: 'checkpoints', definition: 'TEXT' },
   { table: 'messages', column: 'run_id', definition: 'TEXT' },
   { table: 'conversations', column: 'active_skills', definition: 'TEXT' },
+  { table: 'conversations', column: 'active_mcp_tools', definition: 'TEXT' },
   { table: 'conversations', column: 'project_id', definition: 'TEXT' },
   { table: 'conversations', column: 'is_pinned', definition: 'INTEGER NOT NULL DEFAULT 0' },
   {
@@ -791,6 +792,7 @@ function applyDatabaseSchemaTransaction(db: Database.Database): void {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       active_skills TEXT,
+      active_mcp_tools TEXT,
       project_id TEXT,
       is_pinned INTEGER NOT NULL DEFAULT 0,
       title_source TEXT NOT NULL DEFAULT 'legacy',

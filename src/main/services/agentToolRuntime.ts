@@ -215,6 +215,8 @@ export interface AgentToolRuntimeSessionInput {
   editingDialect?: AgentToolCatalogOptions['editingDialect']
   capabilities?: AgentToolCatalogOptions['capabilities']
   persistentSkillIds?: readonly string[]
+  /** Connector tools an earlier run in the chat enabled, by function name. */
+  persistentMcpTools?: readonly string[]
   mcpConfigs?: readonly McpServerConfig[]
   sessions?: AgentSessionToolHandler
   goal?: AgentGoalToolHandler
@@ -231,6 +233,7 @@ export interface AgentToolRuntimeSession {
   catalog: () => AgentToolCatalogOptions
   router: AgentKernelToolRouter
   persistentSkillIds: () => string[]
+  persistentMcpTools: () => string[]
   verificationController?: WorkspaceVerificationTerminalController
 }
 
@@ -631,6 +634,11 @@ export class AgentToolRuntime {
       await this.mcp.sync([...input.mcpConfigs])
       const listed = await this.mcp.listTools()
       for (const tool of listed.tools) mcpByFunction.set(mcpFunctionName(tool), tool)
+      // A tool found once stays usable for the rest of the chat, as long as its connector has it.
+      for (const name of input.persistentMcpTools ?? []) {
+        const tool = mcpByFunction.get(name)
+        if (tool) enabledMcpByFunction.set(name, tool)
+      }
       mcpDirectory.push(...mcpDirectoryFor(listed))
     }
     const browserOf = (conversationId: string): AgentBrowserSessionManager =>
@@ -821,6 +829,7 @@ export class AgentToolRuntime {
       catalog,
       persistentSkillIds: () =>
         [...activeSkillIds].filter((id) => getSkillById(id)?.activationScope === 'conversation'),
+      persistentMcpTools: () => [...enabledMcpByFunction.keys()],
       verificationController,
       router: {
         execute: async (name, args, context) => {

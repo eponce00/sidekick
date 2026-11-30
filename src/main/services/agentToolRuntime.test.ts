@@ -845,3 +845,54 @@ describe('AgentToolRuntime file receipts', () => {
     }
   )
 })
+
+describe('AgentToolRuntime connector tools', () => {
+  it('keeps a connector tool an earlier run in the chat found', async () => {
+    const data = await temporaryRoot('sidekick-mcp-persist-')
+    const echo = {
+      serverId: 'echo',
+      serverName: 'Echo',
+      name: 'echo',
+      inputSchema: { type: 'object', properties: {} },
+      approvalMode: 'prompt' as const
+    }
+    vi.spyOn(McpClientManager.prototype, 'sync').mockResolvedValue(undefined)
+    vi.spyOn(McpClientManager.prototype, 'listTools').mockResolvedValue({
+      tools: [echo],
+      statuses: [{ serverId: 'echo', serverName: 'Echo', status: 'connected', toolCount: 1 }]
+    })
+    const { db, runtime } = runtimeIn(data)
+    const start = (runId: string, persistentMcpTools?: string[]) =>
+      runtime.createSession({
+        runId,
+        surface: 'conversation',
+        webSearchEnabled: false,
+        mcpConfigs: [
+          {
+            id: 'echo',
+            name: 'Echo',
+            transport: 'stdio',
+            command: 'node',
+            enabled: true,
+            approvalMode: 'prompt'
+          }
+        ],
+        persistentMcpTools
+      })
+    try {
+      const first = await start('first')
+      await first.router.execute(
+        'search_tools',
+        { query: 'echo' },
+        { runId: 'first', signal: new AbortController().signal }
+      )
+      const found = first.persistentMcpTools()
+      expect(found).toHaveLength(1)
+      const next = await start('next', found)
+      expect(next.catalog().mcpTools?.map((tool) => tool.function.name)).toEqual(found)
+    } finally {
+      await runtime.close()
+      db.close()
+    }
+  })
+})
