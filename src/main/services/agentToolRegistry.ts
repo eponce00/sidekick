@@ -608,6 +608,22 @@ export function validatePreparedAgentToolCall(
       startedAt
     })
   }
+  const connectorTool =
+    !catalogEntry &&
+    catalog.mcpDirectory?.length &&
+    (call.name.startsWith('mcp__') ||
+      catalog.mcpDirectory.some((entry) => entry.tools.includes(call.name)))
+  if (connectorTool) {
+    // Each run starts with no connector tools enabled, though an earlier run's calls are in history.
+    return toolExecutionFailed({
+      title,
+      code: 'unknown_tool',
+      message: `${call.name} is a connector tool that is not enabled in this run.`,
+      recoveryAction: 'change_strategy',
+      recovery: 'Call search_tools with the tool name, then call the tool it returns.',
+      startedAt
+    })
+  }
   if (!catalogEntry) {
     const equivalent = otherHarnessEquivalent(call.name, toolNames(catalog))
     const required = equivalent

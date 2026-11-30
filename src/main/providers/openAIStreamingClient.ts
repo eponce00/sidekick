@@ -9,6 +9,7 @@ import {
   requestFailureMessage
 } from './openAICompatibleClient'
 import { ToolCallPreviews } from './toolCallPreview'
+import { createTextToolCallRouter, suffixPrefixLength, type TextToolCall } from './textToolCalls'
 import { cancelProviderStreamReader, releaseProviderStreamReader } from './providerStreamReader'
 import {
   incompleteToolInputArguments,
@@ -111,13 +112,6 @@ function reasoningText(value: unknown): string {
     .join('')
 }
 
-function suffixPrefixLength(value: string, marker: string): number {
-  for (let length = Math.min(value.length, marker.length - 1); length > 0; length--) {
-    if (marker.startsWith(value.slice(-length))) return length
-  }
-  return 0
-}
-
 export function createThinkTagRouter(emit: Emit): {
   push: (content: string) => void
   finish: () => void
@@ -196,7 +190,20 @@ export async function streamOpenAICompatibleChat(
     signal?.throwIfAborted()
 
     const decoder = new TextDecoder()
-    const thinkRouter = createThinkTagRouter(emit)
+    const requestedTools = Array.isArray(requestBody.tools) && requestBody.tools.length > 0
+    const writtenCalls: TextToolCall[] = []
+    const writtenCallRouter = requestedTools
+      ? createTextToolCallRouter(
+          requestBody.tools,
+          (content) => emit({ message: { content }, done: false }),
+          writtenCalls
+        )
+      : undefined
+    const thinkRouter = createThinkTagRouter((chunk) => {
+      const content = chunk.message?.content
+      if (writtenCallRouter && typeof content === 'string') writtenCallRouter.push(content)
+      else emit(chunk)
+    })
     const toolCalls = new Map<
       number,
       { id: string; type: string; function: { name: string; arguments: string } }
@@ -377,6 +384,7 @@ export async function streamOpenAICompatibleChat(
     }
     signal?.throwIfAborted()
     thinkRouter.finish()
+    writtenCallRouter?.finish()
     signal?.throwIfAborted()
 
     // EOF alone is not a completed generation. Do not promote partial previews
@@ -423,7 +431,6 @@ export async function streamOpenAICompatibleChat(
         ...(streamErrorName ? { code: streamErrorName } : {})
       }
     }
-    const requestedTools = Array.isArray(requestBody.tools) && requestBody.tools.length > 0
     if (requestedTools && toolCalls.size === 0 && !gotContent && !gotThinking) {
       const fallback = await completeOpenAICompatibleChat(
         endpoint,
@@ -455,23 +462,26 @@ export async function streamOpenAICompatibleChat(
         finishReason = fallback.data.finishReason || finishReason
       }
     }
-    if (toolCalls.size) {
-      emit({
-        message: {
-          tool_calls: [...toolCalls.entries()]
-            .sort(([left], [right]) => left - right)
-            .map(([index, call]) => ({
-              ...call,
-              index,
-              function: {
-                name: call.function.name,
-                arguments: normalizeCompletedToolInput(call.function.arguments).arguments
-              }
-            }))
-        },
-        done: false
-      })
-    }
+    const next = toolCalls.size ? Math.max(...toolCalls.keys()) + 1 : 0
+    const calls = [
+      ...[...toolCalls.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([index, call]) => ({
+          ...call,
+          index,
+          function: {
+            name: call.function.name,
+            arguments: normalizeCompletedToolInput(call.function.arguments).arguments
+          }
+        })),
+      ...writtenCalls.map((call, offset) => ({
+        id: `call_${Date.now()}_${next + offset}`,
+        index: next + offset,
+        type: 'function',
+        function: { name: call.name, arguments: call.arguments }
+      }))
+    ]
+    if (calls.length) emit({ message: { tool_calls: calls }, done: false })
     emit({
       done: true,
       done_reason: finishReason,

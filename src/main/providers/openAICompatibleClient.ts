@@ -1,5 +1,6 @@
 import { normalizeCompletedToolInput } from '../../shared/toolCalls'
 import { providerConnectionFailureMessage } from '../../shared/providerErrors'
+import { extractTextToolCalls } from './textToolCalls'
 
 export interface OpenAICompatibleResult<T> {
   ok: boolean
@@ -196,34 +197,15 @@ export async function completeOpenAICompatibleChat(
     }
     rawContent = rawContent.replace(/<think>[\s\S]*?<\/think>/g, '').trim()
 
-    if ((!toolCalls || toolCalls.length === 0) && rawContent.includes('<tool_call>')) {
-      const parsedFromContent: NonNullable<typeof toolCalls> = []
-      const toolCallRegex = /<tool_call>([\s\S]*?)<\/tool_call>/g
-      let toolCallMatch: RegExpExecArray | null
-      while ((toolCallMatch = toolCallRegex.exec(rawContent)) !== null) {
-        try {
-          const parsed = JSON.parse(toolCallMatch[1].trim()) as {
-            name?: string
-            arguments?: string | Record<string, unknown>
-          }
-          parsedFromContent.push({
-            id: `call_${Date.now()}_${parsedFromContent.length}`,
-            type: 'function',
-            function: {
-              name: parsed.name || '',
-              arguments:
-                typeof parsed.arguments === 'string'
-                  ? parsed.arguments
-                  : JSON.stringify(parsed.arguments ?? {})
-            }
-          })
-        } catch {
-          // Ignore malformed fallback tags and preserve them as ordinary content.
-        }
-      }
-      if (parsedFromContent.length > 0) {
-        toolCalls = parsedFromContent
-        rawContent = rawContent.replace(/<tool_call>[\s\S]*?<\/tool_call>/g, '').trim()
+    if (!toolCalls?.length) {
+      const written = extractTextToolCalls(rawContent, requestBody.tools)
+      if (written.calls.length) {
+        rawContent = written.content
+        toolCalls = written.calls.map((call, index) => ({
+          id: `call_${Date.now()}_${index}`,
+          type: 'function',
+          function: { name: call.name, arguments: JSON.stringify(call.arguments) }
+        }))
       }
     }
 
