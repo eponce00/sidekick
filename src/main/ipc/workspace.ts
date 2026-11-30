@@ -9,7 +9,7 @@ import {
   type OpenDialogOptions,
   type MenuItemConstructorOptions
 } from 'electron'
-import { basename, isAbsolute, relative } from 'path'
+import { basename, dirname, isAbsolute, relative, resolve } from 'path'
 import { getStore } from './state'
 import {
   getStoredWorkspace,
@@ -80,6 +80,17 @@ async function projectReference(
     name: basename(canonicalPath),
     relativePath,
     ...(stat.isFile() ? { size: stat.size } : {})
+  }
+}
+
+/** A symbolic link or junction whose target no longer exists. */
+async function isBrokenLink(path: string): Promise<boolean> {
+  try {
+    if (!(await fs.lstat(path)).isSymbolicLink()) return false
+    await fs.stat(path)
+    return false
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT'
   }
 }
 
@@ -411,12 +422,18 @@ export function registerWorkspaceHandlers(): void {
       const workspaceRoot = resolveKnownWorkspace(passedRoot)
       if (typeof filePath !== 'string') throw new Error('Invalid file path')
       const located = locateWorkspacePath(workspaceRoot, filePath)
+      // A link whose target is gone has nothing to resolve, and trashing it never touches a
+      // target, so only the folder holding it must stay inside the project.
+      const lexicalPath = resolve(located.root, located.path)
+      const broken = await isBrokenLink(lexicalPath)
       // Links are followed, so the path must stay inside its project folder on disk too.
-      const fullPath = await resolveSecureWorkspacePath(workspaceRoot, filePath)
-      const [realRoot, realPath] = await Promise.all([
-        fs.realpath(located.root),
-        fs.realpath(fullPath)
-      ])
+      if (broken) await resolveSecureWorkspacePath(workspaceRoot, dirname(lexicalPath))
+      const fullPath = broken
+        ? lexicalPath
+        : await resolveSecureWorkspacePath(workspaceRoot, filePath)
+      const [realRoot, realPath] = broken
+        ? [located.root, fullPath]
+        : await Promise.all([fs.realpath(located.root), fs.realpath(fullPath)])
       // Each project folder is a root of its own, which never goes to the bin from here. The
       // name on disk is checked too, as Windows answers to other spellings of a folder's name.
       const refusal = trashRefusal(located.path) ?? trashRefusal(relative(realRoot, realPath))

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { openSettingsStore } from './settingsFile'
+import { openSettingsStore, settingsSetAsideDetail } from './settingsFile'
 
 describe('openSettingsStore', () => {
   const folders: string[] = []
@@ -37,6 +37,22 @@ describe('openSettingsStore', () => {
     expect(opened.store).toBe('fresh')
     expect(opened.setAsidePath).toBe(join(folder, 'config.corrupt-2026-01-02T03-04-05-000Z.json'))
     expect(readdirSync(folder)).toEqual(['config.corrupt-2026-01-02T03-04-05-000Z.json'])
+  })
+
+  it('keeps the permission mode from a damaged file and says when it cannot', () => {
+    const open = (path: string) => (): string => {
+      if (existsSync(path)) JSON.parse(readFileSync(path, 'utf8'))
+      return 'fresh'
+    }
+    const damaged = settingsFolder('{"settings":{"commandPermissionMode":"always-ask","shell')
+    const kept = openSettingsStore(open(damaged.path), damaged.path).kept
+    expect(kept).toEqual({ commandPermissionMode: 'always-ask' })
+    expect(settingsSetAsideDetail('x', kept ?? {})).toContain('permission mode was kept')
+
+    const empty = settingsFolder('')
+    const lost = openSettingsStore(open(empty.path), empty.path).kept
+    expect(lost).toEqual({})
+    expect(settingsSetAsideDetail('x', lost ?? {})).toContain('including the permission mode')
   })
 
   it('does not hide other failures', () => {

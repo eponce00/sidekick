@@ -487,8 +487,6 @@ export class AgentRuntimeCoordinator {
     ) {
       throw new Error('This interrupted reply can no longer be continued')
     }
-    // A chat at work moves to the top of the sidebar, wherever its run came from.
-    new ProjectStore(this.db).raiseConversation(input.conversationId)
     const preparingWorkspace = this.prepareWorkspace?.(input.conversationId)
     if (preparingWorkspace) await preparingWorkspace
     // Research only reads. Every other run may write, so it must not join a folder where another
@@ -515,6 +513,9 @@ export class AgentRuntimeCoordinator {
       for (const release of claims.splice(0)) release()
     }
     if (writtenRoot) claimFolder(writtenRoot)
+    // A chat at work moves to the top of the sidebar, wherever its run came from. A run refused
+    // above never started, so it leaves the order alone.
+    new ProjectStore(this.db).raiseConversation(input.conversationId)
     let preparation: PreparingRun
     try {
       // The chat keeps the model it last ran with, whoever started the run.
