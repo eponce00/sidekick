@@ -297,6 +297,9 @@ async function executeSessionTool(
     return { stopping: handle }
   }
   if (name === 'import_attachment') {
+    const own = service.store.conversation(conversationId)
+    if (own?.started_by_conversation_id && own.work_in === 'read-only')
+      throw new Error('A read-only chat cannot write files')
     const workspaceRoot = service.store.workspaceRoot(conversationId)
     if (!workspaceRoot) throw new Error('This chat has no project to import into')
     const attachment = service.store.attachmentFor(conversationId, text(args, 'attachment_id'))

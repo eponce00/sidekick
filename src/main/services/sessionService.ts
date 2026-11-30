@@ -44,6 +44,8 @@ export interface SessionRuntime {
   isQueued?: (conversationId: string) => boolean
   /** The chat has a run being prepared, which does not exist as a run yet. */
   isPreparing?: (conversationId: string) => boolean
+  /** Cancels the chat's run that is being prepared or waits for a run slot. */
+  stopPreparing?: (conversationId: string) => boolean
   /** Whether this interrupted run is still the one to continue. */
   canContinue?: (runId: string, conversationId: string) => boolean
 }
@@ -146,6 +148,8 @@ export class SessionService {
   private readonly automaticTurns = new Map<string, number>()
   /** Chats that reached the automatic-turn limit and wait for the user. */
   private readonly paused = new Set<string>()
+  /** Chats told that waiting messages could not start a turn, until a run of theirs starts. */
+  private readonly waitingNoticed = new Set<string>()
   /** Workers the user typed into since their last report. */
   private readonly userSteppedIn = new Set<string>()
   /** Workers by the run whose report is not written yet, kept from its start to its report. */
@@ -348,6 +352,15 @@ export class SessionService {
     const started: SessionFamilyMember[] = []
     try {
       for (const plan of planned) started.push(await this.launch(manager, plan))
+    } catch (error) {
+      if (!started.length) throw error
+      // The chats already started keep running, so say which, to keep them from being started twice.
+      const message = error instanceof Error ? error.message : String(error)
+      const notStarted = planned.slice(started.length).map(({ handle }) => handle)
+      throw new Error(
+        `Started ${started.map(({ handle }) => handle).join(', ')}; do not start these again. ` +
+          `Not started: ${notStarted.join(', ')}. ${notStarted[0]} failed: ${message}`
+      )
     } finally {
       this.changed('family', [manager.id, ...started.map(({ conversationId }) => conversationId)])
     }
@@ -658,6 +671,8 @@ export class SessionService {
     this.requireConversation(conversationId)
     const run = this.options.runtime.latestRun(conversationId)
     if (run && ACTIVE_PHASES.has(run.phase)) this.options.runtime.stopRun(run.id)
+    // A run waiting for a slot or being prepared has no run row to stop yet.
+    else this.options.runtime.stopPreparing?.(conversationId)
   }
 
   archive(conversationId: string, options: { family?: boolean } = {}): void {
@@ -867,18 +882,20 @@ export class SessionService {
     return Boolean(run && run.id === runId && !ACTIVE_PHASES.has(run.phase))
   }
 
-  private async wake(conversationId: string): Promise<void> {
+  /** Starts a run for a chat with messages waiting. False when none is running or coming. */
+  private async wake(conversationId: string): Promise<boolean> {
     // A run being prepared takes the waiting messages when it starts; another would be refused.
-    if (this.options.runtime.isPreparing?.(conversationId)) return
+    if (this.options.runtime.isPreparing?.(conversationId)) return true
     const turns = (this.automaticTurns.get(conversationId) ?? 0) + 1
     if (turns > SESSION_LIMITS.automaticTurns) {
       this.pause(conversationId)
-      return
+      return false
     }
     const model = this.options.resolveModel(conversationId)
     if (!model) {
       console.warn('[Sessions] No model to wake a chat with:', conversationId)
-      return
+      this.noteWaiting(conversationId, 'no model is available')
+      return false
     }
     this.automaticTurns.set(conversationId, turns)
     const runId = randomUUID()
@@ -895,7 +912,30 @@ export class SessionService {
     } catch (error) {
       this.serviceRuns.delete(runId)
       console.warn('[Sessions] Could not wake a chat:', error)
+      this.noteWaiting(conversationId, error instanceof Error ? error.message : 'it did not start')
+      return false
     }
+    return true
+  }
+
+  /** Tells the chat that messages wait for it and why, once until a run of it starts. */
+  private noteWaiting(conversationId: string, reason: string): void {
+    if (this.waitingNoticed.has(conversationId)) return
+    this.waitingNoticed.add(conversationId)
+    this.systemNotice(
+      conversationId,
+      `Messages from other chats are waiting, but this chat could not start a turn: ${reason}. Send a message to continue.`
+    )
+  }
+
+  private systemNotice(conversationId: string, text: string): void {
+    this.options.db
+      .prepare(
+        `INSERT INTO messages (id, conversation_id, role, content, timestamp)
+         VALUES (?, ?, 'system', ?, ?)`
+      )
+      .run(randomUUID(), conversationId, text, this.now())
+    this.changed('status', [conversationId])
   }
 
   /** A chat whose family chose to share one folder, so its own runs may share it too. */
@@ -910,14 +950,10 @@ export class SessionService {
   private pause(conversationId: string): void {
     if (this.paused.has(conversationId)) return
     this.paused.add(conversationId)
-    const notice = `Paused after ${SESSION_LIMITS.automaticTurns} turns started by other chats in a row. Send a message to continue.`
-    this.options.db
-      .prepare(
-        `INSERT INTO messages (id, conversation_id, role, content, timestamp)
-         VALUES (?, ?, 'system', ?, ?)`
-      )
-      .run(randomUUID(), conversationId, notice, this.now())
-    this.changed('status', [conversationId])
+    this.systemNotice(
+      conversationId,
+      `Paused after ${SESSION_LIMITS.automaticTurns} turns started by other chats in a row. Send a message to continue.`
+    )
   }
 
   // Run events
@@ -931,6 +967,7 @@ export class SessionService {
       return
     const run = this.options.runtime.run(event.runId)
     if (!run || run.surface !== 'conversation') return
+    if (event.type === 'run.started') this.waitingNoticed.delete(run.threadId)
     if (
       event.type === 'run.started' &&
       this.store.conversation(run.threadId)?.report_to_conversation_id
@@ -971,10 +1008,14 @@ export class SessionService {
         })
         notified.add(request.fromConversationId)
       }
-      // A chat with something to act on continues instead of reporting.
-      if (run.phase !== 'interrupted' && this.shouldWake(conversation.id)) {
-        await this.wake(conversation.id)
-      } else if (conversation.report_to_conversation_id && run.phase !== 'interrupted') {
+      // A chat with something to act on continues instead of reporting, unless the user stopped
+      // it or no turn could start; its waiting messages then wait for its next run.
+      const woke =
+        run.phase !== 'interrupted' &&
+        run.phase !== 'cancelled' &&
+        this.shouldWake(conversation.id) &&
+        (await this.wake(conversation.id))
+      if (!woke && conversation.report_to_conversation_id && run.phase !== 'interrupted') {
         this.store.insertMessage({
           fromConversationId: conversation.id,
           toConversationId: conversation.report_to_conversation_id,

@@ -321,7 +321,11 @@ export function sessionLinkFromConversation(conversation: ProjectConversation): 
 /** What a chat may do with other chats: start and stop them, or only message its family. */
 export type SessionRole = 'manager' | 'worker'
 
-/** Capabilities a read-only worker never gets: anything that edits files or runs programs. */
+/**
+ * Capabilities a read-only worker never gets: anything that edits files, runs programs, operates
+ * the desktop or sends web requests that change things. Importing an attachment is a file write,
+ * so it is offered under `workspace.write`.
+ */
 const READ_ONLY_EXCLUDED: readonly AgentCapability[] = [
   'workspace.write',
   'command.execute',
@@ -330,7 +334,9 @@ const READ_ONLY_EXCLUDED: readonly AgentCapability[] = [
   'browser',
   'artifacts',
   'subagents',
-  'schedules'
+  'schedules',
+  'computer',
+  'web.request'
 ]
 
 /**

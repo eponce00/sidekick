@@ -78,6 +78,13 @@ class FakeRuntime implements SessionRuntime {
     return this.preparing.has(conversationId)
   }
 
+  readonly stoppedPreparing: string[] = []
+
+  stopPreparing(conversationId: string): boolean {
+    this.stoppedPreparing.push(conversationId)
+    return this.preparing.delete(conversationId)
+  }
+
   latestRun(conversationId: string): AgentRunSnapshot | null {
     return (
       [...this.runs.values()]
@@ -287,6 +294,53 @@ describe('starting, stopping and archiving workers', () => {
     expect(service.store.workers(MANAGER)).toEqual([])
   })
 
+  it('names the chats that started when a later one in the batch cannot start', async () => {
+    const startRun = runtime.startRun.bind(runtime)
+    let launches = 0
+    runtime.startRun = async (input) => {
+      if (++launches === 3) throw new Error('Agent runtime is closing')
+      return startRun(input)
+    }
+    await expect(startWorkers('One', 'Two', 'Three', 'Four')).rejects.toThrow(
+      /Started one, two; do not start these again\. Not started: three, four\. three failed: Agent runtime is closing/
+    )
+    expect(service.store.workers(MANAGER).map(({ session_handle }) => session_handle)).toEqual([
+      'one',
+      'two'
+    ])
+  })
+
+  it('stops a chat whose run is waiting for a slot or being prepared', async () => {
+    const [worker] = await startWorkers('Queued')
+    runtime.finish(lastRunId(worker.conversationId))
+    await service.idle()
+    runtime.preparing.add(worker.conversationId)
+    service.stop(worker.conversationId)
+    expect(runtime.stoppedPreparing).toEqual([worker.conversationId])
+    expect(runtime.isPreparing(worker.conversationId)).toBe(false)
+  })
+
+  it('keeps a chat stopped, with its waiting messages for its next run', async () => {
+    const [worker] = await startWorkers('Stopped')
+    const runId = lastRunId(worker.conversationId)
+    // A run waiting on an approval takes no steer, so the message stays undelivered.
+    runtime.runs.get(runId)!.phase = 'awaiting_permission'
+    service.send({
+      fromConversationId: MANAGER,
+      to: worker.handle!,
+      intent: 'request',
+      body: 'Also check the docs.'
+    })
+    await service.idle()
+    service.stop(worker.conversationId)
+    await service.idle()
+    expect(runsOf(worker.conversationId)).toHaveLength(1)
+    expect(service.store.undelivered(worker.conversationId)).toHaveLength(1)
+    expect(service.messages(MANAGER).find(({ intent }) => intent === 'report')?.body).toContain(
+      'Stopped before finishing.'
+    )
+  })
+
   it('keeps families one level deep and caps live workers', async () => {
     const [worker] = await startWorkers('One')
     await expect(
@@ -370,6 +424,35 @@ describe('reports and wakes', () => {
     ])
     expect(reports[0].body).toContain('First is done.')
     expect(reports[1].body).toMatch(/^Failed/)
+  })
+
+  it('still reports, and tells the chat, when waking it is refused', async () => {
+    const [worker] = await startWorkers('Busy')
+    const runId = lastRunId(worker.conversationId)
+    runtime.runs.get(runId)!.phase = 'awaiting_permission'
+    service.send({
+      fromConversationId: MANAGER,
+      to: worker.handle!,
+      intent: 'request',
+      body: 'Also check the docs.'
+    })
+    await service.idle()
+    const startRun = runtime.startRun.bind(runtime)
+    runtime.startRun = async (input) => {
+      if (input.conversationId === worker.conversationId) throw new Error('Workspace is busy')
+      return startRun(input)
+    }
+    runtime.finish(runId, 'completed', 'Done.')
+    await service.idle()
+    expect(runsOf(worker.conversationId)).toHaveLength(1)
+    expect(service.messages(MANAGER).find(({ intent }) => intent === 'report')?.body).toContain(
+      'Done.'
+    )
+    expect(
+      db
+        .prepare("SELECT content FROM messages WHERE conversation_id = ? AND role = 'system'")
+        .get(worker.conversationId)
+    ).toEqual({ content: expect.stringContaining('Workspace is busy') })
   })
 
   it('waits for a worker whose run is still being prepared', async () => {
@@ -756,19 +839,37 @@ describe('chat tools', () => {
         'browser',
         'artifacts',
         'subagents',
-        'schedules'
+        'schedules',
+        'computer',
+        'web.request'
       ].sort()
     )
-    const tools = getAgentToolDefinitions({
-      surface: 'conversation',
-      workspaceRoot: '/repo/sidekick',
-      capabilities,
-      sessionRole: 'worker'
-    }).map(({ function: tool }) => tool.name)
+    const toolsOf = (conversationId: string) =>
+      getAgentToolDefinitions({
+        surface: 'conversation',
+        workspaceRoot: '/repo/sidekick',
+        computerEnabled: true,
+        capabilities: toolsFor(conversationId).capabilities,
+        sessionRole: 'worker'
+      }).map(({ function: tool }) => tool.name)
+    const tools = toolsOf(reader.conversationId)
     expect(tools).toContain('read')
-    expect(tools).not.toContain('shell')
-    expect(tools).not.toContain('apply_patch')
-    expect(tools).not.toContain('spawn_subagent')
+    expect(tools).toContain('send_message')
+    for (const name of ['shell', 'apply_patch', 'spawn_subagent', 'computer', 'http_request'])
+      expect(tools).not.toContain(name)
+    expect(tools).not.toContain('import_attachment')
+    await expect(
+      call(reader.conversationId, 'import_attachment', {
+        attachment_id: 'x',
+        destination_path: 'notes.md'
+      })
+    ).rejects.toThrow(/read-only/)
+
+    // A worker that may write keeps these tools.
+    const [writer] = await startWorkers('Writer')
+    expect(toolsOf(writer.conversationId)).toEqual(
+      expect.arrayContaining(['import_attachment', 'computer', 'http_request'])
+    )
   })
 
   it('starts chats at once in full access, and asks first in any other mode', async () => {

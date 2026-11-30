@@ -5,7 +5,10 @@ import type {
   ReplacePromptAdmissionsInput
 } from '../../shared/agentRunApi'
 import type { MessageImageAttachment } from '../../shared/messageImages'
-import type { MessageContextAttachment } from '../../shared/messageContextAttachments'
+import {
+  validateMessageContextAttachments,
+  type MessageContextAttachment
+} from '../../shared/messageContextAttachments'
 
 interface AdmissionRow {
   id: string
@@ -77,6 +80,13 @@ export class PromptAdmissionStore {
 
   replace(input: ReplacePromptAdmissionsInput): PromptAdmissionsResult {
     const now = Date.now()
+    // Queued and steered messages are checked as saved ones are, before anything is stored.
+    const checked = new Map(
+      [...input.queued, ...(input.pivot ? [input.pivot] : [])].map((item) => [
+        item,
+        validateMessageContextAttachments(item.attachments)
+      ])
+    )
     this.db.transaction(() => {
       const existing = new Map(
         (
@@ -103,7 +113,7 @@ export class PromptAdmissionStore {
           input.conversationId,
           item.content,
           item.images?.length ? JSON.stringify(item.images) : null,
-          item.attachments?.length ? JSON.stringify(item.attachments) : null,
+          checked.get(item)?.length ? JSON.stringify(checked.get(item)) : null,
           item.mode,
           behavior,
           position,

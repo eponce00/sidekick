@@ -1922,12 +1922,12 @@ const sessionEntries: Record<'manager' | 'worker', AgentToolCatalogEntry[]> = {
     entry(sendMessage, 'sessions', 'write'),
     entry(listSessions, 'sessions', 'read'),
     entry(stopSession, 'sessions', 'write'),
-    entry(importAttachment, 'sessions', 'write')
+    entry(importAttachment, 'workspace.write', 'write')
   ],
   worker: [
     entry(sendMessage, 'sessions', 'write'),
     entry(listSessions, 'sessions', 'read'),
-    entry(importAttachment, 'sessions', 'write')
+    entry(importAttachment, 'workspace.write', 'write')
   ]
 }
 
