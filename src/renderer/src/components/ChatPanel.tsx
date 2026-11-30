@@ -2141,6 +2141,7 @@ function ChatPanel({
         permissionMode={commandPermissionMode}
         onPermissionModeChange={onPermissionModeChange}
         workspaceFolder={workspaceFolder}
+        projectId={projectId}
         attachesToChatFolder={!workspaceFolder && (Boolean(filesFolder) || !conversationId)}
         toolbarExtra={
           worktree ? (
