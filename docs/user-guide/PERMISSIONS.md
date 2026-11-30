@@ -27,7 +27,7 @@ reply. Switching to Full access from a stricter mode asks you to confirm in Side
 | Operation                         | Default request            | Trusted enforcement                                                                 |
 | --------------------------------- | -------------------------- | ----------------------------------------------------------------------------------- |
 | Agent shell command               | Auto only if it only reads | Kernel policy before canonical command service                                      |
-| Agent workspace mutation          | Agent-selected             | Kernel policy plus same-run file receipt before transactional mutation              |
+| Agent workspace mutation          | Confirm                    | Kernel policy plus same-run file receipt before transactional mutation              |
 | Agent MCP tool call               | Confirm                    | Kernel policy before internal MCP dispatch                                          |
 | Agent API call (`http_request`)   | Auto for GET and HEAD      | Kernel policy before the guarded request                                            |
 | Agent call to a website's tool    | Auto if marked read-only   | Kernel policy; consequential always asks; site, tab and tool rechecked at the call  |

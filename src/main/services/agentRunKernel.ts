@@ -506,6 +506,15 @@ function replaceSystemPrompt(
   )
 }
 
+/** What the user can do about a reply the model's output limit cut off. */
+function outputLimitAdvice(limit: number | undefined, maxOutputTokens: number | undefined): string {
+  return limit && maxOutputTokens && limit < maxOutputTokens
+    ? "The chat had little room left in the model's context for a reply; ask it to continue."
+    : "Raise the model's maximum output in Settings → Providers, or ask it to continue."
+}
+
+const EMPTY_REPLY_NUDGE = 'Reply to the user now with the result, in plain text.'
+
 function toolRequestedAccess(
   catalog: AgentToolCatalogOptions,
   name: string,
@@ -513,7 +522,6 @@ function toolRequestedAccess(
 ): RequestedAccess {
   const entry = getAgentToolEntry(catalog, name)
   if (!entry || entry.risk === 'read') return 'auto'
-  if (name === 'apply_patch') return 'auto'
   if (name === 'shell' && commandCanRunWithoutApproval(String(args.command || ''))) return 'auto'
   // Reading an API changes nothing; sending to one may.
   if (name === 'http_request' && ['GET', 'HEAD'].includes(String(args.method).toUpperCase())) {
@@ -1441,6 +1449,9 @@ The user approved this exact plan revision. Act capabilities are now available a
     // Whether any turn of this run wrote text; until one does, an empty reply is asked again once.
     let repliedWithText = false
     let emptyReplyRetryAttempted = false
+    // A reply a verification or plan pass held back is not the answer, so an empty closing reply
+    // after it leaves the user with none.
+    let draftHeldBack = false
     // A reply that ran away is stopped and the model told once; a second one ends the run.
     let runawayStopped = false
     // Learned from a provider's image-count rejection and enforced on every
@@ -1905,8 +1916,15 @@ The user approved this exact plan revision. Act capabilities are now available a
           ...(turn.toolCalls.length ? { tool_calls: turn.toolCalls } : {})
         }
         messages = [...requestMessages, assistantMessage]
+        // A reply that stops mid-sentence and says nothing about it looks finished.
+        const cutShort = !turn.toolCalls.length && Boolean(turn.content.trim()) && hitOutputLimit
+        const cutNotice = cutShort
+          ? `\n\n*The model reached its output limit${
+              replyLimit ? ` of ${replyLimit.toLocaleString('en-US')} tokens` : ''
+            } before finishing this reply. ${outputLimitAdvice(replyLimit, activeRequest.maxOutputTokens)}*`
+          : ''
         const projectedTurnContent =
-          separateNextTurn && turn.content ? `\n\n${turn.content}` : turn.content
+          (separateNextTurn && turn.content ? `\n\n${turn.content}` : turn.content) + cutNotice
         separateNextTurn = false
         if (turn.content.trim()) repliedWithText = true
 
@@ -1920,15 +1938,8 @@ The user approved this exact plan revision. Act capabilities are now available a
           hitOutputLimit
         ) {
           const limit = replyLimit
-          const cutByRoom = Boolean(
-            limit && activeRequest.maxOutputTokens && limit < activeRequest.maxOutputTokens
-          )
           throw new Error(
-            `The model reached its output limit${limit ? ` of ${limit.toLocaleString('en-US')} tokens` : ''} while still thinking, before it answered or used a tool. ${
-              cutByRoom
-                ? "The chat had little room left in the model's context for a reply; ask it to continue."
-                : "Raise the model's maximum output in Settings → Providers, or ask it to continue."
-            }`
+            `The model reached its output limit${limit ? ` of ${limit.toLocaleString('en-US')} tokens` : ''} while still thinking, before it answered or used a tool. ${outputLimitAdvice(limit, activeRequest.maxOutputTokens)}`
           )
         }
 
@@ -1936,21 +1947,23 @@ The user approved this exact plan revision. Act capabilities are now available a
           input.profile.surface === 'research' &&
           !researchSourceAttempted &&
           turn.toolCalls.length === 0
+        // A cut reply is not a finished one to check, so no pass holds it back as a draft.
+        const closing = !turn.toolCalls.length && !cutShort
         const planStage = input.planController?.stage()
         const planningDecision =
-          !needsResearchSource && !turn.toolCalls.length && planStage === 'planning'
+          !needsResearchSource && closing && planStage === 'planning'
             ? await input.planController?.afterTerminalTurn()
             : undefined
         const verificationDecision =
           !needsResearchSource &&
-          !turn.toolCalls.length &&
+          closing &&
           planStage !== 'planning' &&
           input.verificationController
             ? await input.verificationController.afterTerminalTurn()
             : undefined
         const executionPlanDecision =
           !needsResearchSource &&
-          !turn.toolCalls.length &&
+          closing &&
           planStage === 'executing' &&
           verificationDecision?.continue !== true
             ? await input.planController?.afterTerminalTurn()
@@ -2021,6 +2034,7 @@ The user approved this exact plan revision. Act capabilities are now available a
 
         // A reply a verification request held back is a draft: the pass's closing reply is the
         // whole answer, so the user reads the answer last.
+        if (provisional && turn.content.trim()) draftHeldBack = true
         if (!provisional) {
           finalContent += projectedTurnContent
           finalThinking += turn.thinking
@@ -2084,7 +2098,9 @@ The user approved this exact plan revision. Act capabilities are now available a
           // A run that would end without having written any text, its last reply empty or only
           // thinking, has no answer. As in Gemini CLI, that reply is asked for again once, and a
           // second ends the run with the reason rather than completing empty.
-          if (!repliedWithText) {
+          // Text written before a tool call, or held back as a draft, is not this reply.
+          const afterWork = toolRounds > 0 || draftHeldBack
+          if (!turn.content.trim() && (!repliedWithText || afterWork)) {
             const onlyThought = Boolean(turn.thinking.trim())
             if (emptyReplyRetryAttempted) {
               throw new Error(
@@ -2093,8 +2109,11 @@ The user approved this exact plan revision. Act capabilities are now available a
             }
             emptyReplyRetryAttempted = true
             this.append(input.id, 'run.retrying', { reason: 'empty_reply', onlyThought })
-            // Providers refuse an assistant message with nothing in it.
-            messages = requestMessages
+            // Providers refuse an assistant message with nothing in it. After tool work the same
+            // request tends to repeat the empty reply, so it is asked for outright.
+            messages = afterWork
+              ? [...requestMessages, { role: 'user', content: EMPTY_REPLY_NUDGE }]
+              : requestMessages
             continue
           }
           this.transition(input.id, 'completed')
@@ -2422,8 +2441,9 @@ The user approved this exact plan revision. Act capabilities are now available a
               startedAt
             })
           }
-          if (result.status === 'success') turnSuccessCount++
-          else if (result.status === 'error') turnFailureCount++
+          if (result.status === 'success') {
+            if (call.name !== 'manage_todo_list') turnSuccessCount++
+          } else if (result.status === 'error' || result.status === 'denied') turnFailureCount++
           if (
             call.name === 'present_plan' &&
             result.data &&

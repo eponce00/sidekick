@@ -121,6 +121,9 @@ export class AgentToolRecoveryController {
   }): ToolRecoveryObservation {
     const toolName = input.name.toLowerCase()
     const repeatedCall = this.observeRepeatedCall(toolName, input.arguments)
+    // A to-do update says nothing about whether the work is progressing, so it must not reset the
+    // failure counts.
+    if (toolName === 'manage_todo_list' && input.result.status === 'success') return repeatedCall
     if (input.result.status === 'success') {
       if (input.readOnly) this.clearToolFailures(toolName)
       else this.clearFailures()
@@ -129,12 +132,15 @@ export class AgentToolRecoveryController {
       return stateRevisit.warning ? stateRevisit : repeatedCall
     }
 
-    if (input.result.status !== 'error') return repeatedCall
+    // A call that was refused or denied and is sent again unchanged is a loop like any failure.
+    if (input.result.status !== 'error' && input.result.status !== 'denied') return repeatedCall
     if (madeMaterialProgress(input.result)) {
       this.clearFailures()
       return repeatedCall
     }
-    const errorCode = input.result.error?.code ?? 'internal'
+    const errorCode =
+      input.result.error?.code ??
+      (input.result.status === 'denied' ? 'permission_denied' : 'internal')
     const exact = canonicalToolFingerprint(toolName, {
       arguments: input.arguments,
       errorCode

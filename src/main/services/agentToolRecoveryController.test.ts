@@ -34,6 +34,54 @@ describe('AgentToolRecoveryController', () => {
     expect(observations[4].stopReason).toContain('5 identical failed calls')
   })
 
+  it('does not let to-do updates reset the failure counts', () => {
+    const controller = new AgentToolRecoveryController()
+    const failed = toolExecutionFailed({
+      title: 'Edit',
+      code: 'conflict',
+      message: 'Changed on disk',
+      retryable: true
+    })
+    const observations = Array.from({ length: 5 }, () => {
+      const observation = controller.observeCall({
+        name: 'edit',
+        arguments: { file_path: 'app.ts' },
+        result: failed,
+        readOnly: false
+      })
+      controller.observeCall({
+        name: 'manage_todo_list',
+        arguments: { todos: [] },
+        result: toolExecutionSucceeded({ title: 'To-do list', data: {} }),
+        readOnly: false
+      })
+      return observation
+    })
+
+    expect(observations[4].stopReason).toContain('5 identical failed calls')
+  })
+
+  it('stops a call that is denied again and again', () => {
+    const controller = new AgentToolRecoveryController()
+    const denied = toolExecutionFailed({
+      title: 'Shell',
+      code: 'permission_denied',
+      message: 'Operation denied by the user',
+      status: 'denied'
+    })
+    const observations = Array.from({ length: 5 }, () =>
+      controller.observeCall({
+        name: 'shell',
+        arguments: { command: 'rm -rf dist' },
+        result: denied,
+        readOnly: false
+      })
+    )
+
+    expect(observations[1]).toMatchObject({ reason: 'exact_failure', count: 2 })
+    expect(observations[4].stopReason).toContain('5 identical failed calls')
+  })
+
   it('catches same-tool argument churn and resets it after success', () => {
     const controller = new AgentToolRecoveryController()
     const failure = (index: number) =>

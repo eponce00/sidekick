@@ -1033,7 +1033,8 @@ describe('AgentRunKernel', () => {
 
     const result = await kernel.start(input())
 
-    expect(result).toMatchObject({ phase: 'completed', content: 'The first half of the answer' })
+    expect(result).toMatchObject({ phase: 'completed' })
+    expect(result.content).toMatch(/^The first half of the answer\n\n.*reached its output limit/s)
   })
 
   it('requires a research profile to attempt source retrieval before completing', async () => {
@@ -2580,6 +2581,36 @@ describe('AgentRunKernel', () => {
     expect(denied?.payload.result).toMatchObject({ status: 'denied' })
   })
 
+  it.each([
+    ['*** Begin Patch\n*** Add File: a.txt\n+hi\n*** End Patch', true],
+    ['*** Begin Patch\n*** Delete File: a.txt\n*** End Patch', false]
+  ])(
+    'asks before an apply_patch edit in sensitive-only mode, and runs it only when allowed (%#)',
+    async (patch, allowed) => {
+      catalog = { surface: 'conversation', workspaceRoot: '/workspace', webSearchEnabled: false }
+      const sampler = sequence(
+        sampledTurn({
+          toolCalls: [{ id: 'patch-1', function: { name: 'apply_patch', arguments: { patch } } }]
+        }),
+        sampledTurn({ content: 'Handled' })
+      )
+      const router = { execute: vi.fn(async () => ({ ok: true })) }
+      const runInput = input(router)
+      runInput.permissionMode = 'sensitive-only'
+      const kernel = new AgentRunKernel(store, undefined, sampler)
+      const running = kernel.start(runInput)
+
+      await vi.waitFor(() => expect(store.listPendingInteractions('run-1')).toHaveLength(1))
+      expect(router.execute).not.toHaveBeenCalled()
+      kernel.resolveInteraction(store.listPendingInteractions('run-1')[0].id, {
+        approved: allowed,
+        decision: allowed ? 'allow_once' : 'deny'
+      })
+      expect((await running).phase).toBe('completed')
+      expect(router.execute).toHaveBeenCalledTimes(allowed ? 1 : 0)
+    }
+  )
+
   it('runs proven inspection commands without prompting in sensitive-only mode', async () => {
     catalog = { surface: 'conversation', workspaceRoot: '/workspace', webSearchEnabled: false }
     const sampler = sequence(
@@ -3274,6 +3305,25 @@ describe('AgentRunKernel', () => {
     expect(failed).toMatchObject({ phase: 'failed' })
     expect(failed.error).toContain('without an answer')
     expect(empty).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks for the answer outright when a reply after tool work is empty, then fails', async () => {
+    const preamble = sampledTurn({
+      content: 'Let me check the file.',
+      toolCalls: [{ id: 'read-1', function: { name: 'tool_output', arguments: { handle: 'x' } } }]
+    })
+    const recovered = vi.fn(sequence(preamble, sampledTurn({}), sampledTurn({ content: 'Done.' })))
+    const result = await new AgentRunKernel(store, undefined, recovered).start(input())
+    expect(result).toMatchObject({ phase: 'completed', finalResponse: 'Done.' })
+    expect(recovered.mock.calls[2][0].messages.at(-1)).toMatchObject({ role: 'user' })
+
+    const empty = vi.fn(sequence(preamble, sampledTurn({}), sampledTurn({})))
+    const failed = await new AgentRunKernel(store, undefined, empty).start({
+      ...input(),
+      id: 'run-2'
+    })
+    expect(failed).toMatchObject({ phase: 'failed' })
+    expect(failed.error).toContain('without an answer')
   })
 
   it('keeps two streamed calls that share an id as two calls', async () => {
