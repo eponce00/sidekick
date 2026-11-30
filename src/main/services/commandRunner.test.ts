@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -25,6 +25,23 @@ describe('CommandRunner', () => {
     expect(normalizePowerShellStderr(serialized)).toBe(
       'At line:3 char:4\nMissing ] at end of attribute.<bad>'
     )
+  })
+
+  it('still returns the output when the log file cannot be written', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sidekick-command-'))
+    tempDirs.push(dir)
+    const outputPath = join(dir, 'output.log')
+    mkdirSync(outputPath) // a folder where the log should be: opening it as a file fails
+    const command = process.platform === 'win32' ? "[Console]::Out.Write('kept')" : "printf 'kept'"
+    const result = await new CommandRunner().run({
+      id: 'unwritable-log',
+      command,
+      cwd: dir,
+      timeoutMs: 5000,
+      outputPath
+    })
+    expect(result.success).toBe(true)
+    expect(result.stdout).toBe('kept')
   })
 
   it('captures bounded output and preserves the full log', async () => {

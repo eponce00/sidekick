@@ -115,12 +115,24 @@ export function joinCommandLine(parts: readonly string[]): string {
 /** Programs that run the package named after them, so the package names the connector. */
 const PACKAGE_RUNNERS = new Set(['npx', 'bunx', 'pnpx', 'uvx', 'pipx', 'deno', 'docker'])
 
+/** Labels that sit before a country's top level, as in example.co.uk, and name no one. */
+const SECOND_LEVEL_LABELS = new Set(['co', 'com', 'org', 'net', 'gov', 'edu', 'ac'])
+
 function connectorNameFor(config: McpServerConfig): string {
   let source: string
   if (config.transport === 'streamable-http') {
-    const labels = new URL(config.url).hostname.split('.')
-    // mcp.notion.com is Notion's, not "Mcp".
-    source = labels.length > 1 ? labels[labels.length - 2] : labels[0]
+    const { hostname, port } = new URL(config.url)
+    const host = hostname.replace(/^\[|\]$/g, '')
+    // A local or numeric address has no company in it; the address and port tell two apart.
+    if (host === 'localhost' || host.includes(':') || /^\d+(\.\d+){3}$/.test(host)) {
+      const name = port ? `${host} ${port}` : host
+      return name.charAt(0).toUpperCase() + name.slice(1)
+    }
+    const labels = host.split('.')
+    // mcp.notion.com is Notion's, not "Mcp"; example.co.uk is Example's, not "Co".
+    if (labels.length > 1) labels.pop()
+    while (labels.length > 1 && SECOND_LEVEL_LABELS.has(labels[labels.length - 1])) labels.pop()
+    source = labels[labels.length - 1]
   } else {
     const program = config.command.replace(/^.*[\\/]/, '').replace(/\.(exe|cmd|bat)$/i, '')
     const named = PACKAGE_RUNNERS.has(program.toLowerCase())
