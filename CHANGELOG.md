@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.27.12 — 2026-11-30
+
+- Show connectors as a short list in Settings: an icon, the name, what it runs or contacts, its
+  status, and a switch, with the details behind each row. Adding one takes a single box for a web
+  address or a command.
+- Keep a connector tool the agent found usable for the rest of the chat, instead of failing on the
+  next message until it searched again.
+- Run a tool call that a local model writes into its reply as `<tool_call>` text, instead of
+  showing the text and stopping.
+- Read a message you steer in while a long command runs: the command moves to the background and
+  the agent reads the message at its next step. A waiting agent's row shows the commands it is
+  waiting on, each with Stop.
+- Move a chat to the top of its project, or of the chats outside projects, when it starts working.
+- Make the agent's recommended answer to a question stand out.
+
 ## 0.27.11 — 2026-11-23
 
 - Let the agent find and use the tools of your MCP connectors. Its tool search now lists each
