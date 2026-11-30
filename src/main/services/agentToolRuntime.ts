@@ -619,6 +619,7 @@ export class AgentToolRuntime {
     const readReceipts = this.receiptsFor(input)
     const mcpByFunction = new Map<string, McpToolInfo>()
     const enabledMcpByFunction = new Map<string, McpToolInfo>()
+    const unavailableMcpNames = new Set<string>()
     const baselineRevision = this.verification.beginSession(input.workspaceRoot)
     // Every project folder can start its own language servers; one the project ships itself runs
     // its code, so any such folder makes the tool a command.
@@ -645,6 +646,17 @@ export class AgentToolRuntime {
       for (const name of input.persistentMcpTools ?? []) {
         const tool = mcpByFunction.get(name)
         if (tool) enabledMcpByFunction.set(name, tool)
+        else if (
+          // A connector that is offline, starting or signed out has no tools to offer right now,
+          // so the chat keeps its choice until the connector answers again.
+          listed.statuses.some(
+            ({ serverId, status }) =>
+              status !== 'connected' &&
+              status !== 'disabled' &&
+              name.startsWith(`mcp__${mcpNameSegment(serverId)}__`)
+          )
+        )
+          unavailableMcpNames.add(name)
       }
       mcpDirectory.push(...mcpDirectoryFor(listed))
     }
@@ -837,7 +849,7 @@ export class AgentToolRuntime {
       catalog,
       persistentSkillIds: () =>
         [...activeSkillIds].filter((id) => getSkillById(id)?.activationScope === 'conversation'),
-      persistentMcpTools: () => [...enabledMcpByFunction.keys()],
+      persistentMcpTools: () => [...enabledMcpByFunction.keys(), ...unavailableMcpNames],
       verificationController,
       router: {
         execute: async (name, args, context) => {
