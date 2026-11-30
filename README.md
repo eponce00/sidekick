@@ -162,16 +162,16 @@ and optionally select a separate utility model for lightweight background work.
   <img src="./docs/assets/screenshots/providers.png" width="960" alt="SideKick provider settings with Ollama, LM Studio and a LiteLLM gateway connected, and the Ollama models shown in chat" />
 </p>
 
-| Provider      | Transport                 | Credentials | Models                            |
-| ------------- | ------------------------- | ----------- | --------------------------------- |
-| Ollama        | Native Ollama API         | None        | Discovered                        |
-| Ollama Cloud  | Native Ollama API         | Required    | Discovered                        |
-| LM Studio     | OpenAI-compatible         | Optional    | Discovered                        |
-| llama.cpp     | OpenAI-compatible         | None        | Manual/server-managed             |
-| OpenRouter    | OpenAI-compatible         | Required    | Discovered with metadata          |
-| Anthropic     | Native Messages API       | Required    | Discovered                        |
-| LiteLLM       | OpenAI-compatible gateway | Optional    | Discovered with gateway metadata  |
-| Custom server | OpenAI-compatible         | Optional    | Discovered or manually configured |
+| Provider          | Transport                 | Credentials | Models                            |
+| ----------------- | ------------------------- | ----------- | --------------------------------- |
+| Ollama            | Native Ollama API         | None        | Discovered                        |
+| Ollama Cloud      | Native Ollama API         | Required    | Discovered                        |
+| LM Studio         | OpenAI-compatible         | Optional    | Discovered                        |
+| llama.cpp         | OpenAI-compatible         | None        | Manual/server-managed             |
+| OpenRouter        | OpenAI-compatible         | Required    | Discovered with metadata          |
+| Anthropic         | Native Messages API       | Required    | Discovered                        |
+| LiteLLM           | OpenAI-compatible gateway | Optional    | Discovered with gateway metadata  |
+| OpenAI-compatible | OpenAI-compatible         | Optional    | Discovered or manually configured |
 
 See [LLM providers](./docs/user-guide/PROVIDERS.md) for protocol behavior, model metadata, thinking,
 vision, health checks, and the trusted credential boundary.
@@ -196,17 +196,24 @@ Commands and other privileged actions run with the logged-in user's operating-sy
 SideKick is not an OS sandbox. Choose the autonomy level that matches the workspace and model you
 trust:
 
-| Mode                            | Behavior                                                                                                 |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| **Full access**                 | In-scope work runs without approval prompts. This is the default. Safety classifications remain audited. |
-| **Ask for sensitive actions**   | Safe inspection and ordinary project work run automatically; destructive or external actions ask first.  |
-| **Ask for every write/command** | Every host-classified sensitive operation requires approval.                                             |
+| Mode                                   | Behavior                                                                                                        |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Full access**                        | Runs in-scope work without asking; changes to SideKick itself still ask. This is the default.                   |
+| **Ask for sensitive actions**          | Runs read-only work and ordinary project edits; asks before other commands and external or destructive actions. |
+| **Ask before every change or command** | Asks before every change or command; read-only inspection runs unasked.                                         |
 
 Read the full [permission policy](./docs/user-guide/PERMISSIONS.md),
 [prompt and context boundary](./docs/architecture/PROMPT_AND_CONTEXT.md), and
 [workspace history model](./docs/user-guide/WORKSPACE_HISTORY.md) before enabling broad autonomy.
 The [privacy disclosure](./PRIVACY.md) lists every external service boundary and the local retention
 and deletion behavior.
+
+## Quick start
+
+Install SideKick, open **Settings → Providers**, add a provider and choose the models to use,
+open a folder as a project, and send a first message. The
+[getting started guide](./docs/user-guide/GETTING_STARTED.md) walks through each step, including
+hosted keys such as OpenAI and Gemini.
 
 ## Install
 
@@ -241,7 +248,6 @@ on unsupported major versions.
 git clone https://github.com/eponce00/sidekick.git
 cd sidekick
 npm ci
-npm run check
 npm run dev
 ```
 

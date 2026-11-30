@@ -958,8 +958,7 @@ function ChatPanel({
   ): Promise<void> => {
     const chatModel = chatModelRef.current
     if (!chatModel.id) {
-      alert('Please select a model first')
-      return
+      throw new Error('Choose a model for this chat first.')
     }
     const model = chatModel.model
     if (!model) {
@@ -1297,6 +1296,12 @@ function ChatPanel({
       return
     if (unavailableModelName) {
       setIsModelMenuOpen(true)
+      return
+    }
+    // No model yet (a first launch, before any provider): keep the draft and show where to get one.
+    if (!selectedPinnedModel) {
+      if (pinnedModels.length === 0) onOpenModelSearch()
+      else setIsModelMenuOpen(true)
       return
     }
     if (!isLoading && conversationId && projectId) {
@@ -2084,6 +2089,7 @@ function ChatPanel({
         isModelMenuOpen={isModelMenuOpen}
         selectedModel={selectedModel}
         unavailableModelName={unavailableModelName}
+        modelHasNoTools={selectedPinnedModel?.supportsTools === false}
         onChooseModel={() => setIsModelMenuOpen(true)}
         pinnedModels={pinnedModels}
         queuedMessages={messageQueue}

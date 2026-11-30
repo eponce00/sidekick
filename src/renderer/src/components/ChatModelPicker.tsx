@@ -275,6 +275,7 @@ export function ChatModelPicker({
                     modelDisplay.vendor
                   ])
                   const selectedModel = selectedModelId === model.id
+                  const noTools = model.supportsTools === false
                   return (
                     <button
                       type="button"
@@ -283,12 +284,20 @@ export function ChatModelPicker({
                       className={`model-menu-option ${selectedModel ? 'is-selected' : ''}`}
                       key={model.id}
                       onClick={() => void choose(model.id)}
-                      title={[modelDisplay.fullName, vendorLabel, modelDisplay.fullId]
+                      title={[
+                        modelDisplay.fullName,
+                        vendorLabel,
+                        modelDisplay.fullId,
+                        noTools && 'Cannot use tools: answers in text only'
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     >
                       <ProviderIcon provider={providerIconKindForModel(model)} size={14} />
-                      <span className="model-menu-option-name">{compactModelLabel(model)}</span>
+                      <span className="model-menu-option-name">
+                        {compactModelLabel(model)}
+                        {noTools && <em className="model-menu-no-tools"> · No tools</em>}
+                      </span>
                       {sourceLabel && <small>{sourceLabel}</small>}
                       {providerAvailability && (
                         <i
@@ -332,7 +341,7 @@ export function ChatModelPicker({
               }}
             >
               <SlidersHorizontal size={13} />
-              <span>Choose models in Settings</span>
+              <span>Add a provider or models</span>
             </button>
           )}
         </div>
