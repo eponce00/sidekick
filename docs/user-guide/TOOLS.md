@@ -293,7 +293,9 @@ schedules, and SideKick's own settings. It also finds skills you add:
 
 The agent sees each skill's name and description, and loads a skill's instructions with
 `use_skill` only when a task matches it. It reads the skill's other files when the instructions
-point to them. Skills are read again for every reply, so one you add or edit is there next time.
+point to them. Skills are read again for every reply, so one you add or edit is there next time. To
+ask for one yourself, type `/` and its name in the message box; the agent still loads it with
+`use_skill`.
 
 When two skills share a name, a built-in skill wins over an added one and yours wins over a
 project's. **Settings → Integrations → Skills** lists the skills found, with a switch for each,

@@ -147,7 +147,11 @@ of its report.
   to take in one go is saved as a file, `Pasted text.txt`, and attached like any other file, so
   the agent reads it in parts.
 - **Commands:** type `/` for the message box's own commands, such as the model, plan, research, and
-  goal, and for your saved prompts.
+  goal, for your saved prompts, and for the [skills](TOOLS.md#skills) the agent can load.
+- **Skills:** `/` followed by a skill's name, such as `/pdf`, fills the box with "Use the pdf skill
+  to " for you to finish. The agent then loads the skill with `use_skill` like any other reply,
+  under the same permissions. The menu lists the built-in skills and the ones found in your skills
+  folders and the chat's project, leaving out any switched off in Settings.
 - **Saved prompts:** a Markdown file in `.sidekick/prompts`, in the project or in your home folder,
   is offered as `/` followed by its file name. A `description:` line in a leading `---` block
   describes it in the menu. Claude Code's `.claude/commands` folders are read too. Choosing one fills
@@ -285,10 +289,13 @@ each shown with its shortcut.
 | Ctrl+,                     | Settings                                       |
 | Ctrl+1 … Ctrl+9            | Go to a conversation by its place in the list  |
 | Ctrl+Shift+[ / ]           | Previous or next conversation                  |
+| Ctrl+B                     | Show or hide the sidebar                       |
+| Ctrl+L                     | Go to the message box                          |
 | Ctrl+Space (macOS: ⌥Space) | Turn [voice](VOICE.md) on or off               |
 | Ctrl+Shift+V               | Paste long text inline instead of attaching it |
 | Enter / Shift+Enter        | Send / new line                                |
 | Esc                        | Close a menu, or skip a reply being read aloud |
+| Esc (reply running)        | Stop the reply, when no menu is open           |
 | Ctrl + / - / 0             | Text size larger, smaller, or back to 100%     |
 
 The text-size shortcuts and **Settings → Appearance → Text size** are one setting. Each step sizes
