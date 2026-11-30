@@ -1,4 +1,5 @@
 import {
+  Archive,
   ArrowDown,
   ArrowUp,
   CalendarClock,
@@ -8,6 +9,9 @@ import {
   Mic,
   Moon,
   PanelLeft,
+  Pencil,
+  Pin,
+  PinOff,
   RefreshCw,
   Settings,
   Square,
@@ -43,6 +47,10 @@ export interface CommandPaletteActions {
   manageWorktrees: () => void
   /** Edits the current chat's project; absent when the chat has none. */
   editProject?: () => void
+  /** The open chat's own actions; absent when no chat is open. */
+  renameChat?: () => void
+  togglePinChat?: () => void
+  archiveChat?: () => void
 }
 
 export interface CommandPaletteContext {
@@ -208,6 +216,42 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       run: actions.checkForUpdates
     }
   )
+
+  // What acts on the open chat, kept together.
+  if (actions.renameChat) {
+    items.push({
+      id: 'action:rename-chat',
+      group: 'actions',
+      title: 'Rename chat',
+      icon: Pencil,
+      keywords: 'title name change edit conversation',
+      run: actions.renameChat
+    })
+  }
+  if (actions.togglePinChat) {
+    const pinned = context.conversations.some(
+      (conversation) => conversation.id === context.currentConversationId && conversation.is_pinned
+    )
+    items.push({
+      id: 'action:toggle-pin-chat',
+      group: 'actions',
+      title: pinned ? 'Unpin chat' : 'Pin chat',
+      icon: pinned ? PinOff : Pin,
+      keywords: 'favorite top sidebar conversation',
+      run: actions.togglePinChat
+    })
+  }
+  if (actions.archiveChat) {
+    items.push({
+      id: 'action:archive-chat',
+      group: 'actions',
+      title: 'Archive chat',
+      icon: Archive,
+      keywords: 'hide put away history conversation',
+      disabled: context.replyRunning,
+      run: actions.archiveChat
+    })
+  }
 
   const projectNames = new Map(context.projects.map((project) => [project.id, project.name]))
   const jumpPosition = new Map(
