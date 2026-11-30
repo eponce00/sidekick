@@ -39,7 +39,7 @@ import AgentInteractionCard from './AgentInteractionCard'
 import { resolveToolView } from '../services/uiContributions'
 import { MessageImageGallery, MessageMarkdown } from './MessageMarkdown'
 import { agentShownImages } from '../utils/agentShownImages'
-import { CommandLiveView } from './CommandLiveView'
+import { CommandLiveView, WaitedCommandsView } from './CommandLiveView'
 import { useFollowBottom } from '../hooks/useFollowBottom'
 import { MessageSources } from './MessageSources'
 import { ImageAttachmentPreview } from './ImageAttachmentPreview'
@@ -581,12 +581,6 @@ function SystemNoticeBody({
 }
 
 /** The command a wait is waiting for, whose output is worth seeing while it waits. */
-function waitedCommand(input: Record<string, unknown> | undefined): string | undefined {
-  const ids = input?.taskIds
-  const first = Array.isArray(ids) ? ids[0] : input?.taskId
-  return typeof first === 'string' && first ? first : undefined
-}
-
 /** A thinking step's full text; while it streams, the box follows the newest line. */
 function ThinkingText({
   content,
@@ -733,8 +727,8 @@ function AgentWorkDisclosure({
               {resolveToolView(current.tool) === 'terminal' && (
                 <CommandLiveView toolCallId={current.tool.id} />
               )}
-              {current.tool.name === 'wait' && waitedCommand(current.tool.input) && (
-                <CommandLiveView sessionId={waitedCommand(current.tool.input)} />
+              {current.tool.name === 'wait' && current.tool.status === 'running' && (
+                <WaitedCommandsView input={current.tool.input} />
               )}
             </>
           ) : (

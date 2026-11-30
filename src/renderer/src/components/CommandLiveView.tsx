@@ -1,10 +1,48 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { ArrowDownToLine, CornerDownLeft, SquareTerminal } from 'lucide-react'
 import { terminalSessionIsLive } from '../../../shared/terminalSessions'
-import { requestTerminalView, useTerminalSessionForTool } from '../utils/terminalSessionStore'
+import {
+  requestTerminalView,
+  useTerminalSessionForTool,
+  useTerminalSessions
+} from '../utils/terminalSessionStore'
 import { CommandCopyButton } from './CommandResultOutput'
 import { StopGlyph } from './StopGlyph'
+import { CommandConversationContext } from './commandConversation'
 import './CommandLiveView.css'
+
+function waitedTaskIds(input: Record<string, unknown> | undefined): string[] {
+  const ids = Array.isArray(input?.taskIds) ? input.taskIds : [input?.taskId]
+  return ids.filter((id): id is string => typeof id === 'string' && id.length > 0)
+}
+
+/**
+ * The commands a running wait watches, each with its controls: the ones it names, or else the
+ * chat's background commands, any of which ending ends the wait. Without this the wait's row was
+ * all the chat showed, and stopping the command it waited on took the Terminal panel.
+ */
+export function WaitedCommandsView({
+  input
+}: {
+  input: Record<string, unknown> | undefined
+}): React.JSX.Element | null {
+  const conversationId = useContext(CommandConversationContext)
+  const sessions = useTerminalSessions(conversationId)
+  const named = waitedTaskIds(input)
+  const ids = named.length
+    ? named
+    : sessions
+        .filter((session) => session.background && terminalSessionIsLive(session.state))
+        .map((session) => session.id)
+  if (!ids.length) return null
+  return (
+    <>
+      {ids.map((id) => (
+        <CommandLiveView key={id} sessionId={id} />
+      ))}
+    </>
+  )
+}
 
 /**
  * A running command at a glance: its last lines as its terminal shows them, and the controls a
