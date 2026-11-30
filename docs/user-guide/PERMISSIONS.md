@@ -84,9 +84,9 @@ this chat**. Nothing is saved until you allow it. A schedule the agent saves may
 without asking than the chat that asked for it.
 
 MCP connectors are approved by what they run, not by name. A connector you add, or one whose
-command, arguments, folder, environment, URL, or read auto-approval changes by any means, shows
-**Needs approval** in **Settings → Integrations** and does not start until you choose **Review and
-allow** and confirm what it runs. The [command line](COMMAND_LINE.md) follows the same rules.
+command, arguments, folder, environment, URL, or read auto-approval changes by any means, does not
+start until you choose **Review and allow** on its row in **Settings → Integrations** and confirm
+what it runs. The [command line](COMMAND_LINE.md) follows the same rules.
 
 ## Starting other chats
 

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { isSecureMcpUrl, mcpToolRisk, validateMcpServerConfig } from './mcp'
+import {
+  isSecureMcpUrl,
+  joinCommandLine,
+  mcpConfigFromInput,
+  mcpToolRisk,
+  splitCommandLine,
+  validateMcpServerConfig
+} from './mcp'
+import type { McpServerConfig } from './types'
 
 describe('MCP connector policy', () => {
   it('requires encrypted transport off the loopback interface', () => {
@@ -40,5 +48,32 @@ describe('MCP connector policy', () => {
         approvalMode: 'reads-auto'
       })
     ).toBe('network')
+  })
+})
+
+describe('a connector from pasted text', () => {
+  it('reads a web address as remote and anything else as a program, naming each', () => {
+    expect(mcpConfigFromInput('https://mcp.deepwiki.com/mcp', [])).toMatchObject({
+      id: 'deepwiki',
+      name: 'Deepwiki',
+      transport: 'streamable-http',
+      authentication: 'none'
+    })
+    const local = mcpConfigFromInput(
+      'npx -y @modelcontextprotocol/server-filesystem "C:\\My Projects\\demo"',
+      [{ id: 'filesystem' } as McpServerConfig]
+    )
+    expect(local).toMatchObject({
+      id: 'filesystem-2',
+      name: 'Filesystem',
+      command: 'npx',
+      args: ['-y', '@modelcontextprotocol/server-filesystem', 'C:\\My Projects\\demo']
+    })
+    expect(mcpConfigFromInput('https://not a url', [])).toBeNull()
+  })
+
+  it('writes a command line that reads back as the same arguments', () => {
+    const parts = ['node', 'C:\\My Dir\\', '', `it's "quoted"`, '--flag=1']
+    expect(splitCommandLine(joinCommandLine(parts))).toEqual(parts)
   })
 })
