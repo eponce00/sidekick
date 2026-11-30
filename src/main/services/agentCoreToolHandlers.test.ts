@@ -70,6 +70,16 @@ describe('tool_output', () => {
     expect(many.modelContent!.split('\n')).toHaveLength(21)
   })
 
+  it('says a handle that is no longer stored is gone, without a path', async () => {
+    const { call } = await toolOutput()
+    const handle = '3f2b8c1e-5d4a-4b7e-9c6f-0a1b2c3d4e5f'
+    for (const args of [{ handle }, { handle, find: 'x' }]) {
+      const result = await call(args)
+      expect(result.error).toMatchObject({ code: 'not_found', retryable: false })
+      expect(result.error?.message).not.toMatch(/ENOENT|sidekick-core-tools/)
+    }
+  })
+
   it('refuses text too long to look for, and reads a range when there is none', async () => {
     const { outputs, call } = await toolOutput()
     const handle = await outputs.save('kept output')

@@ -1,9 +1,11 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'crypto'
 import { mkdirSync } from 'fs'
+import { stat } from 'fs/promises'
 import { join } from 'path'
 import type { BackgroundTask, ShellCommandResult } from '../../shared/types'
 import { resolveSecureWorkspacePath, workspaceFolders } from '../utils/workspacePaths'
+import { AgentToolExecutionError } from './agentToolRegistry'
 import { CommandRunner } from './commandRunner'
 import { isolatedShellProcess } from './dockerShellIsolation'
 import { TerminalSessionStore } from './terminalSessions'
@@ -300,6 +302,15 @@ export class CommandService {
     // Relative to the primary folder; `<name>/...` or an absolute path starts in another project
     // folder. Models often echo the absolute project path from the system context.
     const cwd = await resolveSecureWorkspacePath(input.workspaceRoot, input.cwd ?? '')
+    // A missing folder would otherwise surface as `spawn <shell> ENOENT`, which reads as a missing shell.
+    if (!(await stat(cwd).catch(() => null))?.isDirectory())
+      throw new AgentToolExecutionError(
+        'invalid_arguments',
+        `Working directory "${input.cwd || '.'}" does not exist; cwd is relative to the project folder ${input.workspaceRoot}.`,
+        false,
+        'Omit cwd to run in the project folder, or list the folder to find the right directory.',
+        'correct_input'
+      )
     const id = randomUUID()
     const isolate = this.isolationEnabled()
     if (isolate && input.background)

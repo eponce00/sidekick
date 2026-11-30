@@ -16,6 +16,24 @@ function focusableElements(container: HTMLElement): HTMLElement[] {
   )
 }
 
+// Open dialogs, oldest first. Only the top one answers Escape and Tab, so a dialog opened inside
+// another (a picker in Settings, a confirmation) closes alone and leaves the one beneath.
+const openDialogs: RefObject<HTMLElement | null>[] = []
+
+// A dialog nested in another wins even when it mounted first (children's effects run before
+// their parent's); otherwise the one opened last does.
+function isTopDialog(entry: RefObject<HTMLElement | null>): boolean {
+  const element = entry.current
+  if (!element) return false
+  const entryIndex = openDialogs.indexOf(entry)
+  return openDialogs.every((other, index) => {
+    const otherElement = other.current
+    if (other === entry || !otherElement) return true
+    if (element.contains(otherElement)) return false
+    return index < entryIndex || otherElement.contains(element)
+  })
+}
+
 /**
  * Traps focus in a modal dialog. `alsoFocusable` names controls outside it that stay usable while
  * it is open (Settings leaves the title bar's actions showing); Tab cycles through those first.
@@ -42,8 +60,9 @@ export function useModalDialog<T extends HTMLElement>(
       ;(preferred || focusableElements(dialog)[0] || dialog).focus()
     })
 
+    openDialogs.push(dialogRef)
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented) return
+      if (event.defaultPrevented || !isTopDialog(dialogRef)) return
       const dialog = dialogRef.current
       if (!dialog) return
       if (event.key === 'Escape') {
@@ -88,6 +107,7 @@ export function useModalDialog<T extends HTMLElement>(
     return () => {
       window.cancelAnimationFrame(focusFrame)
       document.removeEventListener('keydown', handleKeyDown)
+      openDialogs.splice(openDialogs.indexOf(dialogRef), 1)
       if (previouslyFocused?.isConnected) previouslyFocused.focus()
     }
   }, [isOpen, alsoFocusable])

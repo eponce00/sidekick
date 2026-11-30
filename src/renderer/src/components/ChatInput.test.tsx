@@ -256,6 +256,34 @@ describe('ChatInput long pastes', () => {
     await act(async () => bar.querySelector('button')!.click())
     expect(onCancelEdit).toHaveBeenCalledTimes(2)
   })
+
+  it('stops the running reply with Escape unless a menu is open or it is already stopping', async () => {
+    const onStopGeneration = vi.fn()
+    const escape = async (props: Partial<ChatInputProps>): Promise<void> => {
+      await act(async () =>
+        root.render(
+          <ChatInput
+            {...baseProps({
+              isLoading: true,
+              isFeaturesMenuOpen: false,
+              onStopGeneration,
+              ...props
+            })}
+          />
+        )
+      )
+      const input = container.querySelector<HTMLTextAreaElement>('textarea.message-input')!
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+    }
+    await escape({ isModelMenuOpen: true })
+    await escape({ isStopping: true })
+    await escape({ isLoading: false })
+    expect(onStopGeneration).not.toHaveBeenCalled()
+    await escape({})
+    expect(onStopGeneration).toHaveBeenCalledOnce()
+  })
 })
 
 describe('ChatInput prompt history', () => {
@@ -287,7 +315,11 @@ describe('ChatInput prompt history', () => {
     // The command menu lists saved prompts when it opens.
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { workspace: { listPrompts: vi.fn(async () => ({ ok: true, prompts: [] })) } }
+      value: {
+        workspace: { listPrompts: vi.fn(async () => ({ ok: true, prompts: [] })) },
+        skills: { list: vi.fn(async () => []) },
+        settings: { load: vi.fn(async () => null) }
+      }
     })
   })
 

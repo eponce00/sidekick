@@ -21,6 +21,7 @@ import { useConversationActions } from '../hooks/useConversationActions'
 import { loadTerminalSessions } from '../utils/terminalSessionStore'
 import { useConversationGoal } from '../hooks/useConversationGoal'
 import { MessageItem } from './MessageItem'
+import { RenderErrorBoundary } from './RenderErrorBoundary'
 import { CommandConversationContext } from './commandConversation'
 import { memberName, memberState, useSessionFamily } from '../hooks/useSessionFamily'
 import { sessionTimeline, workerBriefIds, type SessionTimelineRow } from '../utils/sessionTimeline'
@@ -1848,36 +1849,38 @@ function ChatPanel({
   )
   const renderMessage = (msg: Message, index: number): React.JSX.Element => (
     <CommandConversationContext.Provider key={msg.id} value={conversationId}>
-      <MessageItem
-        message={msg}
-        index={index}
-        isLoading={isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'}
-        expandedThinking={expandedThinking}
-        editingMessageId={editingMessageId}
-        isRewound={editingIndex >= 0 && index >= editingIndex}
-        onToggleThinking={toggleThinking}
-        onHandleArtifactResult={handleArtifactResult}
-        onEditMessage={handleStartEditMessage}
-        onCopyMessage={handleCopyMessage}
-        onRetryMessage={handleRetryMessage}
-        onContinueRun={
-          !isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'
-            ? continueRun
-            : undefined
-        }
-        onForkMessage={forkMessage}
-        onRewindMessage={isLoading ? undefined : rewindMessage}
-        rewindCanRestoreFiles={index <= lastFileChangeIndex}
-        copiedMessageId={copiedMessageId}
-        onApproveToolLimitDecision={handleApproveToolLimitDecision}
-        onDenyToolLimitDecision={handleDenyToolLimitDecision}
-        onResolveAgentInteraction={(id, response, cancelled) =>
-          resolveInteraction(id, response, cancelled)
-        }
-        workspaceFolder={filesFolder}
-        otherFolders={otherFolders}
-        onUndoCheckpoint={handleUndoCheckpoint}
-      />
+      <RenderErrorBoundary label="this message">
+        <MessageItem
+          message={msg}
+          index={index}
+          isLoading={isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'}
+          expandedThinking={expandedThinking}
+          editingMessageId={editingMessageId}
+          isRewound={editingIndex >= 0 && index >= editingIndex}
+          onToggleThinking={toggleThinking}
+          onHandleArtifactResult={handleArtifactResult}
+          onEditMessage={handleStartEditMessage}
+          onCopyMessage={handleCopyMessage}
+          onRetryMessage={handleRetryMessage}
+          onContinueRun={
+            !isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'
+              ? continueRun
+              : undefined
+          }
+          onForkMessage={forkMessage}
+          onRewindMessage={isLoading ? undefined : rewindMessage}
+          rewindCanRestoreFiles={index <= lastFileChangeIndex}
+          copiedMessageId={copiedMessageId}
+          onApproveToolLimitDecision={handleApproveToolLimitDecision}
+          onDenyToolLimitDecision={handleDenyToolLimitDecision}
+          onResolveAgentInteraction={(id, response, cancelled) =>
+            resolveInteraction(id, response, cancelled)
+          }
+          workspaceFolder={filesFolder}
+          otherFolders={otherFolders}
+          onUndoCheckpoint={handleUndoCheckpoint}
+        />
+      </RenderErrorBoundary>
     </CommandConversationContext.Provider>
   )
 
@@ -2144,6 +2147,7 @@ function ChatPanel({
         permissionMode={commandPermissionMode}
         onPermissionModeChange={onPermissionModeChange}
         workspaceFolder={workspaceFolder}
+        projectId={projectId}
         attachesToChatFolder={!workspaceFolder && (Boolean(filesFolder) || !conversationId)}
         toolbarExtra={
           worktree ? (

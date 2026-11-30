@@ -40,6 +40,7 @@ import {
 } from '../../../shared/providerInstances'
 import { getModelDisplayInfo } from '../../../shared/modelDisplay'
 import { discoverProviderModels } from '../services/providers/providerDiscovery'
+import { useModalDialog } from '../hooks/useModalDialog'
 import { ProviderIcon } from './ProviderIcon'
 import { filterModelsByQuery } from '../utils/modelSearch'
 import { formatTokenCount, modelLimitsLabel } from '../utils/modelLimits'
@@ -138,6 +139,11 @@ export function ProviderSettingsPanel({
   const selected = instances.find((instance) => instance.id === selectedId) ?? instances[0]
   const editingModel = selected?.models.find((model) => model.id === editingModelId)
   const editingModelDisplay = editingModel ? getModelDisplayInfo(editingModel) : undefined
+  // Escape closes just the overlay on top, never Settings beneath it.
+  const modelDialogRef = useModalDialog<HTMLDivElement>(Boolean(selected && editingModel), () =>
+    setEditingModelId(null)
+  )
+  const addDialogRef = useModalDialog<HTMLDivElement>(showAdd, () => setShowAdd(false))
   const effectiveSelectedId = selected?.id ?? null
   const definition = selected ? providerDefinitionForInstance(selected) : undefined
   const listsModels = definition ? definition.capabilities.discovery !== 'manual' : false
@@ -840,11 +846,13 @@ export function ProviderSettingsPanel({
       {selected && editingModel && (
         <div className="provider-add-overlay" onClick={() => setEditingModelId(null)}>
           <div
+            ref={modelDialogRef}
             className="provider-add-dialog provider-model-metadata-dialog"
             onClick={(event) => event.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-labelledby="model-metadata-title"
+            tabIndex={-1}
           >
             <div className="provider-add-heading">
               <div>
@@ -992,11 +1000,13 @@ export function ProviderSettingsPanel({
       {showAdd && (
         <div className="provider-add-overlay" onClick={() => setShowAdd(false)}>
           <div
+            ref={addDialogRef}
             className="provider-add-dialog"
             onClick={(event) => event.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-labelledby="provider-add-title"
+            tabIndex={-1}
           >
             <div className="provider-add-heading">
               <div>

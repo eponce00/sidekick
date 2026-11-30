@@ -68,6 +68,7 @@ import {
   rankFileMentions
 } from '../utils/fileMentions'
 import { SAVED_PROMPT_ARGUMENTS, type SavedPrompt } from '../../../shared/savedPrompts'
+import { ALL_SKILLS } from '../skills'
 import './ChatInput.css'
 import { Select } from './Select'
 import { StopGlyph } from './StopGlyph'
@@ -243,6 +244,8 @@ interface ChatInputProps {
   /** Shows the permission picker beside the model. */
   onPermissionModeChange?: (mode: PermissionMode) => void
   workspaceFolder: string | null
+  /** The chat's project, whose own skills the `/` menu offers. */
+  projectId?: string | null
   /** The chat has no project and keeps attached files as copies in its own folder. */
   attachesToChatFolder?: boolean
   /** Shown after the add menu, such as the chat's worktree. */
@@ -339,6 +342,7 @@ export function ChatInput({
   permissionMode = 'full-access',
   onPermissionModeChange,
   workspaceFolder,
+  projectId = null,
   attachesToChatFolder = false,
   toolbarExtra,
   onOpenWorkspace,
@@ -365,6 +369,7 @@ export function ChatInput({
   const plainPasteRef = React.useRef(false)
   const [commandIndex, setCommandIndex] = React.useState(0)
   const [savedPrompts, setSavedPrompts] = React.useState<SavedPrompt[]>([])
+  const [skillChoices, setSkillChoices] = React.useState<{ id: string; description: string }[]>([])
   const [caret, setCaret] = React.useState(inputValue.length)
   const [fileIndex, setFileIndex] = React.useState(0)
   const [projectFiles, setProjectFiles] = React.useState<{ root: string; files: string[] } | null>(
@@ -486,10 +491,26 @@ export function ChatInput({
     void window.api.workspace.listPrompts(workspaceFolder).then((result) => {
       if (!cancelled && result.ok) setSavedPrompts(result.prompts)
     })
+    // The skills the agent can load: SideKick's own, and the ones found on disk that are not
+    // hidden by another of the same name or switched off in Settings.
+    void Promise.all([window.api.skills.list(projectId), window.api.settings.load()])
+      .then(([found, settings]) => {
+        if (cancelled) return
+        const off = new Set((settings?.disabledSkills ?? []).map((id) => id.toLowerCase()))
+        setSkillChoices([
+          ...ALL_SKILLS.filter((skill) => skill.invocation === 'auto').map(
+            ({ id, description }) => ({ id, description })
+          ),
+          ...found
+            .filter((skill) => !skill.hiddenBy && !off.has(skill.id.toLowerCase()))
+            .map(({ id, description }) => ({ id, description }))
+        ])
+      })
+      .catch(() => undefined)
     return () => {
       cancelled = true
     }
-  }, [commandMenuOpen, workspaceFolder])
+  }, [commandMenuOpen, workspaceFolder, projectId])
   // A selection to make once the box shows the text it belongs to; the text arrives a render later.
   const pendingSelectionRef = React.useRef<{ value: string; start: number; end: number } | null>(
     null
@@ -523,6 +544,33 @@ export function ChatInput({
         keywords: `saved prompt ${prompt.body.slice(0, 200)}`,
         disabled: false,
         run: () => applySavedPrompt(prompt)
+      })),
+    // A skill is asked for in words, so the agent still loads it with use_skill, under the
+    // permissions that tool has; a command or saved prompt of the same name wins.
+    ...skillChoices
+      .filter(
+        (skill) =>
+          !commands.some((command) => command.id === skill.id.toLowerCase()) &&
+          !savedPrompts.some((prompt) => prompt.name.toLowerCase() === skill.id.toLowerCase())
+      )
+      .map((skill) => ({
+        id: skill.id,
+        label: `Use the ${skill.id} skill`,
+        hint:
+          skill.description.length > 110
+            ? `${skill.description.slice(0, 107)}…`
+            : skill.description,
+        keywords: `skill ${skill.description.slice(0, 200)}`,
+        disabled: false,
+        run: () => {
+          const request = `Use the ${skill.id} skill to `
+          pendingSelectionRef.current = {
+            value: request,
+            start: request.length,
+            end: request.length
+          }
+          onInputChange(request)
+        }
       }))
   ]
   const visibleCommands = commandMatch
@@ -679,6 +727,21 @@ export function ChatInput({
     if (editingMessageId && event.key === 'Escape') {
       event.preventDefault()
       onCancelEdit?.()
+      return
+    }
+    // Esc closes whatever is open first; with nothing open it stops the reply, as in a terminal agent.
+    if (
+      event.key === 'Escape' &&
+      isLoading &&
+      !isStopping &&
+      !isFeaturesMenuOpen &&
+      !isModelMenuOpen &&
+      !event.defaultPrevented &&
+      !event.nativeEvent.isComposing &&
+      !(event.shiftKey || event.altKey || event.ctrlKey || event.metaKey)
+    ) {
+      event.preventDefault()
+      onStopGeneration()
       return
     }
     if (recallPrompt(event)) return
