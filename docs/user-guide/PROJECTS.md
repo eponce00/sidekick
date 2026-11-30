@@ -263,7 +263,8 @@ Use the row's **⋯** menu to pin or unpin it.
 Drag a chat or a project to put it where you want it; a line shows where it will land. A chat moves
 within its project or within **Chats**, and back to the top of that group when it next starts
 working. Projects list by latest activity until you place one; after that they keep your order,
-with a new project on top. A pinned project stays among the pinned ones.
+with a new project on top. A pinned project stays among the pinned ones. Without a mouse, choose
+**Move up** or **Move down** in the row's **⋯** menu, which moves it by one place the same way.
 
 The layout button beside the SideKick name switches between two layouts. It shows a folder while
 chats are grouped by folder and a clock while they are listed by recent activity, and SideKick

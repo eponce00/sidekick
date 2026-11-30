@@ -293,6 +293,8 @@ export function ChatModelPicker({
                       {providerAvailability && (
                         <i
                           className={`model-menu-health model-menu-health-${providerAvailability.state}`}
+                          role="img"
+                          aria-label={providerAvailability.label}
                           title={`${providerAvailability.label}: ${providerAvailability.detail}`}
                         />
                       )}

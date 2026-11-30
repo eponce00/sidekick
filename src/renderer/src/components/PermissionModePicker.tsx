@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import { useRef, useState } from 'react'
 import { Check, ChevronDown, ShieldCheck, ShieldOff, ShieldQuestion } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { PERMISSION_MODE_LABELS, type PermissionMode } from '../../../shared/permissions'
+import { useMenuKeyboard } from '../hooks/useMenuKeyboard'
 import { useOutsideClick } from '../hooks/useOutsideClick'
 
 const MODES: ReadonlyArray<{
@@ -45,41 +45,12 @@ export function PermissionModePicker({
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const chipRef = useRef<HTMLButtonElement>(null)
-  const optionRefs = useRef<Array<HTMLButtonElement | null>>([])
-  useOutsideClick([containerRef], () => setOpen(false), open)
-  const selectedIndex = Math.max(
-    0,
-    MODES.findIndex((entry) => entry.mode === mode)
-  )
-  const current = MODES[selectedIndex]
-  const Icon = current.icon
-
+  const close = (): void => setOpen(false)
+  useOutsideClick([containerRef], close, open)
   // The menu opens on the mode in use, ready for the arrow keys.
-  useEffect(() => {
-    if (open) optionRefs.current[selectedIndex]?.focus()
-  }, [open, selectedIndex])
-
-  const close = (): void => {
-    setOpen(false)
-    chipRef.current?.focus()
-  }
-
-  const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const focused = optionRefs.current.findIndex((option) => option === document.activeElement)
-    const move = (index: number): void => {
-      event.preventDefault()
-      optionRefs.current[(index + MODES.length) % MODES.length]?.focus()
-    }
-    if (event.key === 'ArrowDown') move(focused + 1)
-    else if (event.key === 'ArrowUp') move(focused - 1)
-    else if (event.key === 'Home') move(0)
-    else if (event.key === 'End') move(MODES.length - 1)
-    else if (event.key === 'Escape' || event.key === 'Tab') {
-      event.preventDefault()
-      event.stopPropagation()
-      close()
-    }
-  }
+  const { menuRef, onKeyDown } = useMenuKeyboard<HTMLDivElement>(open, close, chipRef)
+  const current = MODES.find((entry) => entry.mode === mode) ?? MODES[0]
+  const Icon = current.icon
 
   return (
     <div className="permission-menu-container" ref={containerRef}>
@@ -106,9 +77,10 @@ export function PermissionModePicker({
           role="menu"
           aria-label="Permissions"
           onClick={(event) => event.stopPropagation()}
-          onKeyDown={onMenuKeyDown}
+          ref={menuRef}
+          onKeyDown={onKeyDown}
         >
-          {MODES.map((entry, index) => {
+          {MODES.map((entry) => {
             const EntryIcon = entry.icon
             const selected = entry.mode === mode
             return (
@@ -117,9 +89,6 @@ export function PermissionModePicker({
                 role="menuitemradio"
                 aria-checked={selected}
                 key={entry.mode}
-                ref={(element) => {
-                  optionRefs.current[index] = element
-                }}
                 className={`permission-menu-option is-${entry.mode} ${selected ? 'is-selected' : ''}`}
                 onClick={() => {
                   close()
