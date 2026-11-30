@@ -46,8 +46,37 @@ import { showAppMenu } from '../services/appMenus'
 import { showTrustedDialog } from '../services/trustedDialog'
 import { countPathItems } from '../services/pathItems'
 import { trashRefusal } from '../../shared/workspaceTrash'
+import { rankFileMentions } from '../../shared/fileMentionRanking'
 
 const workspaceReads = new WorkspaceReadService()
+
+// The @ menu searches every file and folder of the project on each keystroke, so a walk is shared
+// for a moment instead of repeated. A very large folder is cut off, and the menu says so.
+const MENTION_WALK_LIMIT = 100_000
+const MENTION_WALK_REUSE_MS = 3_000
+type MentionWalk = Promise<{ paths: string[]; limited: boolean }>
+const mentionWalks = new Map<string, { at: number; walk: MentionWalk }>()
+
+function walkForMentions(workspaceRoot: string): MentionWalk {
+  const reusable = mentionWalks.get(workspaceRoot)
+  if (reusable && Date.now() - reusable.at < MENTION_WALK_REUSE_MS) return reusable.walk
+  const walk = Promise.all(
+    ['', ...workspaceFolders(workspaceRoot).map(({ name }) => name)].map((subPath) =>
+      workspaceReads
+        .listFiles(workspaceRoot, {
+          subPath,
+          maxResults: MENTION_WALK_LIMIT,
+          ceiling: MENTION_WALK_LIMIT
+        })
+        .catch(() => ({ files: [] as string[], truncated: false }))
+    )
+  ).then((listed) => ({
+    paths: listed.flatMap(({ files }) => files),
+    limited: listed.some(({ truncated }) => truncated)
+  }))
+  mentionWalks.set(workspaceRoot, { at: Date.now(), walk })
+  return walk
+}
 
 /** Files matching a pattern in each of the project's folders, the primary first. */
 async function listEveryFolder(workspaceRoot: string, glob: string): Promise<string[]> {
@@ -339,6 +368,21 @@ export function registerWorkspaceHandlers(): void {
       return { ok: true, folders, files: listed.flat() }
     } catch (err) {
       return { ok: false, error: (err as Error).message, folders: [], files: [] }
+    }
+  })
+
+  // The files and folders of a project that match what follows an @, best first.
+  ipcMain.handle('workspace:searchMentions', async (_, passedRoot: string, query: unknown) => {
+    try {
+      const workspaceRoot = resolveKnownWorkspace(passedRoot)
+      const { paths, limited } = await walkForMentions(workspaceRoot)
+      return {
+        ok: true,
+        paths: rankFileMentions(paths, typeof query === 'string' ? query.slice(0, 500) : ''),
+        limited
+      }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message, paths: [], limited: false }
     }
   })
 

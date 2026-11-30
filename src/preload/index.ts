@@ -581,6 +581,8 @@ const api = {
       ipcRenderer.invoke('workspace:listFiles', workspaceRoot, subPath, glob),
     listProjectFiles: (workspaceRoot: string) =>
       ipcRenderer.invoke('workspace:listProjectFiles', workspaceRoot),
+    searchMentions: (workspaceRoot: string, query: string) =>
+      ipcRenderer.invoke('workspace:searchMentions', workspaceRoot, query),
     listPrompts: (workspaceRoot: string | null) =>
       ipcRenderer.invoke('workspace:listPrompts', workspaceRoot),
     readFile: (workspaceRoot: string, filePath: string, startLine?: number, endLine?: number) =>

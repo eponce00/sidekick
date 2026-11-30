@@ -5,6 +5,7 @@ import {
   Check,
   Command,
   FileText,
+  Folder,
   FolderOpen,
   ImagePlus,
   ListChecks,
@@ -62,11 +63,7 @@ import {
   type PromptHistoryEntry,
   type PromptHistoryPosition
 } from '../utils/composerPromptHistory'
-import {
-  activeFileMentionAtCursor,
-  insertFileMention,
-  rankFileMentions
-} from '../utils/fileMentions'
+import { activeFileMentionAtCursor, insertFileMention } from '../utils/fileMentions'
 import { SAVED_PROMPT_ARGUMENTS, type SavedPrompt } from '../../../shared/savedPrompts'
 import { ALL_SKILLS } from '../skills'
 import './ChatInput.css'
@@ -372,9 +369,11 @@ export function ChatInput({
   const [skillChoices, setSkillChoices] = React.useState<{ id: string; description: string }[]>([])
   const [caret, setCaret] = React.useState(inputValue.length)
   const [fileIndex, setFileIndex] = React.useState(0)
-  const [projectFiles, setProjectFiles] = React.useState<{ root: string; files: string[] } | null>(
-    null
-  )
+  const [mentionResults, setMentionResults] = React.useState<{
+    root: string
+    paths: string[]
+    limited: boolean
+  } | null>(null)
   // Escape closes the menu for the mention being typed; typing a new `@` opens it again.
   const [dismissedMentionStart, setDismissedMentionStart] = React.useState<number | null>(null)
   const promptHistoryRef = React.useRef<PromptHistoryPosition | null>(null)
@@ -597,26 +596,23 @@ export function ChatInput({
       : null
   const fileMention =
     typedMention && typedMention.start !== dismissedMentionStart ? typedMention : null
-  const mentionFiles = React.useMemo(
-    () =>
-      fileMention && projectFiles?.root === workspaceFolder
-        ? rankFileMentions(projectFiles.files, fileMention.query)
-        : [],
-    [fileMention, projectFiles, workspaceFolder]
-  )
-  const fileMentionActive = Boolean(fileMention)
+  const mentionFiles =
+    fileMention && mentionResults?.root === workspaceFolder ? mentionResults.paths : []
+  const mentionQuery = fileMention?.query ?? null
   React.useEffect(() => {
-    if (!fileMentionActive || !workspaceFolder) return
+    if (mentionQuery === null || !workspaceFolder) return
     let cancelled = false
-    // Listed each time the menu opens, so files made since the last mention appear. Every folder
-    // of the project is listed; another folder's files start with its name.
-    void window.api.workspace.listProjectFiles(workspaceFolder).then((result) => {
-      if (!cancelled && result.ok) setProjectFiles({ root: workspaceFolder, files: result.files })
+    // Searched in the main process as the query changes, so a large project is searched whole and
+    // files made since the last mention appear. Every folder of the project is searched; another
+    // folder's paths start with its name.
+    void window.api.workspace.searchMentions(workspaceFolder, mentionQuery).then((result) => {
+      if (!cancelled && result.ok)
+        setMentionResults({ root: workspaceFolder, paths: result.paths, limited: result.limited })
     })
     return () => {
       cancelled = true
     }
-  }, [fileMentionActive, workspaceFolder])
+  }, [mentionQuery, workspaceFolder])
   React.useEffect(() => setFileIndex(0), [fileMention?.query])
 
   const chooseFile = (index: number): void => {
@@ -625,7 +621,8 @@ export function ChatInput({
     const next = insertFileMention(inputValue, fileMention, caret, path)
     pendingSelectionRef.current = { value: next.value, start: next.caret, end: next.caret }
     onInputChange(next.value)
-    onAddFileMention(path)
+    // A folder is named in the text for the agent to list; there is no file to attach.
+    if (!path.endsWith('/')) onAddFileMention(path)
   }
 
   const runCommand = (index: number): void => {
@@ -985,15 +982,17 @@ export function ChatInput({
             className="composer-command-menu is-files"
             id="composer-file-menu"
             role="listbox"
-            aria-label="Project files"
+            aria-label="Project files and folders"
             onMouseDown={(event) => event.preventDefault()}
           >
             <div className="composer-command-header">
-              <AtSign size={12} aria-hidden="true" /> Files · read before the reply
+              <AtSign size={12} aria-hidden="true" /> Files and folders · files are read first
               <span>↑↓ navigate · Enter attach · Esc close</span>
             </div>
             {mentionFiles.map((path, index) => {
-              const slash = path.lastIndexOf('/')
+              const folder = path.endsWith('/')
+              const shown = folder ? path.slice(0, -1) : path
+              const slash = shown.lastIndexOf('/')
               return (
                 <button
                   type="button"
@@ -1006,17 +1005,26 @@ export function ChatInput({
                   onMouseEnter={() => setFileIndex(index)}
                   onClick={() => chooseFile(index)}
                 >
-                  <FileText size={13} aria-hidden="true" />
+                  {folder ? (
+                    <Folder size={13} aria-hidden="true" />
+                  ) : (
+                    <FileText size={13} aria-hidden="true" />
+                  )}
                   <span>
-                    <strong>{path.slice(slash + 1)}</strong>
-                    {slash > 0 && <small>{path.slice(0, slash)}</small>}
+                    <strong>{shown.slice(slash + 1)}</strong>
+                    {slash > 0 && <small>{shown.slice(0, slash)}</small>}
                   </span>
                 </button>
               )
             })}
             {!mentionFiles.length && (
               <div className="composer-command-empty">
-                {projectFiles?.root === workspaceFolder ? 'No matching files' : 'Listing files…'}
+                {mentionResults?.root === workspaceFolder ? 'No matching files' : 'Searching…'}
+              </div>
+            )}
+            {mentionResults?.root === workspaceFolder && mentionResults.limited && (
+              <div className="composer-command-empty">
+                This project is very large, so only part of it was searched.
               </div>
             )}
           </div>
