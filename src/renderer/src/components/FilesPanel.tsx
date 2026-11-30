@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import {
   AlertTriangle,
   ChevronRight,
@@ -175,7 +176,7 @@ export function FilesPanel({
         throw new Error(result.error || `Could not move the file to ${systemTrashName}`)
       setFileRefreshKey((key) => key + 1)
     } catch (error) {
-      setFileActionError(error instanceof Error ? error.message : String(error))
+      setFileActionError(ipcErrorMessage(error))
     } finally {
       setDeletingFile(null)
     }
@@ -200,7 +201,7 @@ export function FilesPanel({
       .then((choice) => {
         if (choice === 'trash') void requestTrash(filePath, isDirectory)
       })
-      .catch((error) => setFileActionError(error instanceof Error ? error.message : String(error)))
+      .catch((error) => setFileActionError(ipcErrorMessage(error)))
   }
 
   /** A folder of the project as a node of its own, its files under it. */

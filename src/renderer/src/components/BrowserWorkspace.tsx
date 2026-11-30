@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import {
   ArrowLeft,
   ArrowRight,
@@ -303,7 +304,7 @@ export function BrowserWorkspace({
           report({ listening: true, text, final })
         ).catch((e: unknown) => {
           dictation = null
-          setError(e instanceof Error ? e.message : String(e))
+          setError(ipcErrorMessage(e))
           report({ listening: false })
           return null
         })
@@ -325,9 +326,7 @@ export function BrowserWorkspace({
       setState(await window.api.agentRuns.browserWorkspace({ conversationId, action, ...extra }))
       await refresh().catch((e) => setLayoutError(String(e)))
     } catch (e) {
-      // The main process's own message, without Electron's prefix.
-      const message = e instanceof Error ? e.message : String(e)
-      setError(message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''))
+      setError(ipcErrorMessage(e))
     } finally {
       setPending(false)
     }

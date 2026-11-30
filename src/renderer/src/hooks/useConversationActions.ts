@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import type { Dispatch, SetStateAction } from 'react'
 import { messageTextForClipboard } from '../utils/messageClipboard'
 import { authorizeCheckpointMutation } from '../utils/checkpointAuthorization'
@@ -121,7 +122,7 @@ export function useConversationActions(options: ConversationActionsOptions): {
       const result = await window.api.workspace.restoreHistory(targets, authorization)
       return result.ok ? null : result.error || 'The files could not be restored.'
     } catch (error) {
-      return error instanceof Error ? error.message : String(error)
+      return ipcErrorMessage(error)
     }
   }
 
@@ -148,7 +149,7 @@ export function useConversationActions(options: ConversationActionsOptions): {
         id: crypto.randomUUID(),
         role: 'agent',
         noticeTone: 'error',
-        content: `${summary} ${error instanceof Error ? error.message : String(error)}`,
+        content: `${summary} ${ipcErrorMessage(error)}`,
         timestamp: Date.now()
       }
     ])
