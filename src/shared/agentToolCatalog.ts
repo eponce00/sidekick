@@ -1686,26 +1686,41 @@ const toolOutput = definition(
 /** Longest list of connector tool names written into the search tool's description. */
 const MAX_DIRECTORY_CHARACTERS = 2_000
 
+/** A connector chose these words, so they become one short line with no markup. */
+function directoryLine(value: string, limit: number): string {
+  return value
+    .replace(/[<>\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, limit)
+}
+
+/** What a connector's tool name can be; anything else is not worth listing. */
+const DIRECTORY_TOOL_NAME = /^[A-Za-z0-9_.:-]{1,128}$/
+
 /**
  * The search tool names what is there to find. A model that doesn't know which connectors exist
- * guesses at words, and its searches came back empty.
+ * guesses at words, and its searches came back empty. Connector names, tool names and errors come
+ * from third-party servers and land in a tool definition, so they are reduced to safe text here.
  */
 export function mcpDirectoryText(directory: readonly McpDirectoryEntry[]): string {
   const lines: string[] = []
   let used = 0
   for (const { server, tools, problem } of directory) {
+    const name = directoryLine(server, 80) || 'connector'
     if (problem) {
-      lines.push(`- ${server}: not available (${problem.slice(0, 200)})`)
+      lines.push(`- ${name}: not available (${directoryLine(problem, 200)})`)
       continue
     }
+    const listable = tools.filter((tool) => DIRECTORY_TOOL_NAME.test(tool))
     const shown: string[] = []
-    for (const tool of tools) {
+    for (const tool of listable) {
       if (used + tool.length > MAX_DIRECTORY_CHARACTERS) break
       shown.push(tool)
       used += tool.length + 2
     }
-    const rest = tools.length - shown.length
-    lines.push(`- ${server}: ${shown.join(', ')}${rest ? `, and ${rest} more` : ''}`)
+    const rest = listable.length - shown.length
+    lines.push(`- ${name}: ${shown.join(', ')}${rest ? `, and ${rest} more` : ''}`)
   }
   return lines.join('\n')
 }

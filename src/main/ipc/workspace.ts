@@ -557,6 +557,7 @@ export function registerWorkspaceHandlers(): void {
                 .then((error) => {
                   if (error) console.warn('[Workspace] Could not open file reference:', error)
                 })
+                .catch((error) => console.warn('[Workspace] Could not open file reference:', error))
             }
           }))
           if (!showAppMenu(event.sender, template)) {
