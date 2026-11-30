@@ -151,6 +151,27 @@ describe('projectAgentRunEvents', () => {
     })
   })
 
+  it('keeps an answer after the attached file SideKick read for it', () => {
+    const projection = projectAgentRunEvents([
+      event(1, 'tool.pending', { toolCallId: 'read-1', name: 'read' }),
+      event(2, 'tool.completed', {
+        toolCallId: 'read-1',
+        name: 'read',
+        calledBySideKick: true,
+        result: {
+          status: 'success',
+          title: 'Read notes.txt',
+          modelContent: '1: hello',
+          timing: { startedAt: 1, completedAt: 2 }
+        }
+      }),
+      event(3, 'assistant.delta', { content: 'It says hello.' }),
+      event(4, 'assistant.completed', { content: 'It says hello.', thinking: '', toolCalls: [] })
+    ])
+
+    expect(projection.segments.map(({ type }) => type)).toEqual(['tool', 'text'])
+  })
+
   it('interlaces reasoning and tools in durable event order across model turns', () => {
     const projection = projectAgentRunEvents([
       event(1, 'assistant.delta', { thinking: 'I should inspect the project.' }),

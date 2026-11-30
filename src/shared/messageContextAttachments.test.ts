@@ -8,6 +8,7 @@ import {
   PASTED_TEXT_MIN_LINES,
   createPastedTextAttachment,
   pastedTextBudget,
+  pastedTextNeedsFile,
   createReviewCommentAttachment,
   browserAnnotationImages,
   formatBrowserAnnotationAttachments,
@@ -213,6 +214,13 @@ describe('pastedTextBudget', () => {
     // A fixed budget when the context window is unknown.
     expect(pastedTextBudget(undefined)).toBe(DEFAULT_PASTED_TEXT_CHARACTERS)
     expect(pastedTextBudget(Number.NaN)).toBe(DEFAULT_PASTED_TEXT_CHARACTERS)
+  })
+
+  it('sends a paste past the budget as a file, counting what the message already carries', () => {
+    expect(pastedTextNeedsFile(350_000, 0, 200_000)).toBe(false)
+    expect(pastedTextNeedsFile(350_001, 0, 200_000)).toBe(true)
+    expect(pastedTextNeedsFile(50_000, 300_001, 200_000)).toBe(true)
+    expect(pastedTextNeedsFile(DEFAULT_PASTED_TEXT_CHARACTERS + 1, 0)).toBe(true)
   })
 })
 

@@ -142,6 +142,10 @@ of its report.
   agent starts, so its first step already has their contents; the reads show in the reply like
   any other. A PDF is read with its scanned and illustrated pages as pictures or recognized text;
   see [Tools](TOOLS.md).
+- **Long pastes:** a long paste becomes a card on the message instead of filling the box; open it
+  to read it, copy it, turn it back into typed text, or remove it. A paste too long for the model
+  to take in one go is saved as a file, `Pasted text.txt`, and attached like any other file, so
+  the agent reads it in parts.
 - **Commands:** type `/` for the message box's own commands, such as the model, plan, research, and
   goal, and for your saved prompts.
 - **Saved prompts:** a Markdown file in `.sidekick/prompts`, in the project or in your home folder,
