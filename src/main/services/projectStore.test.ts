@@ -88,6 +88,28 @@ describe('ProjectStore', () => {
     ).toThrow('belongs to First')
   })
 
+  it('raises a chat to the top of its own group only', () => {
+    const project = store.create('/tmp/sidekick-project', 'SideKick')
+    const [first, , last] = [1, 2, 3].map(() => insertProjectChat(project.id))
+    insertConversation('outside')
+    const order = (projectId: string | null): string[] =>
+      (
+        db
+          .prepare(
+            'SELECT id FROM conversations WHERE project_id IS ? ORDER BY sidebar_order, updated_at DESC'
+          )
+          .all(projectId) as Array<{ id: string }>
+      ).map(({ id }) => id)
+    const before = order(project.id)
+
+    store.raiseConversation(last)
+    expect(order(project.id)).toEqual([last, ...before.filter((id) => id !== last)])
+    store.raiseConversation(first)
+    expect(order(project.id)[0]).toBe(first)
+    store.raiseConversation('outside')
+    expect(order(null)).toEqual(['outside'])
+  })
+
   it('persists manual order inside one group without changing project context', () => {
     insertConversation('conversation-1', 1)
     insertConversation('conversation-2', 2)

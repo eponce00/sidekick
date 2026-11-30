@@ -1212,6 +1212,13 @@ function App(): React.JSX.Element {
       }),
     [refreshConversationsForSchedules, refreshProjects]
   )
+  // A chat that starts working has moved to the top of its list in the main process.
+  const previouslyRunningIds = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    const started = [...runningConversationIds].some((id) => !previouslyRunningIds.current.has(id))
+    previouslyRunningIds.current = runningConversationIds
+    if (started) refreshConversationsForSchedules()
+  }, [refreshConversationsForSchedules, runningConversationIds])
   // The phone can pin, rename, move, archive or delete a chat; one that left the list closes here as
   // deleting it here would.
   useEffect(
