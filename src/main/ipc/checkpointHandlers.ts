@@ -2,7 +2,6 @@ import { execFile } from 'child_process'
 import { BrowserWindow, ipcMain, shell } from 'electron'
 import { promisify } from 'util'
 import { historyRestorePermissionOperation } from '../../shared/permissions'
-import type { CheckpointMutationAuthorization } from '../../shared/types'
 import type {
   GitInstallResult,
   HistoryMutationResult,
@@ -140,21 +139,18 @@ export function registerCheckpointHandlers(): void {
   // Every folder of a reply's History goes back in one step, or none does.
   ipcMain.handle(
     'workspace:restoreHistory',
-    async (
-      _,
-      rawTargets: unknown,
-      authorization: CheckpointMutationAuthorization
-    ): Promise<HistoryMutationResult> => {
+    async (event, rawTargets: unknown): Promise<HistoryMutationResult> => {
       if (!appState.gitAvailable) return { ok: false, error: 'git not available' }
       try {
         const targets = validHistoryTargets(rawTargets)
-        permissionBroker.consume(
-          authorization?.authorizationToken,
-          historyRestorePermissionOperation(
-            rawTargets as HistoryRestoreTarget[],
-            authorization?.requestedAccess ?? 'confirm'
-          )
-        )
+        // SideKick, not the window, decides whether this asks, and the question names the
+        // checked folders and History points.
+        const operation = historyRestorePermissionOperation(targets, 'confirm')
+        const authorization = await permissionBroker.authorize(operation, event.sender)
+        if (!authorization.approved || !authorization.token) {
+          return { ok: false, error: 'Restoring the files was not approved.' }
+        }
+        permissionBroker.consume(authorization.token, operation)
         return await restoreApprovedHistory(targets)
       } catch (err) {
         return { ok: false, error: (err as Error).message }

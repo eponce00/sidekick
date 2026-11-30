@@ -12,6 +12,7 @@ import ContextIndicator from './components/ContextIndicator'
 import SchedulesDialog from './components/SchedulesDialog'
 import { useSchedules } from './hooks/useSchedules'
 import { AppUpdateToast } from './components/AppUpdateControls'
+import Toast from './components/Toast'
 import { ForkConversationDialog } from './components/ForkConversationDialog'
 import { WorktreesDialog } from './components/WorktreesDialog'
 import { EditProjectDialog } from './components/EditProjectDialog'
@@ -206,6 +207,7 @@ function App(): React.JSX.Element {
   } | null>(null)
   const [forkBusy, setForkBusy] = useState(false)
   const [forkError, setForkError] = useState<string | null>(null)
+  const [exportError, setExportError] = useState<string | null>(null)
   const { worktrees, refreshWorktrees } = useManagedWorktrees()
   const [worktreesDialog, setWorktreesDialog] = useState<{ focusWorktreeId: string | null } | null>(
     null
@@ -834,6 +836,17 @@ function App(): React.JSX.Element {
     setPendingFork({ conversationId: id, messageId })
   }
 
+  const handleExportConversation = async (id: string): Promise<void> => {
+    try {
+      const result = await window.api.conversations.exportMarkdown(id)
+      if (!result.success && !result.canceled) {
+        setExportError(result.error || 'The chat could not be exported.')
+      }
+    } catch {
+      setExportError('The chat could not be exported.')
+    }
+  }
+
   const executeForkConversation = async (workspaceMode: 'current' | 'worktree'): Promise<void> => {
     if (!pendingFork || forkBusy) return
     if (forkBlockedByRun(pendingFork.conversationId, pendingFork.messageId)) return
@@ -1202,6 +1215,9 @@ function App(): React.JSX.Element {
           },
           manageWorktrees: () =>
             setWorktreesDialog({ focusWorktreeId: currentConversation?.worktree_id ?? null }),
+          ...(currentConversation
+            ? { exportConversation: () => void handleExportConversation(currentConversation.id) }
+            : {}),
           ...(currentConversation?.project_id
             ? { editProject: () => setEditingProjectId(currentConversation.project_id) }
             : {})
@@ -1595,6 +1611,7 @@ function App(): React.JSX.Element {
           onDeleteConversation={handleDeleteConversation}
           onDeleteAllConversations={handleDeleteAllConversations}
           onForkConversation={handleForkConversation}
+          onExportConversation={(id) => void handleExportConversation(id)}
           onRenameConversation={handleUpdateConversationTitle}
           onMoveConversation={(input) => void handleMoveConversation(input)}
           onMoveProject={(input) => void handleMoveProject(input)}
@@ -1733,6 +1750,13 @@ function App(): React.JSX.Element {
       />
 
       <AppUpdateToast />
+      <Toast
+        message={exportError ?? ''}
+        type="error"
+        isVisible={exportError !== null}
+        duration={6000}
+        onClose={() => setExportError(null)}
+      />
 
       <CommandPalette
         isOpen={isCommandPaletteOpen}
