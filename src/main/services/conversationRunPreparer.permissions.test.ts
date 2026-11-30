@@ -50,29 +50,30 @@ async function preparedDesktopAndBrowser(
   values: unknown[],
   starter?: string
 ): Promise<{ computer?: unknown; chrome?: unknown }> {
+  // Open the database before changing the platform: its native loader picks a binary by it.
+  const db = openApplicationDatabase(':memory:')
+  databases.push(db)
+  if (starter) {
+    db.prepare(
+      `INSERT INTO conversations (id, title, created_at, updated_at, started_by_kind)
+       VALUES ('starter', 'Starter', 1, 1, ?)`
+    ).run(starter)
+  }
+  db.prepare(
+    `INSERT INTO conversations (id, title, created_at, updated_at, ${columns})
+     VALUES ('chat', 'Chat', 1, 1, ${values.map(() => '?').join(', ')})`
+  ).run(...values)
+  const createSession = vi.fn().mockRejectedValue(new Error('stop here'))
+  const preparer = new ConversationRunPreparer(
+    db,
+    { createSession } as unknown as AgentToolRuntime,
+    new ConversationGoalStore(db),
+    () => ({ computerUseEnabled: true, chromeUseEnabled: true }) as ProviderSettings,
+    () => 'assets'
+  )
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
   Object.defineProperty(process, 'platform', { value: 'win32' })
   try {
-    const db = openApplicationDatabase(':memory:')
-    databases.push(db)
-    if (starter) {
-      db.prepare(
-        `INSERT INTO conversations (id, title, created_at, updated_at, started_by_kind)
-         VALUES ('starter', 'Starter', 1, 1, ?)`
-      ).run(starter)
-    }
-    db.prepare(
-      `INSERT INTO conversations (id, title, created_at, updated_at, ${columns})
-       VALUES ('chat', 'Chat', 1, 1, ${values.map(() => '?').join(', ')})`
-    ).run(...values)
-    const createSession = vi.fn().mockRejectedValue(new Error('stop here'))
-    const preparer = new ConversationRunPreparer(
-      db,
-      { createSession } as unknown as AgentToolRuntime,
-      new ConversationGoalStore(db),
-      () => ({ computerUseEnabled: true, chromeUseEnabled: true }) as ProviderSettings,
-      () => 'assets'
-    )
     await expect(
       preparer.prepare(
         {
