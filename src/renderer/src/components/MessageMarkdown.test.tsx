@@ -148,6 +148,49 @@ describe('MessageMarkdown rich media', () => {
     expect(container.querySelector('.markdown-inline-file')).toBeNull()
     expect(container.querySelector('code')?.textContent).toBe('ghost.ts')
   })
+
+  it('looks a missing file up again once the agent may have created it', async () => {
+    vi.useFakeTimers()
+    try {
+      let exists = false
+      const resolveFileReference = vi.fn(async () => ({
+        ok: true,
+        matches: exists ? ['src/later.ts'] : []
+      }))
+      Object.defineProperty(window, 'api', {
+        configurable: true,
+        value: { ...window.api, workspace: { ...window.api?.workspace, resolveFileReference } }
+      })
+      const render = async (): Promise<void> => {
+        await act(async () => {
+          root.render(<MessageMarkdown content="See `later.ts`." workspaceRoot={'C:\\retry'} />)
+        })
+        await act(async () => {
+          await Promise.resolve()
+        })
+      }
+      await render()
+      expect(container.querySelector('.markdown-inline-file')).toBeNull()
+      exists = true
+      await act(async () => root.unmount())
+      root = createRoot(container)
+      await act(async () => {
+        vi.advanceTimersByTime(5000)
+      })
+      await render()
+      expect(container.querySelector('.markdown-inline-file')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('renders a link with a malformed file escape as plain text instead of throwing', async () => {
+    await act(async () => {
+      root.render(<MessageMarkdown content="See [x](#sidekick-file=%FF)." />)
+    })
+    expect(container.textContent).toContain('See x.')
+    expect(container.querySelector('a')).toBeNull()
+  })
 })
 
 describe('MessageMarkdown code blocks', () => {

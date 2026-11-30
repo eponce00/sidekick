@@ -23,6 +23,7 @@ import { useConversationGoal } from '../hooks/useConversationGoal'
 import { MessageItem } from './MessageItem'
 import { ChatFindBar } from './ChatFindBar'
 import { CHAT_FIND_EVENT } from '../utils/composerControls'
+import { RenderErrorBoundary } from './RenderErrorBoundary'
 import { CommandConversationContext } from './commandConversation'
 import { memberName, memberState, useSessionFamily } from '../hooks/useSessionFamily'
 import { sessionTimeline, workerBriefIds, type SessionTimelineRow } from '../utils/sessionTimeline'
@@ -1785,7 +1786,10 @@ function ChatPanel({
     if (!rows?.length) return null
     return <div className="family-timeline">{rows.map(renderFamilyRow)}</div>
   }
-  const promptRefinementHistory = useMemo(() => selectPromptRefinementHistory(messages), [messages])
+  const getPromptRefinementHistory = useCallback(
+    () => selectPromptRefinementHistory(messagesRef.current),
+    [messagesRef]
+  )
   const getPromptHistory = useCallback(
     () => buildPromptHistoryEntries(messagesRef.current),
     [messagesRef]
@@ -1865,36 +1869,38 @@ function ChatPanel({
   )
   const renderMessage = (msg: Message, index: number): React.JSX.Element => (
     <CommandConversationContext.Provider key={msg.id} value={conversationId}>
-      <MessageItem
-        message={msg}
-        index={index}
-        isLoading={isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'}
-        expandedThinking={expandedThinking}
-        editingMessageId={editingMessageId}
-        isRewound={editingIndex >= 0 && index >= editingIndex}
-        onToggleThinking={toggleThinking}
-        onHandleArtifactResult={handleArtifactResult}
-        onEditMessage={handleStartEditMessage}
-        onCopyMessage={handleCopyMessage}
-        onRetryMessage={handleRetryMessage}
-        onContinueRun={
-          !isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'
-            ? continueRun
-            : undefined
-        }
-        onForkMessage={forkMessage}
-        onRewindMessage={isLoading ? undefined : rewindMessage}
-        rewindCanRestoreFiles={index <= lastFileChangeIndex}
-        copiedMessageId={copiedMessageId}
-        onApproveToolLimitDecision={handleApproveToolLimitDecision}
-        onDenyToolLimitDecision={handleDenyToolLimitDecision}
-        onResolveAgentInteraction={(id, response, cancelled) =>
-          resolveInteraction(id, response, cancelled)
-        }
-        workspaceFolder={filesFolder}
-        otherFolders={otherFolders}
-        onUndoCheckpoint={handleUndoCheckpoint}
-      />
+      <RenderErrorBoundary label="this message">
+        <MessageItem
+          message={msg}
+          index={index}
+          isLoading={isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'}
+          expandedThinking={expandedThinking}
+          editingMessageId={editingMessageId}
+          isRewound={editingIndex >= 0 && index >= editingIndex}
+          onToggleThinking={toggleThinking}
+          onHandleArtifactResult={handleArtifactResult}
+          onEditMessage={handleStartEditMessage}
+          onCopyMessage={handleCopyMessage}
+          onRetryMessage={handleRetryMessage}
+          onContinueRun={
+            !isLoading && index === visibleMessages.length - 1 && msg.role === 'agent'
+              ? continueRun
+              : undefined
+          }
+          onForkMessage={forkMessage}
+          onRewindMessage={isLoading ? undefined : rewindMessage}
+          rewindCanRestoreFiles={index <= lastFileChangeIndex}
+          copiedMessageId={copiedMessageId}
+          onApproveToolLimitDecision={handleApproveToolLimitDecision}
+          onDenyToolLimitDecision={handleDenyToolLimitDecision}
+          onResolveAgentInteraction={(id, response, cancelled) =>
+            resolveInteraction(id, response, cancelled)
+          }
+          workspaceFolder={filesFolder}
+          otherFolders={otherFolders}
+          onUndoCheckpoint={handleUndoCheckpoint}
+        />
+      </RenderErrorBoundary>
     </CommandConversationContext.Provider>
   )
 
@@ -2209,7 +2215,7 @@ function ChatPanel({
         instructionSources={workspaceRules.sources}
         instructionsTruncated={workspaceRules.truncated}
         instructionError={workspaceRules.error}
-        promptRefinementHistory={promptRefinementHistory}
+        getPromptRefinementHistory={getPromptRefinementHistory}
         getPromptHistory={getPromptHistory}
         showScrollToBottom={showScrollToBottom}
         onScrollToBottom={scrollToBottom}
