@@ -1,0 +1,14 @@
+.render-error {
+  padding: 8px 12px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.render-error-root {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100vh;
+  color: var(--text-secondary);
+}

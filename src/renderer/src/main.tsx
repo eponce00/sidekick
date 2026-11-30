@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { PanelWindow } from './PanelWindow'
+import { RenderErrorBoundary } from './components/RenderErrorBoundary'
 import { installBrowserApiMock } from './dev/browserApiMock'
 import { panelWindowFromQuery } from '../../shared/panelWindows'
 
@@ -13,5 +14,7 @@ if (new URLSearchParams(window.location.search).has('ui-preview')) {
 // A window of one side panel app, dragged out of the main window, or the app itself.
 const panelWindow = panelWindowFromQuery(window.location.search)
 createRoot(document.getElementById('root')!).render(
-  panelWindow ? <PanelWindow entry={panelWindow} /> : <App />
+  <RenderErrorBoundary root>
+    {panelWindow ? <PanelWindow entry={panelWindow} /> : <App />}
+  </RenderErrorBoundary>
 )

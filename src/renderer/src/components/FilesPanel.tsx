@@ -15,7 +15,6 @@ import ConfirmDialog from './ConfirmDialog'
 import { SettingsEmptyState } from './SettingsLayout'
 import { WorkspaceFileViewer } from './WorkspaceFileViewer'
 import { trashQuestion, trashRefusal } from '../../../shared/workspaceTrash'
-import { workspacePermissionOperation } from '../../../shared/permissions'
 import type { WorkspaceFileViewRequest } from '../utils/workspaceFileViewer'
 import type { WorkspaceFolder } from '../../../shared/projects'
 import './FilesPanel.css'
@@ -159,18 +158,8 @@ export function FilesPanel({
     setDeletingFile(filePath)
     setFileActionError(null)
     try {
-      // The in-app confirmation is the explicit approval for this user-initiated action.
-      // Always Ask mode may still require the global native approval dialog.
-      const requestedAccess = 'auto' as const
-      const authorization = await window.api.permissions.authorize(
-        workspacePermissionOperation('delete', filePath, undefined, requestedAccess)
-      )
-      if (!authorization.approved || !authorization.token) return
-
-      const result = await window.api.workspace.trashFile(workspaceFolder, filePath, {
-        requestedAccess,
-        authorizationToken: authorization.token
-      })
+      // The main process asks again when the permission mode says to.
+      const result = await window.api.workspace.trashFile(workspaceFolder, filePath)
       if (!result.ok)
         throw new Error(result.error || `Could not move the file to ${systemTrashName}`)
       setFileRefreshKey((key) => key + 1)
