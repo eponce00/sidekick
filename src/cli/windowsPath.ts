@@ -93,6 +93,8 @@ export async function updateUserPath(
   if (!directory || directory.includes(';') || directory.includes('"')) return 1
   const current = await readUserPath(run, key)
   if (current === null) return 1
+  // reg.exe prints in the console code page, so a non-ASCII value would be written back mangled.
+  if (current !== 'absent' && /[\u0080-\uFFFF]/.test(current.value)) return 1
   const before = current === 'absent' ? { type: 'REG_EXPAND_SZ' as const, value: '' } : current
   const value =
     action === 'add'

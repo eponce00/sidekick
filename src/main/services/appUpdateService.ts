@@ -217,6 +217,10 @@ export class AppUpdateService {
     })()
       .catch((error) => {
         log.warn('Release check failed', { message: errorMessage(error), userInitiated })
+        // A background lookup that found nothing yet (offline, rate limited) is not worth a toast.
+        if (!userInitiated && this.state.status === 'checking') {
+          return this.transition({ ...base, status: 'idle' })
+        }
         return this.transition({ ...base, status: 'error', message: errorMessage(error) })
       })
       .finally(() => {

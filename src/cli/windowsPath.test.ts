@@ -107,6 +107,13 @@ describe('updateUserPath', () => {
     expect(failing.mock.calls.some(([args]) => args[0] === 'add')).toBe(false)
   })
 
+  it('leaves a PATH with non-ASCII characters alone, since reg.exe would mangle them', async () => {
+    const reg = registry('C:\\Users\\Jos\u00e9\\bin;C:\\Users\\Jos\ufffd\\bin')
+    expect(await updateUserPath('add', BIN, reg.run)).toBe(1)
+    expect(await updateUserPath('remove', BIN, reg.run)).toBe(1)
+    expect(reg.run.mock.calls.some(([args]) => args[0] === 'add')).toBe(false)
+  })
+
   it.each(['', 'C:\\a;C:\\b', 'C:\\a" /f'])('refuses directory %j', async (directory) => {
     const reg = registry('C:\\a')
     expect(await updateUserPath('add', directory, reg.run)).toBe(1)

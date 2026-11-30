@@ -187,7 +187,7 @@ One-time setup, by the maintainer:
    [privacy policy](../../PRIVACY.md) URL.
 
 Each release, the [Store workflow](../../.github/workflows/store.yml) builds
-`SideKick-<version>-windows-x64-store.appx` from the version tag, checks its identity, and uploads
+`SideKick-<version>-windows-x64-store.appx` from the latest published release's tag, checks its identity, and uploads
 it as the `SideKick-Microsoft-Store` workflow artifact. `npm run build:store` builds the same
 package locally with those variables set in the environment.
 
@@ -200,10 +200,12 @@ A new submission replaces the pending one, and certification takes days, longer 
 between releases. Through 0.24.0 every tag replaced the submission still in certification, so the
 Store kept serving 0.14.0. The workflow therefore asks the
 [submission API](https://learn.microsoft.com/windows/uwp/monetize/get-status-for-an-app-submission)
-first. A tag whose package is newer than the Store's is submitted only when no submission is in
+first. A release whose package is newer than the Store's is submitted only when no submission is in
 progress (being processed, in certification, waiting to be published, or publishing); otherwise
-the run notes which submission it is waiting for. A daily scheduled run submits the latest release
-once the Store is free, and builds nothing when there is nothing to submit. Setting up API access,
+the run notes which submission it is waiting for. A tag push does not start the Store workflow,
+because a submission reaches Store users on its own once certified and the Release workflow may
+still fail for that tag. The daily scheduled run submits the latest release the Release workflow
+published, once the Store is free, and builds nothing when there is nothing to submit. Setting up API access,
 once:
 
 1. Link a Microsoft Entra directory to the Partner Center account (**Account settings** ›
@@ -215,7 +217,7 @@ once:
    `PARTNER_CENTER_CLIENT_ID`, and `PARTNER_CENTER_CLIENT_SECRET`, and the Store ID in the variable
    `SIDEKICK_STORE_PRODUCT_ID`.
 
-To submit a build without a new tag, run the Store workflow by hand with **Submit** ticked; the
+To submit a build without waiting for the daily run, run the Store workflow by hand with **Submit** ticked; the
 package version must be higher than the one in the Store, and no submission may be in progress. A
 submission copies its publishing options from the last published one. The first submission
 waited for a manual **Publish now**, so set **Submission options** to publish as soon as

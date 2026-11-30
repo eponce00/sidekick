@@ -150,6 +150,16 @@ describe('AppUpdateService', () => {
     expect(installUpdate).not.toHaveBeenCalled()
   })
 
+  it('keeps a failed background check quiet but reports one the user asked for', async () => {
+    const service = new AppUpdateService({
+      fetchLatestRelease: async () => {
+        throw new Error('fetch failed')
+      }
+    })
+    expect(await service.check(false)).toMatchObject({ status: 'idle' })
+    expect(await service.check(true)).toMatchObject({ status: 'error', message: 'fetch failed' })
+  })
+
   it('does not initialize network checks for development builds', () => {
     mocks.app.isPackaged = false
     const service = new AppUpdateService()
