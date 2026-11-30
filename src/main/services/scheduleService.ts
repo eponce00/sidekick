@@ -302,14 +302,18 @@ export class ScheduleService {
 
   private async runDue(): Promise<void> {
     const now = this.now()
-    const starts: Promise<unknown>[] = []
+    // One after another: a run claims its folder as it starts, so the next schedule on the same
+    // project sees that and takes a worktree or skips, instead of being refused as busy.
+    const start = async (run: Promise<unknown>): Promise<void> => {
+      await run.catch((error) => console.warn('[Schedules] A due run failed:', error))
+    }
     for (const schedule of this.store.due(now)) {
       const dueAt = schedule.nextRunAt!
       const next = nextScheduleOccurrence(schedule, now)
       // Advance first: whatever happens to the run, this occurrence is handled once.
       if (!this.store.advance(schedule.id, dueAt, next)) continue
       if (now - dueAt <= SCHEDULE_MISSED_AFTER_MS) {
-        starts.push(this.fire(schedule, { scheduledFor: dueAt, late: false, trigger: 'schedule' }))
+        await start(this.fire(schedule, { scheduledFor: dueAt, late: false, trigger: 'schedule' }))
         continue
       }
       const { count, latest } = this.missedOccurrences(schedule, dueAt, now)
@@ -333,7 +337,7 @@ export class ScheduleService {
         this.changed()
         continue
       }
-      starts.push(
+      await start(
         this.fire(schedule, {
           scheduledFor: latest,
           late: true,
@@ -342,7 +346,6 @@ export class ScheduleService {
         })
       )
     }
-    await Promise.allSettled(starts)
   }
 
   private missedOccurrences(

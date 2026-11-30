@@ -197,7 +197,10 @@ beforeEach(() => {
               enabled: true,
               baseUrl: 'http://localhost:11434',
               modelSource: 'manual',
-              models: [{ id: 'qwen3:8b', name: 'Qwen', enabled: true }]
+              models: [
+                { id: 'qwen3:8b', name: 'Qwen', enabled: true },
+                { id: 'qwen3:14b', name: 'Qwen 14B', enabled: true }
+              ]
             }
           ]
         }) as unknown as ProviderSettings,
@@ -289,6 +292,47 @@ describe('schedules as starters', () => {
     expect(questions).toHaveLength(1)
     expect(result.declined).toBe(true)
     expect(sessions.store.workers(chatId)).toHaveLength(0)
+  })
+
+  it('applies the current permission level and model to a chat the schedule continues, and its workers', async () => {
+    const { scheduleId, chatId } = await startScheduledChat({
+      chatMode: 'continue',
+      permissionCeiling: 'sensitive-only'
+    })
+    const { started } = await startWorkers(chatId, 1)
+    const workerId = started[0].conversationId
+    await runtime.finish(latestRunId(chatId))
+    await runtime.finish(latestRunId(workerId), 'Done.')
+    await runtime.finish(latestRunId(chatId))
+
+    // Tightened: the next run continues the same chat, under the new level and model.
+    schedules.update(
+      scheduleId,
+      schedule({
+        chatMode: 'continue',
+        permissionCeiling: 'always-ask',
+        modelId: 'ollama:local-1/qwen3:14b'
+      })
+    )
+    expect((await schedules.runNow(scheduleId)).conversationId).toBe(chatId)
+    expect(conversation(chatId)).toMatchObject({
+      permission_ceiling: 'always-ask',
+      model_id: 'ollama:local-1/qwen3:14b'
+    })
+    expect(conversation(workerId).permission_ceiling).toBe('always-ask')
+
+    // Loosened again, within the setting: that applies too.
+    await runtime.finish(latestRunId(chatId))
+    schedules.update(
+      scheduleId,
+      schedule({ chatMode: 'continue', permissionCeiling: 'sensitive-only' })
+    )
+    expect((await schedules.runNow(scheduleId)).conversationId).toBe(chatId)
+    expect(conversation(chatId)).toMatchObject({
+      permission_ceiling: 'sensitive-only',
+      model_id: MODEL_ID
+    })
+    expect(conversation(workerId).permission_ceiling).toBe('sensitive-only')
   })
 
   it('holds off the next occurrence while a chat the previous run started is still working', async () => {

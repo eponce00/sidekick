@@ -83,7 +83,8 @@ writing in the folder the schedule's chat works in.
 A scheduled run never gets permissions you have not granted. It follows the
 [permission mode](PERMISSIONS.md) from Settings, made stricter by the schedule's own limit when it
 has one. If you later make Settings stricter, runs follow Settings; making Settings looser never
-loosens a schedule. A run in a new chat does not inherit an earlier **Allow for this chat**. A run
+loosens a schedule. A run that continues the last chat uses the schedule's current limit and model,
+as do the chats it started. A scheduled run is never offered the desktop or the browser. A run in a new chat does not inherit an earlier **Allow for this chat**. A run
 that continues the last chat keeps what you allowed in that chat while SideKick stays open; after
 a restart, it asks again.
 
@@ -112,6 +113,7 @@ run that fails or waits for you is announced the same way any chat's is.
 A scheduled run never writes into a folder where another chat's agent is writing. If the project is
 a Git repository, the run starts in a new worktree instead, and its history says so with the branch
 name. Otherwise the run is skipped, and its history says it was skipped because the folder was busy.
+Schedules that come due together start one after another, so this applies between them too.
 
 When every run slot is in use, a scheduled run waits its turn and shows as queued. The next
 occurrence is skipped while the previous run still waits for a slot.
