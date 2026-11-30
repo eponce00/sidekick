@@ -941,8 +941,12 @@ function applyDatabaseSchemaTransaction(db: Database.Database): void {
       FOREIGN KEY (run_id) REFERENCES agent_runs(id) ON DELETE CASCADE
     );
 
-    CREATE INDEX IF NOT EXISTS idx_agent_run_events_run
-      ON agent_run_events(run_id, sequence);
+    -- UNIQUE(run_id, sequence) already serves (run_id, sequence) lookups, so the old copy of it
+    -- only slowed every insert. This one also lets the type-filtered reads seek.
+    DROP INDEX IF EXISTS idx_agent_run_events_run;
+
+    CREATE INDEX IF NOT EXISTS idx_agent_run_events_run_type
+      ON agent_run_events(run_id, type, sequence);
 
     CREATE TABLE IF NOT EXISTS workspace_verification_state (
       workspace_root TEXT PRIMARY KEY,

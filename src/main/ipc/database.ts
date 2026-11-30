@@ -23,7 +23,11 @@ import { refreshSessionStatuses, sessionStatusService } from './sessionStatus'
 import { existingAgentRuntimeCoordinator } from './agentRuns'
 import { isConversationModelId } from '../services/conversationModelStore'
 import { createConversation } from '../services/conversationCreation'
-import { deleteConversation, setConversationPinned } from '../services/conversationActions'
+import {
+  deleteConversation,
+  removeConversationRunHistory,
+  setConversationPinned
+} from '../services/conversationActions'
 import { copyChatFolder, removeOrphanChatFolders } from '../services/chatFolders'
 import { parseHistoryPoints } from '../../shared/workspaceHistory'
 
@@ -75,17 +79,25 @@ export function registerDatabaseHandlers(): void {
         .all()
     }
     const pattern = `%${normalized.replace(/[\\%_]/g, '\\$&')}%`
+    // One or two characters match nearly every message, so they search titles only. Longer
+    // queries also look in message bodies, stopping at a chat's first hit.
+    const bodies = normalized.length >= 3
     return db
       .prepare(
-        `SELECT DISTINCT c.*, w.folder_path AS worktree_folder
+        `SELECT c.*, w.folder_path AS worktree_folder
          FROM conversations c
          LEFT JOIN managed_worktrees w ON w.id = c.worktree_id
-         LEFT JOIN messages m ON m.conversation_id = c.id
-         WHERE c.title LIKE ? ESCAPE '\\' OR m.content LIKE ? ESCAPE '\\'
+         WHERE c.title LIKE @pattern ESCAPE '\\'
+           ${
+             bodies
+               ? `OR EXISTS (SELECT 1 FROM messages m
+                    WHERE m.conversation_id = c.id AND m.content LIKE @pattern ESCAPE '\\')`
+               : ''
+           }
          ORDER BY c.is_pinned DESC, c.updated_at DESC
          LIMIT 100`
       )
-      .all(pattern, pattern)
+      .all({ pattern })
   })
 
   ipcMain.handle(
@@ -423,8 +435,11 @@ export function registerDatabaseHandlers(): void {
   })
 
   ipcMain.handle('conversations:deleteAll', async () => {
-    db.prepare('DELETE FROM messages').run()
-    db.prepare('DELETE FROM conversations').run()
+    db.transaction(() => {
+      removeConversationRunHistory(db, null)
+      db.prepare('DELETE FROM messages').run()
+      db.prepare('DELETE FROM conversations').run()
+    })()
     removeOrphanChatFolders(db)
     refreshSessionStatuses(
       sessionStatusService()

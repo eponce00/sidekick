@@ -40,8 +40,31 @@ export function renameConversation(
 }
 
 /**
- * Deletes a chat and its messages, and its own folder when it has one; a worktree its last chat
- * leaves behind goes too.
+ * Removes the run journal of a deleted chat (one chat, or every chat when no id is given): its
+ * runs with their events, todos, plans and prompts, and the command output, change and
+ * verification rows keyed to those runs. A run still working keeps its rows, since the kernel is
+ * writing to them. Call it inside the transaction that deletes the chat.
+ */
+export function removeConversationRunHistory(
+  db: Database.Database,
+  conversationId: string | null
+): void {
+  const finished = `SELECT id FROM agent_runs
+    WHERE phase IN ('completed', 'failed', 'cancelled', 'interrupted')
+      AND ${conversationId === null ? 'thread_id IN (SELECT id FROM conversations)' : 'thread_id = @id'}`
+  const params = conversationId === null ? {} : { id: conversationId }
+  db.prepare(`DELETE FROM workspace_change_events WHERE run_id IN (${finished})`).run(params)
+  db.prepare(`DELETE FROM workspace_verification_events WHERE run_id IN (${finished})`).run(params)
+  db.prepare(
+    `DELETE FROM background_tasks WHERE status != 'running' AND run_id IN (${finished})`
+  ).run(params)
+  // Events, todos, plans and pending prompts go with their run.
+  db.prepare(`DELETE FROM agent_runs WHERE id IN (${finished})`).run(params)
+}
+
+/**
+ * Deletes a chat and its messages and run journal, and its own folder when it has one; a
+ * worktree its last chat leaves behind goes too.
  */
 export async function deleteConversation(
   db: Database.Database,
@@ -52,8 +75,11 @@ export async function deleteConversation(
   conversationId: string
 ): Promise<{ worktreeCleanup?: RemoveManagedWorktreeResult }> {
   const worktreeId = worktrees.worktreeIdFor(conversationId)
-  db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(conversationId)
-  db.prepare('DELETE FROM conversations WHERE id = ?').run(conversationId)
+  db.transaction(() => {
+    removeConversationRunHistory(db, conversationId)
+    db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(conversationId)
+    db.prepare('DELETE FROM conversations WHERE id = ?').run(conversationId)
+  })()
   try {
     removeChatFolder(conversationId)
   } catch (error) {
