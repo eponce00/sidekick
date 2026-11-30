@@ -337,6 +337,27 @@ function ChatPanel({
     attachments: attachedContext
   })
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  // `/compact`: summarizing this chat now, then what came of it for a few seconds.
+  const [compaction, setCompaction] = useState<{
+    conversationId: string
+    busy: boolean
+    message: string
+  } | null>(null)
+  useEffect(() => {
+    if (!compaction || compaction.busy) return
+    const timer = setTimeout(() => setCompaction(null), 8000)
+    return () => clearTimeout(timer)
+  }, [compaction])
+  const compactChat = (): void => {
+    if (!conversationId || compaction?.busy) return
+    const target = conversationId
+    setCompaction({ conversationId: target, busy: true, message: 'Summarizing the chat…' })
+    window.api.agentRuns
+      .compact(target)
+      .then((result) => result.message)
+      .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
+      .then((message) => setCompaction({ conversationId: target, busy: false, message }))
+  }
   // Places marked on this chat's browser pages. The main process holds them until a message
   // takes them, so the chips follow its list.
   const [browserMarks, setBrowserMarks] = useState<BrowserAnnotationAttachment[]>([])
@@ -2044,6 +2065,9 @@ function ChatPanel({
             )
         }}
         attachmentError={attachmentError}
+        compaction={compaction?.conversationId === conversationId ? compaction : null}
+        compactAvailable={Boolean(conversationId) && !isLoading && !compaction?.busy}
+        onCompact={compactChat}
         visionAvailable={visionAvailable}
         visionUnavailableReason={visionUnavailableReason}
         isLoading={isLoading}

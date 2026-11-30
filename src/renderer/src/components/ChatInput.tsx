@@ -172,6 +172,10 @@ interface ChatInputProps {
   browserMarks?: BrowserAnnotationAttachment[]
   onRemoveBrowserMark?: (id: string) => void
   attachmentError: string | null
+  /** Summarizing the chat for `/compact`, or what came of it. */
+  compaction?: { busy: boolean; message: string } | null
+  compactAvailable?: boolean
+  onCompact?: () => void
   visionAvailable: boolean
   visionUnavailableReason?: string
   isLoading: boolean
@@ -277,6 +281,9 @@ export function ChatInput({
   browserMarks = [],
   onRemoveBrowserMark,
   attachmentError,
+  compaction = null,
+  compactAvailable = false,
+  onCompact,
   visionAvailable,
   visionUnavailableReason,
   isLoading,
@@ -425,6 +432,18 @@ export function ChatInput({
         disabled: !goalAvailable && !goalArmed,
         run: onToggleGoal
       },
+      ...(onCompact
+        ? [
+            {
+              id: 'compact',
+              label: 'Summarize the chat',
+              hint: 'Compact the conversation so the next message starts from a summary',
+              keywords: 'compact summarize context',
+              disabled: !compactAvailable,
+              run: onCompact
+            }
+          ]
+        : []),
       {
         id: 'project',
         label: workspaceFolder ? 'Change project folder' : 'Open project folder',
@@ -460,8 +479,10 @@ export function ChatInput({
         : [])
     ],
     [
+      compactAvailable,
       goalArmed,
       goalAvailable,
+      onCompact,
       onToggleGoal,
       onOpenWorkspace,
       onOpenWorkspaceMemory,
@@ -791,6 +812,16 @@ export function ChatInput({
               <button type="button" onClick={onChooseModel}>
                 Choose model
               </button>
+            </div>
+          )}
+          {compaction && (
+            <div className="composer-editing-bar" role="status">
+              {compaction.busy ? (
+                <Loader2 size={13} className="icon-spin" aria-hidden="true" />
+              ) : (
+                <MessageSquareText size={13} aria-hidden="true" />
+              )}
+              <strong>{compaction.message}</strong>
             </div>
           )}
           {editingQueuedId ? (

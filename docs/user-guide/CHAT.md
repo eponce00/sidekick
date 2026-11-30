@@ -32,6 +32,10 @@
   A chat left alone for two minutes after a reply, close enough to that point that the next
   reply would summarize first, is summarized then instead, so your next message starts at once.
   This uses the model only while no other reply needs it, and steps aside when one does.
+  To summarize a chat yourself, type `/` and choose **Summarize the chat** (`/compact`), whatever
+  the context share and even with automatic compaction off. The next message starts from the
+  summary. A line above the message box shows the progress and then what came of it. It is
+  unavailable while a reply is running.
   When the latest tool results alone outgrow a small window and there is little earlier history,
   SideKick shortens those results instead, and a **Context fitted** row says how many.
 - **Waiting on you:** a conversation that needs an approval or an answer is marked in the sidebar,

@@ -189,6 +189,10 @@ interface AgentRunsAPI {
     input: import('../shared/agentRunApi').StartConversationAgentRunInput
   ) => Promise<import('../shared/agentRunApi').StartConversationAgentRunResult>
   stop: (runId: string) => Promise<{ stopped: boolean }>
+  /** Summarizes the chat now, as `/compact` does; refused while a reply is running. */
+  compact: (
+    conversationId: string
+  ) => Promise<import('../shared/agentRunApi').CompactConversationResult>
   /** Other agents writing in the folder this conversation works in. */
   workspaceOccupants: (
     conversationId: string
