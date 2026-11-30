@@ -871,7 +871,7 @@ function MessageItemInner({
       data-message-id={msg.id}
       role="article"
       aria-label={msg.role === 'user' ? 'You' : msg.role === 'agent' ? 'SideKick' : 'Notice'}
-      className={`message message-${msg.role}${msg.role === 'system' ? `message-notice message-notice-${msg.noticeTone || 'info'}` : ''} ${isEditing ? 'message-editing' : ''} ${isRewound ? 'message-rewound' : ''}`}
+      className={`message message-${msg.role} ${msg.role === 'system' ? `message-notice message-notice-${msg.noticeTone || 'info'}` : ''} ${isEditing ? 'message-editing' : ''} ${isRewound ? 'message-rewound' : ''}`}
       // Sending the edit replaces this part of the chat, so it steps back while the edit is open.
       aria-hidden={isRewound || undefined}
     >
