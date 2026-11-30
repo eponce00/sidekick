@@ -428,9 +428,7 @@ function App(): React.JSX.Element {
   const {
     currentConversationIdRef,
     currentConversationBusy: isAgentBusy,
-    mountedConversationIds,
-    conversationPanelKeys,
-    draftPanelKey,
+    panels: conversationPanels,
     onBusyStateChange: handleConversationBusyStateChange,
     claimDraftPanel,
     forgetPanel,
@@ -1596,14 +1594,14 @@ function App(): React.JSX.Element {
               : undefined
           }
         >
-          {!currentConversationId && renderConversationPanel(null, draftPanelKey, true)}
-          {mountedConversationIds.map((id) => {
-            const conversation = conversations.find((candidate) => candidate.id === id)
+          {conversationPanels.map(({ key, conversationId }) => {
+            if (!conversationId) return renderConversationPanel(null, key, true)
+            const conversation = conversations.find((candidate) => candidate.id === conversationId)
             if (!conversation) return null
             return renderConversationPanel(
               conversation,
-              conversationPanelKeys[id] ?? `conversation:${id}`,
-              currentConversationId === id
+              key,
+              currentConversationId === conversationId
             )
           })}
         </div>

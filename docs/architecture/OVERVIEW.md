@@ -575,6 +575,10 @@ sidebar, the taskbar and Dock badge, the tray, and attention notifications all r
 `sessions:statuses` and `sessions:changed`; the renderer's panel registry only decides which
 panels stay mounted.
 
+A chat panel shows one chat for as long as it is mounted. The registry lists every panel to mount
+as one keyed list, so the new-chat panel is kept as its chat when a first message or an attached
+file saves it: the panel that started the first run is the one that follows it.
+
 ### Plan mode
 
 Plan mode is an orthogonal phase inside the same conversation run. `AgentPlanService` persists the

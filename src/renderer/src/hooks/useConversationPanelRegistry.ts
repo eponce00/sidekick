@@ -3,6 +3,14 @@ import type { Conversation } from '../types/app.types'
 
 const RUN_RELEASE_DELAY_MS = 150
 
+const newDraftPanelKey = (): string => `draft:${crypto.randomUUID()}`
+
+/** One chat panel to render; the new-chat panel has no conversation yet. */
+export interface ConversationPanel {
+  key: string
+  conversationId: string | null
+}
+
 /**
  * Which chat panels stay mounted. Whether a chat is running is the main process's status
  * service's to say; a panel's own busy flag only keeps its controller alive while it streams.
@@ -10,10 +18,13 @@ const RUN_RELEASE_DELAY_MS = 150
 export interface ConversationPanelRegistry {
   currentConversationIdRef: React.MutableRefObject<string | null>
   currentConversationBusy: boolean
-  mountedConversationIds: string[]
-  conversationPanelKeys: Readonly<Record<string, string>>
-  draftPanelKey: string
+  /**
+   * Every panel to mount, to be rendered as one keyed list: a panel whose key stays in the list
+   * is kept, which is how the new-chat panel lives on as its chat once that is saved.
+   */
+  panels: ConversationPanel[]
   onBusyStateChange: (conversationId: string | null, busy: boolean) => void
+  /** The chat the new-chat panel just saved takes that panel; the next new chat gets another. */
   claimDraftPanel: (conversationId: string) => void
   forgetPanel: (conversationId: string) => void
   resetPanels: () => void
@@ -29,8 +40,9 @@ export function useConversationPanelRegistry(
   currentConversationId: string | null
 ): ConversationPanelRegistry {
   const [busyConversationIds, setBusyConversationIds] = useState<Set<string>>(() => new Set())
-  const [conversationPanelKeys, setConversationPanelKeys] = useState<Record<string, string>>({})
-  const [draftPanelKey, setDraftPanelKey] = useState(() => `draft:${crypto.randomUUID()}`)
+  const [panelKeys, setPanelKeys] = useState<{ draft: string; claimed: Record<string, string> }>(
+    () => ({ draft: newDraftPanelKey(), claimed: {} })
+  )
   const releaseTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const currentConversationIdRef = useRef<string | null>(currentConversationId)
   const unmountedRef = useRef(false)
@@ -68,13 +80,14 @@ export function useConversationPanelRegistry(
     releaseTimersRef.current.set(conversationId, timer)
   }, [])
 
-  const claimDraftPanel = useCallback(
-    (conversationId: string): void => {
-      setConversationPanelKeys((current) => ({ ...current, [conversationId]: draftPanelKey }))
-      setDraftPanelKey(`draft:${crypto.randomUUID()}`)
-    },
-    [draftPanelKey]
-  )
+  // One update, from the keys as they are then: a panel's callbacks outlive the render they were
+  // made in, and a key handed out twice would mount two panels as one.
+  const claimDraftPanel = useCallback((conversationId: string): void => {
+    setPanelKeys((current) => ({
+      draft: newDraftPanelKey(),
+      claimed: { ...current.claimed, [conversationId]: current.draft }
+    }))
+  }, [])
 
   const forgetPanel = useCallback((conversationId: string): void => {
     const pendingRelease = releaseTimersRef.current.get(conversationId)
@@ -86,11 +99,11 @@ export function useConversationPanelRegistry(
       next.delete(conversationId)
       return next
     })
-    setConversationPanelKeys((current) => {
-      if (!(conversationId in current)) return current
-      const next = { ...current }
-      delete next[conversationId]
-      return next
+    setPanelKeys((current) => {
+      if (!(conversationId in current.claimed)) return current
+      const claimed = { ...current.claimed }
+      delete claimed[conversationId]
+      return { ...current, claimed }
     })
   }, [])
 
@@ -98,7 +111,7 @@ export function useConversationPanelRegistry(
     for (const timer of releaseTimersRef.current.values()) clearTimeout(timer)
     releaseTimersRef.current.clear()
     setBusyConversationIds(new Set())
-    setConversationPanelKeys({})
+    setPanelKeys((current) => ({ ...current, claimed: {} }))
   }, [])
 
   useEffect(() => {
@@ -111,7 +124,7 @@ export function useConversationPanelRegistry(
     }
   }, [])
 
-  const mountedConversationIds = useMemo(() => {
+  const panels = useMemo(() => {
     const knownIds = new Set(conversations.map(({ id }) => id))
     const ids: string[] = []
     if (currentConversationId && knownIds.has(currentConversationId))
@@ -119,17 +132,21 @@ export function useConversationPanelRegistry(
     for (const id of busyConversationIds) {
       if (knownIds.has(id) && !ids.includes(id)) ids.push(id)
     }
-    return ids
-  }, [busyConversationIds, conversations, currentConversationId])
+    const mounted: ConversationPanel[] = ids.map((id) => ({
+      key: panelKeys.claimed[id] ?? `conversation:${id}`,
+      conversationId: id
+    }))
+    return currentConversationId
+      ? mounted
+      : [{ key: panelKeys.draft, conversationId: null }, ...mounted]
+  }, [busyConversationIds, conversations, currentConversationId, panelKeys])
 
   return {
     currentConversationIdRef,
     currentConversationBusy: Boolean(
       currentConversationId && busyConversationIds.has(currentConversationId)
     ),
-    mountedConversationIds,
-    conversationPanelKeys,
-    draftPanelKey,
+    panels,
     onBusyStateChange,
     claimDraftPanel,
     forgetPanel,

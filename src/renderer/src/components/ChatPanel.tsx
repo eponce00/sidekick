@@ -89,12 +89,7 @@ import {
   type ReviewCommentInput
 } from '../../../shared/messageContextAttachments'
 import { fileToMessageImage } from '../utils/messageImageAttachments'
-import {
-  NEW_CHAT_DRAFT_KEY,
-  deleteComposerDraft,
-  loadComposerDraft,
-  saveComposerDraft
-} from '../services/composerDrafts'
+import { loadComposerDraft } from '../services/composerDrafts'
 import { composerDraftKey, useComposerDraft } from '../hooks/useComposerDraft'
 import { ReviewCommentSinkContext } from '../hooks/useReviewCommentSink'
 import { SubAgentNavigation, type SubAgentTarget } from './subAgentNavigation'
@@ -302,12 +297,6 @@ function ChatPanel({
   // A sub-agent opened from its row covers the chat until Back or Esc.
   const [openSubAgent, setOpenSubAgent] = useState<SubAgentTarget | null>(null)
   const closeSubAgent = useCallback(() => setOpenSubAgent(null), [])
-  const [subAgentConversationId, setSubAgentConversationId] = useState(conversationId)
-  if (subAgentConversationId !== conversationId) {
-    // Another chat has no view of this one's sub-agent.
-    setSubAgentConversationId(conversationId)
-    setOpenSubAgent(null)
-  }
   // The context meter follows what is on screen: an open sub-agent reports its own.
   const reportSubAgentContext = useCallback(
     (tokens: number) => tokenCountUpdateRef.current?.(tokens, selectedContextLength),
@@ -331,7 +320,9 @@ function ChatPanel({
       latestUsage?.contextLength
     )
   }, [messages, openSubAgent, selectedContextLength])
-  // A chat's panel mounts when it is opened, so what was left unsent there is restored once.
+  // A panel shows one chat for as long as it is mounted: it mounts when the chat is opened, so
+  // what was left unsent there is restored once, and a new chat's panel stays as that chat once
+  // it is saved. Nothing here has to clear one chat's state for another.
   const [initialDraft] = useState(() => loadComposerDraft(composerDraftKey(conversationId)))
   const [inputValue, setInputValue] = useState(initialDraft.text)
   const [attachedImages, setAttachedImages] = useState<MessageImageAttachment[]>(
@@ -729,22 +720,6 @@ function ChatPanel({
     }
   }, [workspaceFolder])
 
-  const attachmentsConversationIdRef = useRef(conversationId)
-  useEffect(() => {
-    // The restored draft's attachments belong to this conversation; only a
-    // later switch clears them.
-    if (attachmentsConversationIdRef.current === conversationId) return
-    attachmentsConversationIdRef.current = conversationId
-    // Clear conversation-local presentation state. Prompt admissions reload from durable storage.
-    artifactResultsRef.current.clear()
-    setAttachedImages([])
-    setAttachedContext([])
-    setAttachmentError(null)
-    setNextRunMode('conversation')
-    // Arming belongs to the conversation it was chosen in.
-    setGoalArmed(false)
-  }, [conversationId])
-
   // Simple handler to track artifact render results (called by Artifact components).
   // Stable, so markdown fragments that receive it are not re-rendered on every
   // update of the streaming reply.
@@ -840,27 +815,16 @@ function ChatPanel({
   }
 
   // A queued message sent while it was being edited leaves edit mode; its new words stay in the
-  // box to send. Another chat ends the edit as well.
-  const editedQueueChatRef = useRef(conversationId)
+  // box to send.
   useEffect(() => {
-    if (!editingQueuedId) {
-      editedQueueChatRef.current = conversationId
-      return
-    }
+    if (!editingQueuedId) return
     const stillQueued =
       messageQueue.some((item) => item.id === editingQueuedId) ||
       pivotPending?.id === editingQueuedId
-    if (stillQueued && editedQueueChatRef.current === conversationId) return
+    if (stillQueued) return
     editStashRef.current = null
     setEditingQueuedId(null)
-  }, [editingQueuedId, messageQueue, pivotPending, conversationId])
-
-  // Another chat ends dictation, so the microphone never follows the user elsewhere.
-  const dictatedInRef = useRef(conversationId)
-  useEffect(() => {
-    if (dictatedInRef.current !== conversationId) endDictation()
-    dictatedInRef.current = conversationId
-  }, [conversationId])
+  }, [editingQueuedId, messageQueue, pivotPending])
 
   // Auto-focus input when conversation changes or loading completes
   useAutoFocus(inputRef, isLoading, false, conversationId)
@@ -978,6 +942,11 @@ function ChatPanel({
     void resolveInteraction(decisionId, { approved: false })
   }
 
+  // A queued message is sent by the function that sent the one before it, which still sees the
+  // title the chat had then.
+  const conversationTitleRef = useRef(conversationTitle)
+  conversationTitleRef.current = conversationTitle
+
   const streamAgentResponse = async (
     baseMessages: Message[],
     activeConversationId: string,
@@ -1016,7 +985,8 @@ function ChatPanel({
 
     const assistantMessageId = crypto.randomUUID()
     const shouldGenerateTitle = Boolean(
-      titleBaseMessage && (isNewConversation || isPlaceholderConversationTitle(conversationTitle))
+      titleBaseMessage &&
+      (isNewConversation || isPlaceholderConversationTitle(conversationTitleRef.current))
     )
     if (shouldGenerateTitle && titleBaseMessage) {
       const titlePrompt = conversationTitlePrompt(titleBaseMessage)
@@ -1138,7 +1108,10 @@ function ChatPanel({
         }, 50)
       } else if (completed && !failed && !leftRunningReply) {
         // A failed run is announced by the attention alert, which says what went wrong.
-        onResponseComplete?.(conversationId, 'Response complete. Ready for your next message.')
+        onResponseComplete?.(
+          activeConversationId,
+          'Response complete. Ready for your next message.'
+        )
       }
     }
   }
@@ -1505,8 +1478,7 @@ function ChatPanel({
 
   /**
    * Adds what `attach` saves in this chat's folder. A chat not saved yet is saved first, as sending
-   * would, to have one. Its panel is mounted anew when it opens, so what the box holds goes into
-   * the chat's stored draft, where the new panel finds it.
+   * would, to have one; this panel stays as that chat, with what the box holds.
    */
   const attachInChatFolder = async (
     missing: string,
@@ -1516,28 +1488,17 @@ function ChatPanel({
     ) => Promise<{ ok: boolean; attachments: ProjectContextAttachment[]; error?: string }>
   ): Promise<void> => {
     let folder = filesFolder
-    let created: { id: string; title: string } | null = null
     if (!folder && !conversationId && !workspaceFolder) {
       const title = 'New chat'
-      created = { id: (await window.api.conversations.create(title, null, 'fallback')).id, title }
+      const created = await window.api.conversations.create(title, null, 'fallback')
+      skipNextLoadRef.current = true
+      onConversationCreated(created.id, title)
       const context = await window.api.projects.getConversationContext(created.id)
       folder = context.chatFolder ? context.workspaceRoot : null
     }
-    try {
-      const result = folder ? await attach(folder) : { ok: false, attachments: [], error: missing }
-      if (result.ok) addAttachedFiles(result.attachments)
-      else setAttachmentError(result.error || failed)
-    } finally {
-      if (created) {
-        saveComposerDraft(composerDraftKey(created.id), {
-          text: inputRef.current?.value ?? '',
-          images: attachedImagesRef.current,
-          attachments: attachedContextRef.current
-        })
-        deleteComposerDraft(NEW_CHAT_DRAFT_KEY)
-        onConversationCreated(created.id, created.title)
-      }
-    }
+    const result = folder ? await attach(folder) : { ok: false, attachments: [], error: missing }
+    if (result.ok) addAttachedFiles(result.attachments)
+    else setAttachmentError(result.error || failed)
   }
 
   const addContextAttachments = (): Promise<void> =>
