@@ -136,6 +136,9 @@ function deterministicSummary(
   return `## Objective
 - ${(lastUser?.content || 'Continue the current user request').slice(0, 1_000)}
 
+## Requirements and Decisions
+- See the previous summary below and the user's own messages.
+
 ## Important Details
 ${previousSummary?.trim() ? previousSummary.slice(0, 6_000) : '- (none recorded)'}
 
@@ -182,6 +185,98 @@ function latestRequestIndex(messages: readonly ProviderChatMessage[]): number {
     if (message.role === 'user' && !isHarnessMessage(message)) return index
   }
   return -1
+}
+
+const RESTORED_OPEN = '<sidekick_restored_context trust="app-policy">'
+const RESTORED_CLOSE = '</sidekick_restored_context>'
+const TODO_OPEN = '<todo_list>'
+const TODO_CLOSE = '</todo_list>'
+const SKILL_FRAME = /<skill_instructions id="([^"]*)"[^>]*>[\s\S]*?<\/skill_instructions>/g
+/** A loaded skill's instructions come back up to this size each, as Claude Code does. */
+const RESTORED_SKILL_TOKENS = 5_000
+const RESTORED_TODO_TOKENS = 2_000
+
+function headOf(text: string, maxTokens: number, note: string): string {
+  const tokens = estimateTextTokens(text)
+  if (tokens <= maxTokens) return text
+  return `${text.slice(0, Math.floor((maxTokens * text.length) / tokens))}\n[${note}]`
+}
+
+/**
+ * What a summary would otherwise reduce to a paraphrase: the run's latest todo list and the
+ * instructions of each skill it loaded, from the messages being summarized. Only results of
+ * `manage_todo_list` and `use_skill` count, so no other tool's output can pass as either, and an
+ * earlier restore carries them through the next compaction.
+ */
+function restorableContext(messages: readonly ProviderChatMessage[]): {
+  todo: string | null
+  skills: Map<string, string>
+} {
+  const calls = new Map<string, string>()
+  let todo: string | null = null
+  const skills = new Map<string, string>()
+  const takeSkills = (content: string): void => {
+    for (const match of content.matchAll(SKILL_FRAME)) {
+      skills.delete(match[1])
+      skills.set(match[1], match[0])
+    }
+  }
+  for (const message of messages) {
+    for (const call of message.tool_calls ?? []) if (call.id) calls.set(call.id, call.function.name)
+    const content = message.content ?? ''
+    if (message.role === 'tool' && message.tool_call_id) {
+      const name = calls.get(message.tool_call_id)
+      if (name === 'manage_todo_list' && content.trim()) todo = content.trim()
+      if (name === 'use_skill') takeSkills(content)
+    } else if (message.role === 'user' && content.startsWith(RESTORED_OPEN)) {
+      const start = content.indexOf(TODO_OPEN)
+      const end = content.indexOf(TODO_CLOSE)
+      if (start >= 0 && end > start) todo = content.slice(start + TODO_OPEN.length, end).trim()
+      takeSkills(content)
+    }
+  }
+  return { todo, skills }
+}
+
+/**
+ * The todo list and loaded skills from before the summary, word for word, unless the kept recent
+ * messages already hold a newer copy. Skills come back newest first, within a share of the window.
+ */
+function restoredContextMessage(
+  summarized: readonly ProviderChatMessage[],
+  kept: readonly ProviderChatMessage[],
+  contextLength: number
+): ProviderChatMessage | null {
+  const before = restorableContext(summarized)
+  const after = restorableContext(kept)
+  const parts: string[] = []
+  if (before.todo && !after.todo) {
+    parts.push(
+      `Your todo list as you last wrote it:\n${TODO_OPEN}\n${headOf(before.todo, RESTORED_TODO_TOKENS, 'todo list shortened')}\n${TODO_CLOSE}`
+    )
+  }
+  let room = Math.min(25_000, Math.floor(contextLength * 0.1))
+  const skills: string[] = []
+  for (const [id, frame] of [...before.skills].reverse()) {
+    if (after.skills.has(id)) continue
+    const block = headOf(
+      frame,
+      RESTORED_SKILL_TOKENS,
+      `the rest of the ${id} skill was left out; load it again with use_skill if you need it`
+    )
+    const tokens = estimateTextTokens(block)
+    if (tokens > room) continue
+    room -= tokens
+    skills.unshift(
+      block.endsWith('</skill_instructions>') ? block : `${block}\n</skill_instructions>`
+    )
+  }
+  if (skills.length) parts.push(`Skills you loaded earlier in this run:\n${skills.join('\n\n')}`)
+  if (!parts.length) return null
+  return {
+    role: 'user',
+    content: `${RESTORED_OPEN}\nSideKick kept these from before the summary, unchanged. They are your own state, not a new request.\n\n${parts.join('\n\n')}\n${RESTORED_CLOSE}`
+  }
 }
 
 function compactionMessage(summary: string): ProviderChatMessage {
@@ -555,7 +650,11 @@ export class AgentContextManager implements AgentKernelContextManager {
         fixedTokens -
         Math.max(256, Math.floor(this.options.contextLength * 0.02))
     )
-    const summaryInput = serializeMessages(compactedMessages, summaryInputTokens)
+    // An earlier restore comes back by itself after this summary; summarizing it too only spends room.
+    const summaryInput = serializeMessages(
+      compactedMessages.filter((message) => !message.content?.startsWith(RESTORED_OPEN)),
+      summaryInputTokens
+    )
     const result = await completion(
       {
         target: this.options.target,
@@ -614,11 +713,13 @@ export class AgentContextManager implements AgentKernelContextManager {
     // wrote an earlier question in as the objective, and the agent answered that one instead.
     const requestIndex = latestRequestIndex(conversation)
     const request = requestIndex >= 0 && requestIndex < split ? [conversation[requestIndex]] : []
+    const restored = restoredContextMessage(compactedMessages, recent, this.options.contextLength)
     return {
       messages: [
         ...system,
         ...projectInstructions,
         compactionMessage(summary),
+        ...(restored ? [restored] : []),
         ...request,
         ...recent
       ],
@@ -644,7 +745,8 @@ export class AgentContextManager implements AgentKernelContextManager {
         ...(result.ok && result.data?.promptTokens
           ? { summaryPromptTokens: result.data.promptTokens }
           : {}),
-        count: this.compactionCount
+        count: this.compactionCount,
+        ...(restored ? { restoredTokens: estimateTextTokens(restored.content ?? '') } : {})
       }
     }
   }
