@@ -127,7 +127,7 @@ export function ChatModelPicker({
         aria-label={
           titleOverride ||
           (display
-            ? `${display.fullName} · ${display.fullId}`
+            ? `Model: ${display.fullName}${reasoning ? `, reasoning ${REASONING_LEVEL_LABELS[reasoning.level]}` : ''}. Change model`
             : unavailableName
               ? `${unavailableName} is no longer available. Choose another model`
               : disabled

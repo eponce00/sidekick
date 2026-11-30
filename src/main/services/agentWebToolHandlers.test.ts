@@ -145,6 +145,15 @@ describe('agent web page fetches', () => {
     expect(pageFetchFailure('Fetch: down', page({ error: 'socket hang up' }))?.error).toMatchObject(
       { code: 'transient', retryable: true }
     )
+    expect(
+      pageFetchFailure('Fetch: gone', page({ error: 'Request failed with status code 404' }))?.error
+    ).toMatchObject({ code: 'not_found', retryable: false })
+    expect(
+      pageFetchFailure(
+        'Fetch: pdf',
+        page({ error: 'Unsupported page content type: application/pdf' })
+      )?.error?.recovery
+    ).toContain('download it into the project')
     expect(pageFetchFailure('Fetch: ok', page({ success: true, content: 'Hi' }))).toBeNull()
     expect(
       pageFetchFailure('Fetch: router', page({ error: 'Not allowed', refused: true }))?.error

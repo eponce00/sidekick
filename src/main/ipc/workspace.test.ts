@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join, relative } from 'path'
-import type { WorkspaceMutationAuthorization } from '../../shared/types'
 
 type RegisteredHandler = (...args: unknown[]) => unknown
 
 const {
   handlers,
   workspaceState,
+  authorize,
   consume,
   trashItem,
   openPath,
@@ -22,6 +22,7 @@ const {
 } = vi.hoisted(() => ({
   handlers: new Map<string, RegisteredHandler>(),
   workspaceState: { root: '' },
+  authorize: vi.fn(),
   consume: vi.fn(),
   trashItem: vi.fn(),
   openPath: vi.fn(),
@@ -105,7 +106,7 @@ vi.mock('../services/workspaceRules', () => ({
   resetWorkspaceInstructionScope: vi.fn(),
   clearWorkspaceInstructionScope: vi.fn()
 }))
-vi.mock('../services/permissionBroker', () => ({ permissionBroker: { consume } }))
+vi.mock('../services/permissionBroker', () => ({ permissionBroker: { authorize, consume } }))
 vi.mock('../services/externalOpeners', () => ({
   discoverExternalOpeners: vi.fn().mockResolvedValue([
     {
@@ -124,8 +125,7 @@ import { registerWorkspaceHandlers } from './workspace'
 type TrashFileHandler = (
   event: unknown,
   passedRoot: string,
-  filePath: string,
-  authorization: WorkspaceMutationAuthorization
+  filePath: string
 ) => Promise<{ ok: boolean; error?: string }>
 
 type ReadFileHandler = (
@@ -137,6 +137,7 @@ type ReadFileHandler = (
 describe('workspace file IPC', () => {
   beforeEach(async () => {
     handlers.clear()
+    authorize.mockReset().mockResolvedValue({ approved: true, token: 'approved' })
     consume.mockReset()
     trashItem.mockReset()
     openPath.mockReset().mockResolvedValue('')
@@ -175,17 +176,55 @@ describe('workspace file IPC', () => {
 
   it('moves a folder to the trash but never the project folder or Git’s own', async () => {
     const handler = handlers.get('workspace:trashFile') as TrashFileHandler
-    const authorization = { requestedAccess: 'auto' as const, authorizationToken: 'authorized' }
+    await mkdir(join(workspaceState.root, 'notes'))
+    await mkdir(join(workspaceState.root, '.git', 'hooks'), { recursive: true })
 
-    expect(await handler({}, workspaceState.root, 'notes', authorization)).toEqual({ ok: true })
+    expect(await handler({}, workspaceState.root, 'notes')).toEqual({ ok: true })
     expect(trashItem).toHaveBeenLastCalledWith(join(workspaceState.root, 'notes'))
 
     vi.mocked(trashItem).mockClear()
-    for (const refused of ['', '.', '.git', '.git/hooks', 'vendor/lib/.git']) {
-      const result = await handler({}, workspaceState.root, refused, authorization)
+    for (const refused of ['', '.', '.git', '.git/hooks', '.GIT', 'vendor/lib/.Git']) {
+      const result = await handler({}, workspaceState.root, refused)
       expect(result.ok, refused).toBe(false)
     }
     expect(trashItem).not.toHaveBeenCalled()
+  })
+
+  it('asks about the path on disk at full strength, whatever the window asks for', async () => {
+    const handler = handlers.get('workspace:trashFile') as TrashFileHandler
+    await writeFile(join(workspaceState.root, 'draft.md'), 'draft', 'utf8')
+    const sender = {}
+    authorize.mockResolvedValueOnce({ approved: false })
+
+    expect((await handler({ sender }, workspaceState.root, 'draft.md')).ok).toBe(false)
+    expect(authorize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestedAccess: 'confirm',
+        details: expect.objectContaining({ filePath: join(workspaceState.root, 'draft.md') })
+      }),
+      sender
+    )
+    expect(trashItem).not.toHaveBeenCalled()
+  })
+
+  it('refuses a path through a link out of the project', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'sidekick-outside-workspace-'))
+    try {
+      await writeFile(join(outside, 'kept.txt'), 'kept', 'utf8')
+      await symlink(
+        outside,
+        join(workspaceState.root, 'outside-link'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      )
+      const handler = handlers.get('workspace:trashFile') as TrashFileHandler
+      for (const refused of ['outside-link/kept.txt', 'outside-link']) {
+        expect((await handler({}, workspaceState.root, refused)).ok, refused).toBe(false)
+      }
+      expect(authorize).not.toHaveBeenCalled()
+      expect(trashItem).not.toHaveBeenCalled()
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
   })
 
   it('counts what a folder holds before it goes to the trash', async () => {

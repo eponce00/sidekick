@@ -14,11 +14,13 @@ export interface KeyChord {
 }
 
 /** Where a shortcut works. */
-export type ShortcutScope = 'app' | 'composer'
+export type ShortcutScope = 'app' | 'composer' | 'running-reply'
 
 export const SHORTCUT_SCOPE_LABELS: Record<ShortcutScope, string> = {
   app: 'Anywhere in SideKick',
-  composer: 'In the message box'
+  composer: 'In the message box',
+  // Esc closes a menu first, so the same key can also stop a reply once nothing is open.
+  'running-reply': 'In the message box, while a reply is running'
 }
 
 export const CONVERSATION_JUMP_COUNT = 9
@@ -34,6 +36,9 @@ export type ShortcutId =
   | 'previous-conversation'
   | 'next-conversation'
   | 'toggle-voice'
+  | 'toggle-sidebar'
+  | 'focus-composer'
+  | 'stop-reply'
   | 'paste-plain-text'
   | 'send-message'
   | 'new-line'
@@ -112,6 +117,25 @@ export const KEYBOARD_SHORTCUTS: readonly KeyboardShortcut[] = [
     scope: 'app',
     keys: { macos: { alt: true, code: 'Space' }, other: { ctrl: true, code: 'Space' } },
     handledBy: 'voice'
+  },
+  {
+    id: 'toggle-sidebar',
+    description: 'Show or hide the sidebar',
+    scope: 'app',
+    keys: { mod: true, code: 'KeyB' }
+  },
+  {
+    id: 'focus-composer',
+    description: 'Go to the message box',
+    scope: 'app',
+    keys: { mod: true, code: 'KeyL' }
+  },
+  {
+    id: 'stop-reply',
+    description: 'Stop the reply that is running',
+    scope: 'running-reply',
+    keys: { code: 'Escape' },
+    handledBy: 'composer'
   },
   {
     id: 'paste-plain-text',

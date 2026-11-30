@@ -9,12 +9,11 @@ import {
   type OpenDialogOptions,
   type MenuItemConstructorOptions
 } from 'electron'
-import { basename, isAbsolute, join } from 'path'
+import { basename, isAbsolute, relative } from 'path'
 import { getStore } from './state'
 import {
   getStoredWorkspace,
   resolveKnownWorkspace,
-  assertInsideWorkspace,
   rememberPickedFolder,
   setStoredWorkspace
 } from './workspaceUtils'
@@ -31,7 +30,6 @@ import {
   resolveWorkspaceInstructionsForPath
 } from '../services/workspaceRules'
 import { workspacePermissionOperation } from '../../shared/permissions'
-import type { WorkspaceMutationAuthorization } from '../../shared/types'
 import { permissionBroker } from '../services/permissionBroker'
 import {
   locateWorkspacePath,
@@ -354,39 +352,34 @@ export function registerWorkspaceHandlers(): void {
   )
 
   // Workspace: move a user-selected file or folder to the system Trash / Recycle Bin.
-  ipcMain.handle(
-    'workspace:trashFile',
-    async (
-      _,
-      passedRoot: string,
-      filePath: string,
-      authorization: WorkspaceMutationAuthorization
-    ) => {
-      try {
-        permissionBroker.consume(
-          authorization?.authorizationToken,
-          workspacePermissionOperation(
-            'delete',
-            filePath,
-            undefined,
-            authorization?.requestedAccess ?? 'confirm'
-          )
-        )
-        const workspaceRoot = resolveKnownWorkspace(passedRoot)
-        if (typeof filePath !== 'string') throw new Error('Invalid file path')
-        const located = locateWorkspacePath(workspaceRoot, filePath)
-        const fullPath = join(located.root, located.path)
-        assertInsideWorkspace(fullPath, located.root)
-        // Each project folder is a root of its own, which never goes to the bin from here.
-        const refusal = trashRefusal(located.path)
-        if (refusal) throw new Error(refusal)
-        await shell.trashItem(fullPath)
-        return { ok: true }
-      } catch (err) {
-        return { ok: false, error: (err as Error).message }
+  ipcMain.handle('workspace:trashFile', async (event, passedRoot: string, filePath: string) => {
+    try {
+      const workspaceRoot = resolveKnownWorkspace(passedRoot)
+      if (typeof filePath !== 'string') throw new Error('Invalid file path')
+      const located = locateWorkspacePath(workspaceRoot, filePath)
+      // Links are followed, so the path must stay inside its project folder on disk too.
+      const fullPath = await resolveSecureWorkspacePath(workspaceRoot, filePath)
+      const [realRoot, realPath] = await Promise.all([
+        fs.realpath(located.root),
+        fs.realpath(fullPath)
+      ])
+      // Each project folder is a root of its own, which never goes to the bin from here. The
+      // name on disk is checked too, as Windows answers to other spellings of a folder's name.
+      const refusal = trashRefusal(located.path) ?? trashRefusal(relative(realRoot, realPath))
+      if (refusal) throw new Error(refusal)
+      // SideKick, not the window, decides whether this asks, and the question names the path.
+      const operation = workspacePermissionOperation('delete', fullPath, undefined, 'confirm')
+      const authorization = await permissionBroker.authorize(operation, event.sender)
+      if (!authorization.approved || !authorization.token) {
+        return { ok: false, error: 'Moving it to the trash was not approved.' }
       }
+      permissionBroker.consume(authorization.token, operation)
+      await shell.trashItem(fullPath)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
     }
-  )
+  })
 
   const resolveShellTarget = async (
     requestedPath: string,
