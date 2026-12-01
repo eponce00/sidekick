@@ -39,12 +39,10 @@ const VIRTUAL_ADAPTER =
   /vEthernet|VirtualBox|VMware|Hyper-V|WSL|docker|vboxnet|utun|tailscale|zerotier|bridge|veth|virbr|Loopback/i
 
 /**
- * The address phones on the same Wi-Fi reach this computer at: a private IPv4 address of a real
- * network adapter, preferring Wi-Fi, then wired, then the rest.
+ * The addresses phones on the same Wi-Fi can reach this computer at: private IPv4 addresses of
+ * real network adapters, Wi-Fi first, then wired, then the rest.
  */
-export function pickLocalNetworkAddress(
-  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>
-): string | null {
+export function localNetworkAddresses(interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): string[] {
   const candidates = Object.entries(interfaces).flatMap(([name, infos]) =>
     (infos ?? [])
       .filter(
@@ -60,7 +58,14 @@ export function pickLocalNetworkAddress(
   const rank = (name: string): number =>
     /wi-?fi|wlan|wireless|^en0$/i.test(name) ? 0 : /ethernet|^eth|^en\d/i.test(name) ? 1 : 2
   candidates.sort((left, right) => rank(left.name) - rank(right.name))
-  return candidates[0]?.address ?? null
+  return candidates.map((candidate) => candidate.address)
+}
+
+/** The address phones are told to use: the first of `localNetworkAddresses`. */
+export function pickLocalNetworkAddress(
+  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>
+): string | null {
+  return localNetworkAddresses(interfaces)[0] ?? null
 }
 
 /**
