@@ -164,6 +164,14 @@ describe('a compaction during a conversation run', () => {
     )
   })
 
+  it('marks the request the run answers as where its work begins, and no earlier one', async () => {
+    const { db } = chat()
+    const { kernelInput } = await prepare(db, 'marked')
+    expect(
+      kernelInput.messages.filter((message) => message.startsRun).map(({ content }) => content)
+    ).toEqual(['REQUEST: carry on with the notes.'])
+  })
+
   it('keeps the project instructions word for word, without moving its anchor', async () => {
     summarizes()
     const { db } = chat('PROJECT-RULE: run the tests before shipping.')

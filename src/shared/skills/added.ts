@@ -12,6 +12,8 @@ export interface AddedSkill {
   source: AddedSkillSource
   /** The skill's own folder, which the paths in its instructions are relative to. */
   directory: string
+  /** The project folder a project skill was found in, which its file must stay inside. */
+  projectRoot?: string
   /** Set when a built-in or personal skill of the same name is used instead of this one. */
   hiddenBy?: 'built-in' | 'personal'
 }
@@ -19,12 +21,13 @@ export interface AddedSkill {
 /** Folders under the home folder, and under each project folder, that hold skills. */
 export const SKILL_FOLDERS = ['.agents/skills', '.claude/skills'] as const
 
-const INSTRUCTION_FRAME_TAG =
-  /<(\s*\/?\s*(?:skill[_-]instructions|project[_-]instructions|system[_-]reminder)\b)/gi
+/** SideKick's own tags: the instruction frames, its `<sidekick_…>` blocks and its summaries. */
+const SIDEKICK_FRAME_TAG =
+  /<(\s*\/?\s*(?:(?:skill[_-]instructions|project[_-]instructions|system[_-]reminder|historical[_-]context)\b|sidekick[_-]))/gi
 
 /** Keeps a skill's own text from closing its frame, or opening one SideKick writes. */
 export function neutralizeSkillFrames(content: string): string {
-  return content.replace(INSTRUCTION_FRAME_TAG, '&lt;$1')
+  return content.replace(SIDEKICK_FRAME_TAG, '&lt;$1')
 }
 
 /**

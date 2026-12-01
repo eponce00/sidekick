@@ -39,6 +39,8 @@ export interface ProviderChatMessage {
   tool_calls?: ProviderToolCall[]
   tool_call_id?: string
   thinking_blocks?: ProviderThinkingBlock[]
+  /** The request that started the current run, where its own work begins. Never sent to a model. */
+  startsRun?: boolean
 }
 
 export interface ProviderTarget {

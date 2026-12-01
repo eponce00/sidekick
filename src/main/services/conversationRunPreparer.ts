@@ -1082,9 +1082,17 @@ export class ConversationRunPreparer {
         ? { ...entry, messages: entry.messages.slice(priorCompaction.replyMessagesCovered) }
         : entry
     )
+    // The request this run answers marks where its own work begins, so a summary brings back only
+    // this run's todo list: never one an earlier run wrote, even a run stopped or failed partway.
+    // A message steered in while the run works, or a note SideKick adds, is not marked.
+    const latestUserMessage = [...rows].reverse().find((row) => row.role === 'user') ?? null
     const messages: ProviderChatMessage[] = [
       ...promptPrefix,
-      ...historyRows.flatMap((entry) => entry.messages)
+      ...historyRows.flatMap((entry) =>
+        entry.row.id === latestUserMessage?.id
+          ? entry.messages.map((message) => ({ ...message, startsRun: true }))
+          : entry.messages
+      )
     ]
     if (goal && projected.at(-1)?.role === 'agent') {
       messages.push({ role: 'user', content: goalContinuation(goal) })
@@ -1226,7 +1234,6 @@ export class ConversationRunPreparer {
       systemPrompt,
       ...(revision ? { revision } : {})
     })
-    const latestUserMessage = [...rows].reverse().find((row) => row.role === 'user') ?? null
     return {
       workspaceRoot,
       latestUserMessage,

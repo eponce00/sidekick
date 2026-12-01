@@ -109,14 +109,32 @@ export class SkillLibrary {
 
   /** A skill's instructions, as its file reads now. */
   async instructions(skill: AddedSkill): Promise<string> {
-    const read = await this.read(skill.directory)
+    // The project's files may have changed since its skills were found, so a project skill's file
+    // is checked against the project again, as the scan checks it, before it is read.
+    const boundary =
+      skill.source !== 'project'
+        ? undefined
+        : skill.projectRoot
+          ? await fs.realpath(skill.projectRoot).catch(() => null)
+          : null
+    const read = boundary === null ? null : await this.read(skill.directory, boundary)
     if (!read) throw new Error(`The ${skill.id} skill's ${SKILL_FILE} can no longer be read.`)
     return read.body
   }
 
-  private async read(directory: string): Promise<ReturnType<typeof parseSkillFile>> {
+  /**
+   * The skill in a folder. Given a boundary, the file is read by its real path, and only when that
+   * path lies inside the boundary.
+   */
+  private async read(
+    directory: string,
+    boundary?: string
+  ): Promise<ReturnType<typeof parseSkillFile>> {
     try {
-      const file = join(directory, SKILL_FILE)
+      const file = boundary
+        ? await fs.realpath(join(directory, SKILL_FILE))
+        : join(directory, SKILL_FILE)
+      if (boundary && !inside(boundary, file)) return null
       const info = await fs.stat(file)
       if (!info.isFile() || info.size > MAX_SKILL_FILE_BYTES) return null
       return parseSkillFile(await fs.readFile(file, 'utf8'), basename(directory))
@@ -143,12 +161,16 @@ export class SkillLibrary {
     const skills: AddedSkill[] = []
     for (const name of names) {
       const directory = resolve(folder, name)
-      if (boundary) {
-        const real = await fs.realpath(join(directory, SKILL_FILE)).catch(() => null)
-        if (!real || !inside(boundary, real)) continue
+      const skill = await this.read(directory, boundary)
+      if (skill) {
+        skills.push({
+          id: skill.name,
+          description: skill.description,
+          source,
+          directory,
+          ...(projectRoot ? { projectRoot } : {})
+        })
       }
-      const skill = await this.read(directory)
-      if (skill) skills.push({ id: skill.name, description: skill.description, source, directory })
     }
     return skills
   }
