@@ -182,21 +182,21 @@ export const KEYBOARD_SHORTCUTS: readonly KeyboardShortcut[] = [
   },
   {
     id: 'zoom-in',
-    description: 'Zoom in',
+    description: 'Larger text',
     scope: 'app',
     keys: { mod: true, code: 'Equal' },
     handledBy: 'window'
   },
   {
     id: 'zoom-out',
-    description: 'Zoom out',
+    description: 'Smaller text',
     scope: 'app',
     keys: { mod: true, code: 'Minus' },
     handledBy: 'window'
   },
   {
     id: 'zoom-reset',
-    description: 'Reset zoom',
+    description: 'Actual size',
     scope: 'app',
     keys: { mod: true, code: 'Digit0' },
     handledBy: 'window'
@@ -237,6 +237,12 @@ export function matchesShortcut(
     event.altKey === Boolean(chord.alt) &&
     event.shiftKey === Boolean(chord.shift)
   )
+}
+
+/** The nine jump shortcuts as one range, "Ctrl+1 to Ctrl+9" or "⌘1 to ⌘9". */
+export function conversationJumpRangeLabel(platform: DesktopPlatform): string {
+  const last = `jump-to-conversation-${CONVERSATION_JUMP_COUNT}` as ConversationJumpId
+  return `${shortcutLabel('jump-to-conversation-1', platform)} to ${shortcutLabel(last, platform)}`
 }
 
 /** The Nth sidebar conversation a key press asks for (1-based), or null. */

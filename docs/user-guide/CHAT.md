@@ -316,7 +316,7 @@ palette's **Keyboard shortcuts** open a sheet listing every shortcut below with 
 | Ctrl+O                     | Open a project folder                          |
 | Ctrl+,                     | Settings                                       |
 | Ctrl+/                     | Keyboard shortcuts                             |
-| Ctrl+1 … Ctrl+9            | Go to a conversation by its place in the list  |
+| Ctrl+1 to Ctrl+9           | Go to a conversation by its place in the list  |
 | Ctrl+Shift+[ / ]           | Previous or next conversation                  |
 | Ctrl+B                     | Show or hide the sidebar                       |
 | Ctrl+L                     | Go to the message box                          |
@@ -326,9 +326,9 @@ palette's **Keyboard shortcuts** open a sheet listing every shortcut below with 
 | Enter / Shift+Enter        | Send / new line                                |
 | Esc                        | Close a menu, or skip a reply being read aloud |
 | Esc (reply running)        | Stop the reply, when no menu is open           |
-| Ctrl + / - / 0             | Text size larger, smaller, or back to 100%     |
+| Ctrl + / - / 0             | Larger text, smaller text, or actual size      |
 
-The text-size shortcuts and **Settings → Appearance → Text size** are one setting. Each step sizes
+The Larger Text, Smaller Text and Actual Size shortcuts (also in the View menu) and **Settings → Appearance → Text size** are one setting. Each step sizes
 the whole window, text and interface together, through 80, 90, 100, 110, 120, 135, and 150%.
 
 **Ctrl+F** (**⌘F** on macOS), or **Find in chat** in the command palette, opens a small find bar over

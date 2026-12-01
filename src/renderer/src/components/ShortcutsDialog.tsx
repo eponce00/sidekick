@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useId } from 'react'
 import {
+  conversationJumpRangeLabel,
   KEYBOARD_SHORTCUTS,
   SHORTCUT_SCOPE_LABELS,
   shortcutLabel,
@@ -53,16 +54,27 @@ export function ShortcutsDialog({
             <section key={scope}>
               <h3>{SHORTCUT_SCOPE_LABELS[scope]}</h3>
               <dl>
-                {KEYBOARD_SHORTCUTS.filter((shortcut) => shortcut.scope === scope).map(
-                  (shortcut) => (
+                {KEYBOARD_SHORTCUTS.filter(
+                  (shortcut) =>
+                    shortcut.scope === scope && !/^jump-to-conversation-[2-9]$/.test(shortcut.id)
+                ).map((shortcut) => {
+                  // The nine jump shortcuts share one row.
+                  const isJump = shortcut.id === 'jump-to-conversation-1'
+                  return (
                     <div key={shortcut.id}>
-                      <dt>{shortcut.description}</dt>
+                      <dt>
+                        {isJump ? 'Go to conversation 1 to 9 in the sidebar' : shortcut.description}
+                      </dt>
                       <dd>
-                        <kbd>{shortcutLabel(shortcut.id, platform)}</kbd>
+                        <kbd>
+                          {isJump
+                            ? conversationJumpRangeLabel(platform)
+                            : shortcutLabel(shortcut.id, platform)}
+                        </kbd>
                       </dd>
                     </div>
                   )
-                )}
+                })}
               </dl>
             </section>
           ))}
