@@ -4,6 +4,7 @@ import { join } from 'path'
 import type {
   AgentArtifactDraft,
   AgentRunEventsResult,
+  CompactConversationResult,
   ResolveAgentInteractionInput,
   StartConversationAgentRunInput,
   SteerConversationRunInput,
@@ -56,7 +57,12 @@ import { getBundledSkillAssetsPath } from './bundledSkillAssets'
 import { mainProcessMcpTrust } from './mcpServerTrust'
 import { OfficeHelperService } from './officeHelperService'
 import { ConversationGoalStore } from './conversationGoalStore'
-import { ConversationModelStore, isConversationModelId } from './conversationModelStore'
+import {
+  ConversationModelStore,
+  isConversationModelId,
+  resolveConversationModel
+} from './conversationModelStore'
+import { pinnedModelsFromProviderInstances } from '../../shared/providerInstances'
 import { NativeBrowserSessionService } from './nativeBrowserSessionService'
 import { ArtifactInspector } from './artifactInspector'
 import { ProjectStore } from './projectStore'
@@ -793,6 +799,82 @@ export class AgentRuntimeCoordinator {
     this.idleCompactions.delete(conversationId)
     clearTimeout(idle.timer)
     idle.controller?.abort()
+  }
+
+  /**
+   * Summarizes an idle chat now, whatever its pressure and whether or not automatic compaction is
+   * on, and saves the summary the chat's next run starts from. It is refused while a reply is
+   * running, and a run that starts meanwhile waits for it like for an idle summary.
+   */
+  async compactConversation(conversationId: string): Promise<CompactConversationResult> {
+    const refuse = (message: string): CompactConversationResult => ({ compacted: false, message })
+    if (this.closing) return refuse('SideKick is closing.')
+    if (this.conversationBusy(conversationId))
+      return refuse('Wait for the reply to finish, then summarize the chat.')
+    if (this.idleCompactions.get(conversationId)?.running)
+      return refuse('The chat is already being summarized.')
+    const settings = this.settings()
+    const model = resolveConversationModel(
+      pinnedModelsFromProviderInstances(settings.providerInstances ?? []),
+      {
+        own: this.conversationModels.get(conversationId),
+        latestRun: this.store.latest(conversationId),
+        defaultModelId: settings.selectedModel
+      }
+    )
+    if (!model) return refuse('Choose a model for this chat first.')
+    const { key, limit } = this.slotTarget({
+      providerInstanceId: model.providerInstanceId,
+      providerKind: model.providerKind ?? providerKindForTransport(model.provider),
+      model: model.providerModelId || model.name
+    })
+    const id = randomUUID()
+    const lease = this.runSlots.tryAcquire({
+      runId: id,
+      conversationId,
+      providerKey: key,
+      providerLimit: limit
+    })
+    if (!lease) return refuse('Other replies are using the model right now. Try again shortly.')
+    // The summary an idle chat would get is replaced by this one.
+    this.cancelIdleCompaction(conversationId)
+    const controller = new AbortController()
+    const manual: IdleCompaction = { controller }
+    this.idleCompactions.set(conversationId, manual)
+    const preparer = new ConversationRunPreparer(
+      this.db,
+      this.tools,
+      this.goals,
+      this.settings,
+      this.skillAssetsPath,
+      this.sessionTools
+    )
+    const work = preparer
+      .compactAhead(
+        { id, conversationId, assistantMessageId: id, model, mode: 'conversation' },
+        0,
+        controller.signal
+      )
+      .then(
+        (saved): CompactConversationResult =>
+          saved
+            ? { compacted: true, message: 'Summarized the chat.' }
+            : refuse('There is not enough earlier conversation to summarize yet.'),
+        (error): CompactConversationResult =>
+          refuse(
+            controller.signal.aborted
+              ? 'Summarizing the chat was stopped.'
+              : `Could not summarize the chat: ${error instanceof Error ? error.message : String(error)}`
+          )
+      )
+    manual.running = work.then(() => undefined)
+    try {
+      return await work
+    } finally {
+      lease.release()
+      if (this.idleCompactions.get(conversationId) === manual)
+        this.idleCompactions.delete(conversationId)
+    }
   }
 
   /** A run is starting in the chat: no summary is written ahead now, and one underway finishes. */
