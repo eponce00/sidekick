@@ -21,7 +21,11 @@ import { capturePublicationDirectory } from '../utils/publicationDirectory'
 import { promises as fs, realpathSync } from 'fs'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'path'
-import { enterBrowserText, type BrowserTextEntryDriver } from './browserTextEntry'
+import {
+  enterBrowserText,
+  parseBrowserKeyChord,
+  type BrowserTextEntryDriver
+} from './browserTextEntry'
 import {
   captureBrowserScreenshot,
   MAX_MODEL_SCREENSHOT_BYTES,
@@ -519,9 +523,9 @@ export interface BrowserHoverInput {
 export type BrowserWaitCondition =
   | { type: 'quiescence'; idleMs?: number; maxWaitMs?: number }
   | { type: 'time'; ms: number }
-  | { type: 'text'; text: string; state?: 'present' | 'absent' }
-  | { type: 'url'; value: string; match?: 'equals' | 'contains' | 'regex' }
-  | { type: 'semantic'; target: BrowserTarget; state?: 'present' | 'absent' }
+  | { type: 'text'; text: string; state?: 'present' | 'absent'; timeoutMs?: number }
+  | { type: 'url'; value: string; match?: 'equals' | 'contains' | 'regex'; timeoutMs?: number }
+  | { type: 'semantic'; target: BrowserTarget; state?: 'present' | 'absent'; timeoutMs?: number }
 
 export interface BrowserWaitInput {
   sessionId: string
@@ -765,17 +769,26 @@ const POLICY_CONTROL_SCRIPT = `function () {
     element?.type === 'password' ||
     SECRET.test([element?.autocomplete, element?.name, element?.id, element?.getAttribute?.('aria-label')].join(' '))
   const clean = (text) => String(text ?? '').replace(/\\s+/g, ' ').trim().slice(0, 120)
+  const label = (element) => clean(element.getAttribute?.('aria-label') || element.innerText || element.value || element.title)
   const control = this.closest?.('button, a, input, [role=button], [role=link], [role=menuitem]') ?? this
+  // What Enter or Space presses: a text field is not one, whatever its value says.
+  const pressed = this.closest?.('button, a[href], summary, [role=button], [role=link], [role=menuitem], input[type=button], input[type=submit], input[type=reset], input[type=image]')
   const form = this.form ?? this.closest?.('form')
   const submit = form?.querySelector('[type=submit], button:not([type=button])')
   return {
-    name: clean(control.getAttribute?.('aria-label') || control.innerText || control.value || control.title),
+    name: label(control),
     submit: clean(submit?.innerText || submit?.value),
+    pressed: pressed ? label(pressed) : null,
     secret: secret(this) || this.tagName === 'IFRAME'
   }
 }`
 
 const QUIET_SCRIPT_TIMEOUT_MS = 5_000
+/** How long a script may take to finish awaiting a promise in the built-in browser. */
+const EVALUATE_TIMEOUT_MS = 30_000
+/** The wait for text, an element or an address when no time is given, and the most any wait may take. */
+const DEFAULT_WAIT_MS = 10_000
+const MAX_WAIT_MS = 30_000
 
 /**
  * What a person would press for an element. Many sites hide the real radio button or checkbox and show its
@@ -1096,6 +1109,8 @@ const CHECKED_SITE_REST_MS = 10 * 60_000
 const SCRIPTS_BEFORE_A_NUDGE = 3
 const NO_EFFECT_NOTE =
   'The page looks the same after this click. Look at the picture before trying again: something may be in the way, or it may take pressing by position in the picture.'
+const NEW_TAB_NOTE =
+  'This opened a new tab, which becomes the current tab. Refs from this page do not apply there: observe it first. If it was blocked, the console says so.'
 const WINDOW_LOOK_NOTE =
   " If the picture doesn't explain it, browser_screenshot with window: true shows Chrome's own dialogs, which pictures of the page can't."
 const SCRIPT_NUDGE =
@@ -2658,6 +2673,8 @@ export class NativeBrowserSessionService {
       ),
       surface.onDestroyed(() => this.handleSurfaceDestroyed(session, tab)),
       surface.onOpenUrl((url) => {
+        // The tab is made once this action lets go of the session, so say so with the result.
+        tab.actionNote ??= NEW_TAB_NOTE
         void this.openPopup(session, url).catch((error) => {
           this.recordConsole(session, tab, {
             level: 'error',
@@ -2666,6 +2683,7 @@ export class NativeBrowserSessionService {
         })
       }),
       surface.onOpenSurface?.((opened) => {
+        tab.actionNote ??= NEW_TAB_NOTE
         void this.lockSession(session, {}, async (signal) => {
           const added = await this.registerSurface(session, opened, signal)
           session.activeTabId = added.id
@@ -5359,7 +5377,8 @@ export class NativeBrowserSessionService {
     tab: TabState,
     target: { backendNodeId?: number; x: number; y: number } | null,
     signal?: AbortSignal
-  ): Promise<{ name: string; submit: string; secret: boolean }> {
+  ): Promise<{ name: string; submit: string; pressed: string | null; secret: boolean }> {
+    const none = { name: '', submit: '', pressed: null, secret: false }
     let objectId: string | undefined
     if (target?.backendNodeId) {
       const node = await abortable(
@@ -5380,10 +5399,12 @@ export class NativeBrowserSessionService {
       )
       objectId = found.result.objectId
     }
-    if (!objectId) return { name: '', submit: '', secret: false }
+    if (!objectId) return none
     const facts = await abortable(
       tab.surface.sendDebuggerCommand<{
-        result: { value?: { name: string; submit: string; secret: boolean } }
+        result: {
+          value?: { name: string; submit: string; pressed: string | null; secret: boolean }
+        }
       }>('Runtime.callFunctionOn', {
         objectId,
         functionDeclaration: POLICY_CONTROL_SCRIPT,
@@ -5391,7 +5412,7 @@ export class NativeBrowserSessionService {
       }),
       signal
     )
-    return facts.result.value ?? { name: '', submit: '', secret: false }
+    return facts.result.value ?? none
   }
 
   /**
@@ -7210,10 +7231,14 @@ export class NativeBrowserSessionService {
         ? await this.resolveTarget(tab, input.target, true, signal)
         : undefined
       if (this.options.policy) {
-        // Enter presses a form's button as surely as a click does, and a key is typing like any other.
+        // Enter or Space presses a button as surely as a click does, so it is asked about by the same name.
+        // Enter in a field presses the form's button, and a key is typing like any other.
         const field = await this.controlFacts(tab, target ?? null, signal)
         const key = input.key.split('+').pop()?.trim().toLowerCase() ?? ''
-        if (key === 'enter' || key === 'return') {
+        const presses = key === 'enter' || key === 'return' || key === 'space' || key === 'spacebar'
+        if (presses && field.pressed !== null) {
+          await this.options.policy.beforePress(field.pressed, tab.surface.getURL(), signal)
+        } else if (key === 'enter' || key === 'return') {
           await this.options.policy.beforePress(field.submit, tab.surface.getURL(), signal)
         } else if (key.length === 1 && !input.key.includes('+')) {
           this.options.policy.beforeTyping(field)
@@ -7241,7 +7266,7 @@ export class NativeBrowserSessionService {
         })
       }
       this.sendKey(tab, input.key)
-      return this.finishAction(
+      const pressed = await this.finishAction(
         session,
         tab,
         'press',
@@ -7251,26 +7276,12 @@ export class NativeBrowserSessionService {
         startedAt,
         signal
       )
+      return tab.actionNote ? { ...pressed, note: tab.actionNote } : pressed
     })
   }
 
   private sendKey(tab: TabState, key: string): void {
-    const parts = key
-      .split('+')
-      .map((part) => part.trim())
-      .filter(Boolean)
-    const keyCode = parts.pop()
-    if (!keyCode) throw new Error('A keyboard key is required')
-    const modifiers: Array<'shift' | 'control' | 'alt' | 'meta'> = []
-    for (const modifier of parts) {
-      const normalized = modifier.toLowerCase()
-      if (normalized === 'ctrl' || normalized === 'control') modifiers.push('control')
-      else if (normalized === 'cmd' || normalized === 'command' || normalized === 'meta')
-        modifiers.push('meta')
-      else if (normalized === 'shift') modifiers.push('shift')
-      else if (normalized === 'alt' || normalized === 'option') modifiers.push('alt')
-      else throw new Error(`Unsupported keyboard modifier: ${modifier}`)
-    }
+    const { keyCode, modifiers } = parseBrowserKeyChord(key, process.platform)
     tab.surface.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
     tab.surface.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
   }
@@ -7792,7 +7803,7 @@ export class NativeBrowserSessionService {
       if (condition.type === 'quiescence') {
         await this.waitForQuiescence(tab, condition, signal)
       } else if (condition.type === 'time') {
-        await delay(boundedInteger(condition.ms, 0, 60_000, 'wait duration'), signal)
+        await delay(boundedInteger(condition.ms, 0, MAX_WAIT_MS, 'wait duration'), signal)
       } else {
         await this.waitForCondition(tab, condition, signal)
       }
@@ -7810,7 +7821,13 @@ export class NativeBrowserSessionService {
     signal?: AbortSignal
   ): Promise<void> {
     const startedAt = this.now()
-    while (this.now() - startedAt < 10_000) {
+    const limit = boundedInteger(
+      condition.timeoutMs ?? DEFAULT_WAIT_MS,
+      100,
+      MAX_WAIT_MS,
+      'wait timeout'
+    )
+    while (this.now() - startedAt < limit) {
       let satisfied = false
       if (condition.type === 'text') {
         const present = await abortable(
@@ -8033,7 +8050,7 @@ export class NativeBrowserSessionService {
         ? policy.mayRunScript(input.expression)
           ? await this.evaluateQuietly(tab, input.expression, signal)
           : null
-        : await this.evaluateExpression(tab, input.expression, signal)
+        : await this.evaluateWithinLimit(tab, input.expression, signal)
       if (!envelope) throw new Error(policy?.scriptRefusal)
       tab.scriptsInARow = (tab.scriptsInARow ?? 0) + 1
       let value: unknown = envelope.json
@@ -8147,6 +8164,32 @@ export class NativeBrowserSessionService {
       signal
     )
     return world.executionContextId
+  }
+
+  /** A promise that never settles must not hold the session, and every call queued behind it. */
+  private async evaluateWithinLimit(
+    tab: TabState,
+    expression: string,
+    signal?: AbortSignal
+  ): Promise<{ json: string; truncated: boolean }> {
+    const limit = new AbortController()
+    const timer = setTimeout(() => limit.abort(), EVALUATE_TIMEOUT_MS)
+    try {
+      return await this.evaluateExpression(
+        tab,
+        expression,
+        signal ? AbortSignal.any([signal, limit.signal]) : limit.signal
+      )
+    } catch (error) {
+      if (limit.signal.aborted && !signal?.aborted) {
+        throw new Error(
+          `The script did not finish within ${EVALUATE_TIMEOUT_MS / 1000} s, so it was stopped. Do not wait on something that may never happen; read what is there now.`
+        )
+      }
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /**

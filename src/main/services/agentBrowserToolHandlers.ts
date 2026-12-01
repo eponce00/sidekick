@@ -2408,9 +2408,12 @@ export function registerBrowserToolHandlers(
         const text = stringArgument(args, 'text')
         const url = stringArgument(args, 'url_contains')
         const milliseconds = finiteNumber(args, 'milliseconds')
-        if (selector) condition = { type: 'semantic', target: { selector } as BrowserTarget }
-        else if (text) condition = { type: 'text', text }
-        else if (url) condition = { type: 'url', value: url, match: 'contains' }
+        // With something to wait for, milliseconds is how long to wait for it.
+        const timeoutMs = milliseconds
+        if (selector)
+          condition = { type: 'semantic', target: { selector } as BrowserTarget, timeoutMs }
+        else if (text) condition = { type: 'text', text, timeoutMs }
+        else if (url) condition = { type: 'url', value: url, match: 'contains', timeoutMs }
         else if (milliseconds !== undefined) condition = { type: 'time', ms: milliseconds }
         raw = await manager.service.wait(
           { sessionId: lease.sessionId, condition },
