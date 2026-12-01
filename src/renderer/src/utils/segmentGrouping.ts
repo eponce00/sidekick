@@ -108,6 +108,11 @@ export function groupSegments(segments: ContentSegment[]): GroupedSegment[] {
 /** Groups that are the agent's working, folded under "Worked for" once a reply is done. */
 export function isWorkSegmentGroup(group: GroupedSegment): boolean {
   if (group.type === 'actions') return true
+  // The mark a stopped reply ends on is how it ended, not a step of work, so a reply
+  // stopped after its answer keeps that answer.
+  if (group.segment.type === 'run_error' && group.segment.runError?.code === 'cancelled') {
+    return false
+  }
   return [
     'tool',
     'summary',

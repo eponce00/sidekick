@@ -62,6 +62,14 @@ describe('finalAnswerText', () => {
     )
   })
 
+  it('keeps the answer of a reply stopped after writing it', () => {
+    const segments: ContentSegment[] = [
+      { type: 'text', content: 'Half an answer' },
+      { type: 'run_error', runError: { code: 'cancelled', message: 'Stopped.', retryable: false } }
+    ]
+    expect(finalAnswerText({ content: 'Half an answer', segments })).toBe('Half an answer')
+  })
+
   it('is the whole reply when there was no work', () => {
     expect(finalAnswerText({ content: 'Hello.' })).toBe('Hello.')
     expect(finalAnswerText({ content: 'Hi', segments: [{ type: 'text', content: 'Hi' }] })).toBe(

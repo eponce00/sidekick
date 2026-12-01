@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   conversationJumpIndex,
+  conversationJumpRangeLabel,
   KEYBOARD_SHORTCUTS,
   matchesShortcut,
   shortcutAccelerator,
@@ -57,5 +58,10 @@ describe('keyboard shortcut table', () => {
     expect(shortcutAccelerator('new-chat')).toBe('CmdOrCtrl+N')
     expect(shortcutAccelerator('open-settings', 'macos')).toBe('Command+,')
     expect(shortcutAccelerator('open-settings', 'windows')).toBe('Ctrl+,')
+  })
+
+  it('writes the nine jump shortcuts as one range', () => {
+    expect(conversationJumpRangeLabel('windows')).toBe('Ctrl+1 to Ctrl+9')
+    expect(conversationJumpRangeLabel('macos')).toBe('⌘1 to ⌘9')
   })
 })

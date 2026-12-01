@@ -835,6 +835,13 @@ export function projectAgentRunEvents(events: readonly AgentRunEvent[]): Project
         }
       })
     }
+    // A stopped reply says so: its tools end as errors and its last text may sit among them.
+    if (event.type === 'run.completed' && event.payload.phase === 'cancelled') {
+      segments.push({
+        type: 'run_error',
+        runError: { code: 'cancelled', message: 'Stopped.', retryable: false }
+      })
+    }
     if (event.type === 'run.completed' && event.payload.phase === 'failed') {
       const rawError = event.payload.error
       const error =

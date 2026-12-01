@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleAlert,
   CircleCheck,
+  CircleSlash,
   Copy,
   CornerDownRight,
   FileText,
@@ -134,6 +135,15 @@ function RunErrorSegment({
   const [continuing, setContinuing] = useState(false)
   const [confirmingRetry, setConfirmingRetry] = useState(false)
   const interrupted = error.code === 'interrupted'
+  if (error.code === 'cancelled') {
+    // The person stopped it: a quiet mark, not a failure.
+    return (
+      <div className="run-interrupted-note run-stopped-note" role="status">
+        <CircleSlash size={13} aria-hidden="true" />
+        <span>{error.message}</span>
+      </div>
+    )
+  }
   if (interrupted && onContinue) {
     return (
       <div className="run-error-segment run-error-segment-interrupted" role="status">
@@ -1261,11 +1271,31 @@ function MessageItemInner({
                 </div>
               ))
               if (lastWorkIndex < 0) return renderedGroups
+              // A reply stopped or cut off mid-work has no answer after its last step, so the last
+              // text it wrote stays in view instead of folding into the work.
+              const endedEarly = groupedSegments.some(
+                (group) =>
+                  group.type === 'content' &&
+                  group.segment.type === 'run_error' &&
+                  (group.segment.runError?.code === 'cancelled' ||
+                    group.segment.runError?.code === 'interrupted')
+              )
+              const lastTextIndex = endedEarly
+                ? groupedSegments.findLastIndex(
+                    (group) =>
+                      group.type === 'content' &&
+                      group.segment.type === 'text' &&
+                      Boolean(group.segment.content?.trim())
+                  )
+                : -1
               const workGroupIndexes = new Set(
                 groupedSegments
                   .map((group, groupIndex) => ({ group, groupIndex }))
                   .filter(
-                    ({ group, groupIndex }) => groupIndex < workEnd && !isDurableOutputGroup(group)
+                    ({ group, groupIndex }) =>
+                      groupIndex < workEnd &&
+                      groupIndex !== lastTextIndex &&
+                      !isDurableOutputGroup(group)
                   )
                   .map(({ groupIndex }) => groupIndex)
               )

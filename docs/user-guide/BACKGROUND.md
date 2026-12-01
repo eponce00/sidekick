@@ -41,6 +41,7 @@ SideKick** or **⌘Q**.
 ## Muting a chat
 
 With many chats running, choose **Mute notifications** in a chat's sidebar menu (**Unmute
-notifications** undoes it). A muted chat sends no notification for a finished reply, a failed
-reply or a finished scheduled run. Approvals and questions still notify, so nothing waits on you
-unseen, and the chat keeps its sidebar mark and its place in the tray list.
+notifications** undoes it). A muted chat shows a small bell-off mark beside its title, and sends no
+notification for a finished reply, a failed reply or a finished scheduled run. Approvals and
+questions still notify, so nothing waits on you unseen, and the chat keeps its place in the tray
+list.

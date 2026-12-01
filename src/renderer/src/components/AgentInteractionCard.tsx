@@ -16,6 +16,7 @@ import type { AgentApprovalPreview } from '../../../shared/agentRuntime'
 import { agentPermissionDecision, type AgentPermissionDecision } from '../../../shared/permissions'
 import { useWorkerChatIdentity } from './sessionChatContext'
 import { useChatSurface } from './chatSurface'
+import { RichDiffBlock } from './RichDiffBlock'
 import { StartSessionsCard } from './StartSessionsCard'
 
 type Interaction = NonNullable<ContentSegment['interaction']>
@@ -141,12 +142,15 @@ function approvalPreview(value: unknown): AgentApprovalPreview | null {
     typeof preview.quote.text === 'string'
       ? { label: preview.quote.label.slice(0, 120), text: preview.quote.text.slice(0, 20_000) }
       : null
-  if (!changes.length && !facts.length && !quote) return null
+  const diff =
+    typeof preview.diff === 'string' && preview.diff.trim() ? preview.diff.slice(0, 60_000) : ''
+  if (!changes.length && !facts.length && !quote && !diff) return null
   return {
     ...(typeof preview.summary === 'string' ? { summary: preview.summary.slice(0, 600) } : {}),
     changes,
     ...(facts.length ? { facts } : {}),
-    ...(quote ? { quote } : {})
+    ...(quote ? { quote } : {}),
+    ...(diff ? { diff } : {})
   }
 }
 
@@ -374,6 +378,9 @@ export default function AgentInteractionCard({
                 </div>
               ))}
             </dl>
+            {preview.diff && (
+              <RichDiffBlock tool={{ status: 'pending', data: { diff: preview.diff } }} />
+            )}
             {preview.quote && (
               // Shown whole, and set apart as the agent's words, so none of it is approved unread.
               <figure className="agent-interaction-quote">

@@ -247,6 +247,39 @@ describe('MessageItem', () => {
     )
   })
 
+  it('keeps the last text of a stopped reply outside the folded work, with a Stopped mark', async () => {
+    await render({
+      message: {
+        id: 'stopped-reply',
+        role: 'agent',
+        content: 'Found two issues.',
+        timestamp: 1_000,
+        segments: [
+          {
+            type: 'tool',
+            tool: { id: 'read', title: 'Read the renderer', command: 'read', status: 'success' }
+          },
+          { type: 'text', content: 'Found two issues.' },
+          {
+            type: 'tool',
+            tool: { id: 'edit', title: 'Edit the renderer', command: 'edit', status: 'error' }
+          },
+          {
+            type: 'run_error',
+            runError: { code: 'cancelled', message: 'Stopped.', retryable: false }
+          }
+        ]
+      }
+    })
+
+    const text = [...container.querySelectorAll('.message-content')].find((node) =>
+      node.textContent?.includes('Found two issues.')
+    )
+    expect(text).toBeDefined()
+    expect(text!.closest('.agent-work-disclosure')).toBeNull()
+    expect(container.querySelector('.run-stopped-note')?.textContent).toBe('Stopped.')
+  })
+
   it('offers one Continue on an interrupted reply that can still be continued', async () => {
     const onContinueRun = vi.fn(() => new Promise<void>(() => undefined))
     const message = {
