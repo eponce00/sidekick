@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest'
 import { normalizeAgentToolParameters } from './agentToolDefinitions'
 
-it('keeps malformed URI escapes on the existing unresolved-reference fallback without crashing', () => {
+it('leaves a reference with a malformed URI escape unresolved without crashing', () => {
   expect(
     normalizeAgentToolParameters({ properties: { value: { $ref: '#/$defs/%ZZ' } } }).properties
       ?.value
-  ).toEqual({ type: 'object' })
+  ).toEqual({})
 })
 
 it.each([
@@ -38,7 +38,7 @@ it('does not promote a percent-encoded leading fragment marker into a local refe
     $defs: { item: { type: 'string' } },
     properties: { value: { $ref: '%23/$defs/item' } }
   })
-  expect(schema.properties?.value).toEqual({ type: 'object' })
+  expect(schema.properties?.value).toEqual({})
 })
 
 it.each(['#/$defs/a%2Fb', '#/$defs/a~2b', '#/$defs/%E0%A4%A'])(
@@ -48,7 +48,7 @@ it.each(['#/$defs/a%2Fb', '#/$defs/a~2b', '#/$defs/%E0%A4%A'])(
       $defs: { 'a/b': { type: 'string' }, 'a~2b': { type: 'string' } },
       properties: { value: { $ref: reference } }
     })
-    expect(schema.properties?.value).toEqual({ type: 'object' })
+    expect(schema.properties?.value).toEqual({})
   }
 )
 
@@ -63,7 +63,7 @@ it('resolves explicitly owned prototype-like JSON keys but not inherited definit
     $defs: Object.create({ Item: { type: 'string' } }),
     properties: { value: { $ref: '#/$defs/Item' } }
   })
-  expect(inherited.properties?.value.type).toBe('object')
+  expect(inherited.properties?.value.type).toBeUndefined()
 })
 
 it('does not resolve inherited members or emit inherited required property names', () => {

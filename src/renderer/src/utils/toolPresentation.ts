@@ -104,7 +104,8 @@ export function getToolKind(tool: Pick<ToolExecution, 'name' | 'command' | 'titl
       files: 'files',
       artifact: 'artifact',
       task: 'task',
-      subagent: 'subagent'
+      subagent: 'subagent',
+      mcp: 'mcp'
     }
     return mapped[intent.kind] ?? 'generic'
   }
