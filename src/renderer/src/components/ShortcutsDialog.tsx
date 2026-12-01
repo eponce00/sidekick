@@ -8,6 +8,7 @@ import {
 } from '../../../shared/keyboardShortcuts'
 import type { DesktopPlatform } from '../../../shared/platform'
 import { useModalDialog } from '../hooks/useModalDialog'
+import { focusComposer } from '../utils/composerControls'
 import './ConfirmDialog.css'
 import './ShortcutsDialog.css'
 
@@ -25,12 +26,20 @@ export function ShortcutsDialog({
   platform,
   onClose
 }: ShortcutsDialogProps): React.JSX.Element | null {
-  const dialogRef = useModalDialog<HTMLDivElement>(isOpen, onClose)
+  const close = (): void => {
+    onClose()
+    // The sheet hands focus back to what had it; opened from the palette with nothing focused,
+    // that was the page body, so the message box takes it.
+    window.requestAnimationFrame(() => {
+      if (document.activeElement === document.body) focusComposer()
+    })
+  }
+  const dialogRef = useModalDialog<HTMLDivElement>(isOpen, close)
   const titleId = useId()
   if (!isOpen) return null
 
   return (
-    <div className="confirm-overlay" role="presentation" onClick={onClose}>
+    <div className="confirm-overlay" role="presentation" onClick={close}>
       <div
         ref={dialogRef}
         className="confirm-dialog shortcuts-dialog"
@@ -44,7 +53,7 @@ export function ShortcutsDialog({
           <h2 id={titleId} className="confirm-title">
             Keyboard shortcuts
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close">
+          <button type="button" onClick={close} aria-label="Close">
             <X size={16} />
           </button>
         </div>
