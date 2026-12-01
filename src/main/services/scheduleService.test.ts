@@ -53,6 +53,8 @@ interface PlacementFixture {
   queuedRunIds?: Set<string>
   worktreesCreated?: string[]
   worktreeError?: string
+  /** Each run that starts then occupies the project folder, as the real run entry point does. */
+  claimOnStart?: boolean
 }
 
 function harness(now: number, placement: PlacementFixture = {}): Harness {
@@ -96,6 +98,14 @@ function harness(now: number, placement: PlacementFixture = {}): Harness {
     startConversationRun: async (input) => {
       if (startError) throw new Error(startError)
       starts.push(input)
+      if (placement.claimOnStart) {
+        ;(placement.occupants ??= []).push({
+          runId: input.id,
+          conversationId: input.conversationId,
+          title: 'A scheduled run',
+          workspaceRoot: 'C:/demo'
+        })
+      }
       db.prepare(
         `INSERT INTO agent_runs
          (id, thread_id, surface, phase, provider, model, profile_json, started_at, updated_at)
@@ -442,6 +452,56 @@ describe('ScheduleService and a busy project folder', () => {
     })
     expect(h.starts).toHaveLength(0)
     expect(h.service.runs(schedule.id)[0]).toMatchObject({ outcome: 'skipped' })
+  })
+
+  it('starts schedules due together one after another, so the second sees the first’s folder', async () => {
+    const h = harness(at(16, 8), { git: true, claimOnStart: true })
+    const pair = [
+      h.service.create(daily({ name: 'First' })),
+      h.service.create(daily({ name: 'Second' }))
+    ]
+    h.clock.now = at(16, 9, 0, 1)
+    await h.service.tick()
+    const runs = pair.map(({ id }) => h.service.runs(id)[0])
+    expect(runs.map(({ outcome }) => outcome)).toEqual(['started', 'started'])
+    expect(runs.filter(({ reason }) => reason?.includes('Started in a new worktree'))).toHaveLength(
+      1
+    )
+    expect(h.starts).toHaveLength(2)
+
+    // Not a Git repository: the second is skipped, not failed.
+    const plain = harness(at(16, 8), { git: false, claimOnStart: true })
+    const both = [
+      plain.service.create(daily({ name: 'First' })),
+      plain.service.create(daily({ name: 'Second' }))
+    ]
+    plain.clock.now = at(16, 9, 0, 1)
+    await plain.service.tick()
+    expect(both.map(({ id }) => plain.service.runs(id)[0].outcome).sort()).toEqual([
+      'skipped',
+      'started'
+    ])
+    expect(plain.starts).toHaveLength(1)
+  })
+
+  it('keeps the last started run however many skipped runs follow it', async () => {
+    const h = harness(at(16, 8))
+    const schedule = h.service.create(daily())
+    const run = await h.service.runNow(schedule.id)
+    for (let index = 0; index < 250; index += 1) {
+      h.store.recordRun(
+        {
+          scheduleId: schedule.id,
+          scheduledFor: at(16, 9),
+          outcome: 'skipped',
+          trigger: 'schedule',
+          late: false,
+          reason: 'Skipped: the previous run is still working.'
+        },
+        at(16, 9)
+      )
+    }
+    expect(h.store.latestStartedRun(schedule.id)?.id).toBe(run.id)
   })
 
   it('records a due run that fails before its chat exists', async () => {

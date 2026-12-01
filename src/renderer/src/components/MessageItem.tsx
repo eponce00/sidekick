@@ -258,7 +258,7 @@ function SteerSegment({
       </div>
       {steer.content && <div className="steer-segment-content">{steer.content}</div>}
       {Boolean(steer.images?.length) && (
-        <div className="message-image-attachments" aria-label="Attached images">
+        <div className="message-image-attachments" role="group" aria-label="Attached images">
           {steer.images!.map((image) => (
             <ImageAttachmentPreview
               key={image.id}
@@ -869,6 +869,8 @@ function MessageItemInner({
       key={msg.id}
       ref={messageRef}
       data-message-id={msg.id}
+      role="article"
+      aria-label={msg.role === 'user' ? 'You' : msg.role === 'agent' ? 'SideKick' : 'Notice'}
       className={`message message-${msg.role} ${msg.role === 'system' ? `message-notice message-notice-${msg.noticeTone || 'info'}` : ''} ${isEditing ? 'message-editing' : ''} ${isRewound ? 'message-rewound' : ''}`}
       // Sending the edit replaces this part of the chat, so it steps back while the edit is open.
       aria-hidden={isRewound || undefined}
@@ -887,14 +889,18 @@ function MessageItemInner({
           </div>
         )}
         {Boolean(msg.attachments?.some(isPastedTextAttachment)) && (
-          <div className="message-pasted-texts" aria-label="Pasted text">
+          <div className="message-pasted-texts" role="group" aria-label="Pasted text">
             {msg.attachments!.filter(isPastedTextAttachment).map((attachment) => (
               <PastedTextAttachmentCard key={attachment.id} attachment={attachment} />
             ))}
           </div>
         )}
         {Boolean(msg.attachments?.some(isProjectContextAttachment)) && (
-          <div className="message-context-attachments" aria-label="Attached files and folders">
+          <div
+            className="message-context-attachments"
+            role="group"
+            aria-label="Attached files and folders"
+          >
             {msg.attachments!.filter(isProjectContextAttachment).map((attachment) => (
               <button
                 type="button"
@@ -920,7 +926,11 @@ function MessageItemInner({
           </div>
         )}
         {Boolean(msg.attachments?.some(isReviewCommentAttachment)) && (
-          <div className="message-context-attachments" aria-label="Comments on changed lines">
+          <div
+            className="message-context-attachments"
+            role="group"
+            aria-label="Comments on changed lines"
+          >
             {msg.attachments!.filter(isReviewCommentAttachment).map((attachment) => (
               <button
                 type="button"
@@ -941,7 +951,11 @@ function MessageItemInner({
           </div>
         )}
         {Boolean(msg.attachments?.some(isBrowserAnnotationAttachment)) && (
-          <div className="message-context-attachments" aria-label="Places marked on pages">
+          <div
+            className="message-context-attachments"
+            role="group"
+            aria-label="Places marked on pages"
+          >
             {msg.attachments!.filter(isBrowserAnnotationAttachment).map((attachment) => (
               <BrowserMarkChip
                 key={attachment.id}
@@ -955,7 +969,7 @@ function MessageItemInner({
           msg.images?.length ||
           msg.attachments?.some((a) => isBrowserAnnotationAttachment(a) && a.image)
         ) && (
-          <div className="message-image-attachments" aria-label="Attached images">
+          <div className="message-image-attachments" role="group" aria-label="Attached images">
             {msg.images?.map((image) => (
               <ImageAttachmentPreview
                 key={image.id}

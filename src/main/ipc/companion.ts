@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, nativeImage, safeStorage } from 'electron'
+import { BrowserWindow, ipcMain, nativeImage, powerMonitor, safeStorage } from 'electron'
 import { promises as fs } from 'fs'
 import { networkInterfaces } from 'os'
 import { extname, join } from 'path'
@@ -31,6 +31,7 @@ import {
 import { CompanionDeviceStore } from '../services/companion/companionDeviceStore'
 import {
   isDevelopmentPagePath,
+  localNetworkAddresses,
   pickLocalNetworkAddress
 } from '../services/companion/companionNetwork'
 import { CompanionServer, type CompanionStaticFile } from '../services/companion/companionServer'
@@ -106,6 +107,7 @@ let companionApi: CompanionApi | null = null
 let devices: CompanionDeviceStore | null = null
 let startError: string | null = null
 let pendingChange: ReturnType<typeof setTimeout> | null = null
+let starting = false
 
 function deviceStore(): CompanionDeviceStore {
   devices ??= new CompanionDeviceStore(getDb(), {
@@ -427,11 +429,12 @@ async function setEnabled(enabled: boolean): Promise<CompanionStatus> {
   }
   const address = pickLocalNetworkAddress(networkInterfaces())
   if (!address) {
-    startError = 'This computer is not on a local network. Connect to Wi-Fi and try again.'
+    startError = NO_NETWORK_ERROR
     notifyChanged()
     return companionStatus()
   }
   const target = companionServer()
+  starting = true
   try {
     const preferred = Number(getStore().get('companionPort', DEFAULT_PORT)) || DEFAULT_PORT
     const listening = await target.start(address, preferred, certificateFor(address))
@@ -440,9 +443,38 @@ async function setEnabled(enabled: boolean): Promise<CompanionStatus> {
   } catch (error) {
     console.warn('[Companion] Could not start:', error)
     startError = 'Phone access could not start on this network.'
+  } finally {
+    starting = false
   }
   notifyChanged()
   return companionStatus()
+}
+
+const NO_NETWORK_ERROR = 'This computer is not on a local network. Connect to Wi-Fi and try again.'
+const ADDRESS_CHECK_MS = 15_000
+let movingAddress = false
+
+/**
+ * Phone access follows the computer to its new address after sleep or a network change: the server
+ * restarts there, with a certificate for it and a new code. Phone access that was turned off, or
+ * a start still under way, is left alone.
+ */
+async function followAddress(): Promise<void> {
+  if (movingAddress || getStore().get('companionEnabled', false) !== true) return
+  const addresses = localNetworkAddresses(networkInterfaces())
+  const current = server?.listening?.address ?? null
+  // A phone paired at an address that still works keeps it, even when a preferred adapter appears.
+  if (!addresses.length || (current && addresses.includes(current))) return
+  // A start under way is left to finish; one that failed or found no network is tried again.
+  if (!current && starting) return
+  movingAddress = true
+  try {
+    await setEnabled(true)
+  } catch (error) {
+    console.warn('[Companion] Could not move to the new address:', error)
+  } finally {
+    movingAddress = false
+  }
 }
 
 function forwardRunEvent(event: CompanionEvent & { type: 'run.event' }): void {
@@ -491,6 +523,11 @@ export function registerCompanionHandlers(): void {
   observeAdmissionChanges((conversationId) =>
     server?.broadcast({ type: 'queue.changed', conversationId })
   )
+  // The network has no change event here, so the address is checked on wake and on a slow timer.
+  const checkAddress = (): void => void followAddress()
+  powerMonitor.on('resume', checkAddress)
+  powerMonitor.on('unlock-screen', checkAddress)
+  setInterval(checkAddress, ADDRESS_CHECK_MS).unref()
   // Phone access stays on across restarts once the user turned it on.
   if (getStore().get('companionEnabled', false) === true)
     void setEnabled(true).catch((error) => console.warn('[Companion] Could not start:', error))

@@ -78,6 +78,13 @@ const MAX_PERSISTED_OUTPUT = 32 * 1024
 const SENSITIVE_ENVIRONMENT_NAME =
   /(?:^|_)(?:API_?KEY|AUTH|BEARER|COOKIE|CREDENTIAL|PASSWORD|PRIVATE_?KEY|SECRET|SESSION|TOKEN)(?:_|$)/i
 
+/**
+ * Socket and bus addresses of the user's login session, not secret values. Without them git over
+ * SSH cannot reach ssh-agent and Linux credential helpers cannot reach the keyring.
+ */
+const SESSION_ENVIRONMENT_NAME =
+  /^(?:SSH_AUTH_SOCK|DBUS_SESSION_BUS_ADDRESS|SESSION_MANAGER|XDG_SESSION_\w+)$/i
+
 /** Build the child environment without ambient provider or application credentials. */
 export function shellChildEnvironment(
   source: NodeJS.ProcessEnv,
@@ -87,7 +94,11 @@ export function shellChildEnvironment(
 ): NodeJS.ProcessEnv {
   const safe: NodeJS.ProcessEnv = {}
   for (const [name, value] of Object.entries(source)) {
-    if (value === undefined || SENSITIVE_ENVIRONMENT_NAME.test(name)) continue
+    if (
+      value === undefined ||
+      (SENSITIVE_ENVIRONMENT_NAME.test(name) && !SESSION_ENVIRONMENT_NAME.test(name))
+    )
+      continue
     safe[name] = value
   }
   safe.WORKSPACE_FOLDER = workspaceRoot

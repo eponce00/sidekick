@@ -83,6 +83,11 @@ tool, vision, and reasoning overrides. Overrides survive refreshes and are ident
 rather than provider-reported data. Ollama remains the exception for changing server context
 because `num_ctx` is a supported request option.
 
+For LM Studio, a chat uses the context length the model is currently loaded with when LM Studio
+reports it, and the model's maximum otherwise. For Ollama, SideKick asks for at most 32,768 tokens
+of context unless a context override is set for that model; the model's trained maximum still shows
+in the list.
+
 ## Request timing
 
 Open a response's token statistics and **Model request timeline** to see each

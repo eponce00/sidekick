@@ -7,6 +7,7 @@ function actions(): ApplicationMenuActions {
     'open-settings': vi.fn(),
     'new-chat': vi.fn(),
     'open-project': vi.fn(),
+    'show-shortcuts': vi.fn(),
     'check-for-updates': vi.fn(),
     'text-larger': vi.fn(),
     'text-smaller': vi.fn(),

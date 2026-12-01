@@ -23,3 +23,17 @@ export function findRanges(root: Node, query: string): Range[] {
   }
   return ranges
 }
+
+type HighlightRegistry = Map<string, unknown>
+type HighlightClass = new (...ranges: Range[]) => unknown
+
+/** The CSS Custom Highlight API, or null where the browser lacks it. */
+export function highlightApi(): { registry: HighlightRegistry; Highlight: HighlightClass } | null {
+  const scope = globalThis as {
+    CSS?: { highlights?: HighlightRegistry }
+    Highlight?: HighlightClass
+  }
+  return scope.CSS?.highlights && scope.Highlight
+    ? { registry: scope.CSS.highlights, Highlight: scope.Highlight }
+    : null
+}
