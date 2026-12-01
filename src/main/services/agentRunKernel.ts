@@ -1452,6 +1452,8 @@ The user approved this exact plan revision. Act capabilities are now available a
     // A reply a verification or plan pass held back is not the answer, so an empty closing reply
     // after it leaves the user with none.
     let draftHeldBack = false
+    // The last tool turn wrote its text with only to-do or goal updates, so that text is the answer.
+    let answeredWithBookkeeping = false
     // A reply that ran away is stopped and the model told once; a second one ends the run.
     let runawayStopped = false
     // Learned from a provider's image-count rejection and enforced on every
@@ -1947,7 +1949,8 @@ The user approved this exact plan revision. Act capabilities are now available a
           input.profile.surface === 'research' &&
           !researchSourceAttempted &&
           turn.toolCalls.length === 0
-        // A cut reply is not a finished one to check, so no pass holds it back as a draft.
+        // A cut reply is not a finished one to check, so no pass holds it back as a draft. Its
+        // workspace verification summary is still recorded, so the message shows the status.
         const closing = !turn.toolCalls.length && !cutShort
         const planStage = input.planController?.stage()
         const planningDecision =
@@ -1956,16 +1959,14 @@ The user approved this exact plan revision. Act capabilities are now available a
             : undefined
         const verificationDecision =
           !needsResearchSource &&
-          closing &&
+          !turn.toolCalls.length &&
           planStage !== 'planning' &&
           input.verificationController
             ? await input.verificationController.afterTerminalTurn()
             : undefined
+        const verificationHoldsBack = closing && verificationDecision?.continue === true
         const executionPlanDecision =
-          !needsResearchSource &&
-          closing &&
-          planStage === 'executing' &&
-          verificationDecision?.continue !== true
+          !needsResearchSource && closing && planStage === 'executing' && !verificationHoldsBack
             ? await input.planController?.afterTerminalTurn()
             : undefined
         const planDecision = planningDecision ?? executionPlanDecision
@@ -1976,7 +1977,7 @@ The user approved this exact plan revision. Act capabilities are now available a
         }
         const provisional =
           needsResearchSource ||
-          verificationDecision?.continue === true ||
+          verificationHoldsBack ||
           planDecision?.continue === true ||
           Boolean(planDecision?.error)
         this.append(input.id, 'assistant.completed', {
@@ -2059,7 +2060,7 @@ The user approved this exact plan revision. Act capabilities are now available a
             ]
             continue
           }
-          if (verificationDecision?.continue) {
+          if (verificationHoldsBack && verificationDecision) {
             this.append(input.id, 'run.retrying', { reason: 'workspace_verification_required' })
             messages = [
               ...messages,
@@ -2099,7 +2100,7 @@ The user approved this exact plan revision. Act capabilities are now available a
           // thinking, has no answer. As in Gemini CLI, that reply is asked for again once, and a
           // second ends the run with the reason rather than completing empty.
           // Text written before a tool call, or held back as a draft, is not this reply.
-          const afterWork = toolRounds > 0 || draftHeldBack
+          const afterWork = (toolRounds > 0 && !answeredWithBookkeeping) || draftHeldBack
           if (!turn.content.trim() && (!repliedWithText || afterWork)) {
             const onlyThought = Boolean(turn.thinking.trim())
             if (emptyReplyRetryAttempted) {
@@ -2127,6 +2128,17 @@ The user approved this exact plan revision. Act capabilities are now available a
             toolRounds
           }
         }
+
+        // Text sent with only to-do or goal updates is the answer itself, already on screen.
+        if (
+          turn.content.trim() &&
+          turn.toolCalls.every((call) =>
+            ['manage_todo_list', 'update_goal'].includes(call.function.name)
+          )
+        ) {
+          answeredWithBookkeeping = true
+          draftHeldBack = false
+        } else answeredWithBookkeeping = false
 
         toolRounds++
         // A sub-agent never asks to go on: nobody sees its questions while the

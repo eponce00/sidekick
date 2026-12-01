@@ -3326,6 +3326,122 @@ describe('AgentRunKernel', () => {
     expect(failed.error).toContain('without an answer')
   })
 
+  it('does not ask again when the answer came with a last to-do update and the closing reply is empty', async () => {
+    const todo = sampledTurn({
+      content: 'The full answer.',
+      toolCalls: [
+        {
+          id: 'todo-1',
+          function: { name: 'manage_todo_list', arguments: { operation: 'write', todoList: [] } }
+        }
+      ]
+    })
+    const sampler = vi.fn(sequence(todo, sampledTurn({})))
+    const router = { execute: vi.fn(async () => ({ content: 'ok' })) }
+
+    const result = await new AgentRunKernel(store, undefined, sampler).start(input(router))
+
+    expect(result).toMatchObject({ phase: 'completed', content: 'The full answer.' })
+    expect(sampler).toHaveBeenCalledTimes(2)
+  })
+
+  describe('with a verification pass', () => {
+    const summary = {
+      status: 'unverified' as const,
+      workspaceRoot: '/project',
+      baselineRevision: 0,
+      currentRevision: 1,
+      changedPaths: ['app.ts'],
+      evidence: [],
+      suggestedChecks: [],
+      headline: 'Workspace changes have not been verified.'
+    }
+
+    it('fails when the reply after a held-back draft is empty twice', async () => {
+      const verificationController = {
+        afterTerminalTurn: vi
+          .fn()
+          .mockResolvedValueOnce({ continue: true, prompt: 'Run verification.', summary })
+          .mockResolvedValue({ continue: false, summary })
+      }
+      const sampler = sequence(sampledTurn({ content: 'A draft.' }), sampledTurn({}))
+
+      const result = await new AgentRunKernel(store, undefined, sampler).start({
+        ...input(),
+        verificationController
+      })
+
+      expect(result).toMatchObject({ phase: 'failed' })
+      expect(result.error).toContain('without an answer')
+    })
+
+    it('records the summary for a cut reply without holding the reply back', async () => {
+      const verificationController = {
+        afterTerminalTurn: vi.fn().mockResolvedValue({ continue: true, prompt: 'Verify.', summary })
+      }
+      const sampler = vi.fn(
+        sampledTurn({
+          content: 'Half of the answer',
+          usage: { promptTokens: 10, completionTokens: 4_096, doneReason: 'length' }
+        })
+      )
+
+      const result = await new AgentRunKernel(store, undefined, sampler).start({
+        ...input(),
+        verificationController
+      })
+
+      expect(result).toMatchObject({ phase: 'completed' })
+      expect(result.content).toMatch(/^Half of the answer\n\n.*reached its output limit/s)
+      expect(sampler).toHaveBeenCalledTimes(1)
+      expect(
+        store.listEvents('run-1').find(({ type }) => type === 'verification.updated')
+      ).toMatchObject({
+        payload: { summary: { status: 'unverified' } }
+      })
+    })
+  })
+
+  it('stops after six turns in which only to-do updates succeed and every other call fails', async () => {
+    let turn = 0
+    const sampler: AgentKernelProviderSampler = async () => {
+      turn++
+      const call = (id: string, name: string, args: Record<string, unknown>) => ({
+        id: `${id}-${turn}`,
+        function: { name, arguments: args }
+      })
+      return {
+        result: { ok: true },
+        turn: {
+          content: '',
+          thinking: '',
+          thinkingBlocks: [],
+          toolCalls: [
+            call('shell', 'shell', {
+              title: 'Check',
+              command: `check-${turn}`,
+              accessLevel: 'auto'
+            }),
+            call('todo', 'manage_todo_list', { operation: 'write', todoList: [] })
+          ],
+          usage: { promptTokens: 10, completionTokens: 5, doneReason: 'tool_calls' }
+        }
+      }
+    }
+    const router = {
+      execute: vi.fn(async (name: string) =>
+        name === 'manage_todo_list'
+          ? { content: 'ok' }
+          : toolExecutionFailed({ title: 'Check', code: 'workspace_scope', message: 'Refused' })
+      )
+    }
+
+    const result = await new AgentRunKernel(store, undefined, sampler).start(input(router))
+
+    expect(result.phase).toBe('failed')
+    expect(result.error).toContain('6 consecutive tool turns')
+  })
+
   it('keeps two streamed calls that share an id as two calls', async () => {
     vi.mocked(streamProviderChat).mockImplementationOnce(async (_request, emit) => {
       const read = (index: number, path: string) => ({
