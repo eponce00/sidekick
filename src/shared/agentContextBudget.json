@@ -2,7 +2,7 @@
   "conversation": {
     "systemPromptBytes": 16921,
     "toolCount": 60,
-    "toolJsonBytes": 50725,
+    "toolJsonBytes": 50722,
     "toolBytes": {
       "apply_patch": 1850,
       "ask_user": 1358,
@@ -32,7 +32,7 @@
       "browser_type": 1245,
       "browser_upload": 613,
       "browser_verify": 810,
-      "browser_wait": 501,
+      "browser_wait": 498,
       "cancel_background_task": 267,
       "code_intelligence": 867,
       "create_artifact": 1314,

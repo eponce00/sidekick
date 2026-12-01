@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import { createPortal } from 'react-dom'
 import {
   Bookmark,
@@ -25,12 +26,6 @@ import {
 import { useModalDialog } from '../hooks/useModalDialog'
 import { Checkbox } from './SettingsLayout'
 import './BrowserLibrary.css'
-
-/** The main process's own message, without Electron's prefix. */
-function errorText(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-}
 
 function count(value: number, one: string, many: string): string {
   return `${value.toLocaleString()} ${value === 1 ? one : many}`
@@ -246,7 +241,7 @@ export function BrowserImportDialog({
         setBrowser(found[0]?.browser ?? '')
         setProfileId(found[0]?.profiles[0]?.id ?? '')
       })
-      .catch((e) => current && setError(errorText(e)))
+      .catch((e) => current && setError(ipcErrorMessage(e)))
     // Only says when a profile was imported before; the dialog works without it.
     void window.api.browserLibrary
       .sources()
@@ -273,7 +268,7 @@ export function BrowserImportDialog({
           history: found.history > 0 && !blocked.has('history')
         })
       })
-      .catch((e) => current && setError(errorText(e)))
+      .catch((e) => current && setError(ipcErrorMessage(e)))
     return () => {
       current = false
     }
@@ -297,7 +292,7 @@ export function BrowserImportDialog({
       const done = await work()
       if (done) finish(done)
     } catch (e) {
-      setError(errorText(e))
+      setError(ipcErrorMessage(e))
     } finally {
       setBusy(false)
     }
