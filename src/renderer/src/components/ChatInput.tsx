@@ -966,9 +966,9 @@ export function ChatInput({
               context: {
                 surface: workspaceFolder ? 'project' : 'conversation',
                 projectName: workspaceFolder?.split(/[\\/]/).filter(Boolean).at(-1),
-                activeObjective: goal?.objective,
-                ...getPromptRefinementHistory?.()
-              }
+                activeObjective: goal?.objective
+              },
+              getHistory: getPromptRefinementHistory
             }
           : undefined
       }

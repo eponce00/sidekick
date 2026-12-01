@@ -74,6 +74,20 @@ describe('promptRefinement', () => {
     expect(request.messages[1].content).toContain('type="prompt_draft"')
   })
 
+  it('reads the conversation history when the prompt is refined', async () => {
+    const complete = vi.fn(async (_request: UtilityCompletionRequest) =>
+      successfulCompletion('Fix the existing map rendering.')
+    )
+    const getHistory = vi.fn(() => ({
+      recentHistory: [{ role: 'user' as const, speaker: 'You', content: 'The map is blank.' }]
+    }))
+
+    await refinePrompt('fix it', { ...config, getHistory }, complete)
+
+    expect(getHistory).toHaveBeenCalledTimes(1)
+    expect(complete.mock.calls[0][0].messages[1].content).toContain('The map is blank.')
+  })
+
   it('does not present an empty or unchanged response as an improvement', async () => {
     const unchanged = await refinePrompt(
       'Already clear prompt',

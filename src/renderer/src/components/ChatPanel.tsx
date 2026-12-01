@@ -1899,7 +1899,7 @@ function ChatPanel({
   )
   const renderMessage = (msg: Message, index: number): React.JSX.Element => (
     <CommandConversationContext.Provider key={msg.id} value={conversationId}>
-      <RenderErrorBoundary label="this message">
+      <RenderErrorBoundary label="this message" resetKey={msg}>
         <MessageItem
           message={msg}
           index={index}

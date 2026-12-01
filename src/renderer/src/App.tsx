@@ -386,6 +386,18 @@ function App(): React.JSX.Element {
     setIsSidebarHeldOpen(opening)
     setIsSidebarCollapsed(!opening)
   }
+  // The full panel hides the chat, so the message box is brought back before it takes focus.
+  const showComposer = (): void => {
+    if (panelIsFull) setActivityPanelSize('wide')
+    window.requestAnimationFrame(focusComposer)
+  }
+  // Find works in the chat too, so a full panel steps back before its find bar opens.
+  const showChatFind = (): boolean => {
+    if (!panelIsFull) return openChatFind()
+    setActivityPanelSize('wide')
+    window.requestAnimationFrame(openChatFind)
+    return true
+  }
   const toggleActivityPanel = (): void => {
     if (isCompactLayout) {
       setIsCompactActivityOpen((prev) => {
@@ -1066,13 +1078,13 @@ function App(): React.JSX.Element {
           toggleSidebar()
         } else if (matchesShortcut(event, 'focus-composer', platform)) {
           event.preventDefault()
-          focusComposer()
+          showComposer()
         } else if (
           matchesShortcut(event, 'find-in-chat', platform) &&
           // The browser panel's toolbar has its own find.
           !(event.target instanceof Element && event.target.closest('.browser-workspace'))
         ) {
-          if (openChatFind()) event.preventDefault()
+          if (showChatFind()) event.preventDefault()
         }
       }
     }
@@ -1215,8 +1227,8 @@ function App(): React.JSX.Element {
           toggleBrowserPanel,
           toggleVoice: () => void toggleDictation(),
           // The palette closes and hands focus back after this runs, so the box is focused after.
-          focusComposer: () => window.requestAnimationFrame(focusComposer),
-          findInChat: () => window.requestAnimationFrame(openChatFind),
+          focusComposer: showComposer,
+          findInChat: () => window.requestAnimationFrame(() => void showChatFind()),
           stopReply: stopRunningReply,
           toggleTheme: () =>
             switchThemeFrom(document.querySelector('.theme-toggle-button'), () =>
