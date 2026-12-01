@@ -196,11 +196,11 @@ Commands and other privileged actions run with the logged-in user's operating-sy
 SideKick is not an OS sandbox. Choose the autonomy level that matches the workspace and model you
 trust:
 
-| Mode                                   | Behavior                                                                                                        |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Full access**                        | Runs in-scope work without asking; changes to SideKick itself still ask. This is the default.                   |
-| **Ask for sensitive actions**          | Runs read-only work and ordinary project edits; asks before other commands and external or destructive actions. |
-| **Ask before every change or command** | Asks before every change or command; read-only inspection runs unasked.                                         |
+| Mode                                   | Behavior                                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| **Full access**                        | Runs in-scope work without asking; changes to SideKick itself still ask. This is the default.    |
+| **Ask for sensitive actions**          | Runs read-only work; asks before file edits, commands that change anything and external actions. |
+| **Ask before every change or command** | Asks before every change or command; read-only inspection runs unasked.                          |
 
 Read the full [permission policy](./docs/user-guide/PERMISSIONS.md),
 [prompt and context boundary](./docs/architecture/PROMPT_AND_CONTEXT.md), and

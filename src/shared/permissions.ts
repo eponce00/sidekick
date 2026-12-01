@@ -141,7 +141,7 @@ export const PERMISSION_MODE_LABELS: Record<PermissionMode, string> = {
 export const PERMISSION_MODE_DESCRIPTIONS: Record<PermissionMode, string> = {
   'full-access': 'Runs in-scope work without asking; changes to SideKick itself still ask.',
   'sensitive-only':
-    'Runs read-only work and ordinary project edits; asks before other commands and external or destructive actions.',
+    'Runs read-only work; asks before file edits, commands that change anything and external actions.',
   'always-ask': 'Asks before every change or command; read-only inspection runs unasked.'
 }
 
