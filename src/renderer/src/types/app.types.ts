@@ -27,6 +27,7 @@ export interface Conversation {
   worktree_id?: string | null
   worktree_folder?: string | null
   unread_completion_at?: number | null
+  notifications_muted?: number
   forked_from_conversation_id?: string | null
   forked_from_message_id?: string | null
   schedule_id?: string | null

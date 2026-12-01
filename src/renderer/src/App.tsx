@@ -1172,7 +1172,8 @@ function App(): React.JSX.Element {
       void window.api.notification.show({
         body: attentionNotificationBody(alert.reason, title),
         silent: !(settings.notificationSoundEnabled ?? false),
-        conversationId: alert.conversationId
+        conversationId: alert.conversationId,
+        needsUser: alert.reason !== 'failed'
       })
     },
     [

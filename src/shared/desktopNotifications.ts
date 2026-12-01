@@ -5,6 +5,8 @@ export interface DesktopNotificationRequest {
   silent: boolean
   /** Conversation to open when the notification is clicked. */
   conversationId?: string
+  /** An approval or question: sent even when the chat is muted. */
+  needsUser?: boolean
 }
 
 export function normalizeDesktopNotificationBody(value: unknown): string {

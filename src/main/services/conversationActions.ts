@@ -22,6 +22,32 @@ export function setConversationPinned(
   )
 }
 
+/**
+ * A muted chat sends no notification for a finished reply or a failure; approvals and questions
+ * still do, so nothing waits on the user unseen.
+ */
+export function setConversationNotificationsMuted(
+  db: Database.Database,
+  conversationId: string,
+  muted: boolean
+): boolean {
+  return (
+    db
+      .prepare('UPDATE conversations SET notifications_muted = ? WHERE id = ?')
+      .run(muted ? 1 : 0, conversationId).changes > 0
+  )
+}
+
+export function isConversationNotificationsMuted(
+  db: Database.Database,
+  conversationId: string
+): boolean {
+  const row = db
+    .prepare('SELECT notifications_muted FROM conversations WHERE id = ?')
+    .get(conversationId) as { notifications_muted: number } | undefined
+  return row?.notifications_muted === 1
+}
+
 /** A title the user gave; later automatic titles leave it alone. */
 export function renameConversation(
   db: Database.Database,

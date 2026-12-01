@@ -4,6 +4,8 @@ import {
   ArchiveRestore,
   ArrowDown,
   ArrowUp,
+  Bell,
+  BellOff,
   CalendarClock,
   Check,
   ChevronDown,
@@ -952,6 +954,23 @@ function Sidebar({
                         />
                       )
                     })}
+                  <MenuItem
+                    icon={
+                      conversation.notifications_muted ? <Bell size={14} /> : <BellOff size={14} />
+                    }
+                    label={
+                      conversation.notifications_muted
+                        ? 'Unmute notifications'
+                        : 'Mute notifications'
+                    }
+                    onClick={() => {
+                      setOpenActionsMenu(null)
+                      void window.api.conversations.setNotificationsMuted(
+                        conversation.id,
+                        !conversation.notifications_muted
+                      )
+                    }}
+                  />
                   <MenuItem
                     icon={<FolderInput size={14} />}
                     label="Move to"

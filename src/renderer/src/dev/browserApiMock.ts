@@ -999,6 +999,13 @@ export function installBrowserApiMock(): void {
         if (conversation) conversation.is_pinned = pinned ? 1 : 0
         return { success: Boolean(conversation) }
       },
+      setNotificationsMuted: async (id, muted) => {
+        const conversation = [...previewCreatedConversations, ...previewConversations].find(
+          (candidate) => candidate.id === id
+        )
+        if (conversation) conversation.notifications_muted = muted ? 1 : 0
+        return { success: Boolean(conversation) }
+      },
       setModel: async (id, modelId) => {
         const conversation = [...previewCreatedConversations, ...previewConversations].find(
           (candidate) => candidate.id === id
