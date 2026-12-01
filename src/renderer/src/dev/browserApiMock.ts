@@ -1168,6 +1168,10 @@ export function installBrowserApiMock(): void {
             ]
           : []
       },
+      compact: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1200))
+        return { compacted: true, message: 'Summarized the chat.' }
+      },
       browserWorkspace: async () => null,
       browserAnnotations: async () => [],
       onBrowserAnnotationsChanged: () => () => undefined,
