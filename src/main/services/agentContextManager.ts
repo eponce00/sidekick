@@ -12,7 +12,7 @@ import {
 } from '../../shared/compactionPrompt'
 import type { CompactionFallbackReason } from '../../shared/conversationCompactions'
 import { isProjectInstructionsMessage } from '../../shared/projectInstructions'
-import { neutralizeSkillFrames } from '../../shared/skills/added'
+import { neutralizeSkillFrames, SIDEKICK_OWNED_TAG_NAMES } from '../../shared/skills/added'
 import {
   providerConnectionFailureKind,
   providerContextWindowError
@@ -203,9 +203,13 @@ const RESTORED_OPEN = '<sidekick_restored_context trust="app-policy">'
 const RESTORED_CLOSE = '</sidekick_restored_context>'
 const TODO_OPEN = '<todo_list>'
 const TODO_CLOSE = '</todo_list>'
-// The todo list's tags, and SideKick's own: `<sidekick_…>` blocks such as the restore frame, and
-// summaries. A restored skill keeps its own frame's tags.
-const RESTORE_FRAME_TAG = /<(\s*\/?\s*(?:todo[_-]list\b|historical[_-]context\b|sidekick[_-]))/gi
+// The todo list's tags, and SideKick's own: `<sidekick_…>` blocks such as the restore frame,
+// summaries, the approved plan and the background command notice. A restored skill keeps its own
+// frame's tags.
+const RESTORE_FRAME_TAG = new RegExp(
+  `<(\\s*\\/?\\s*(?:(?:todo[_-]list|${SIDEKICK_OWNED_TAG_NAMES})\\b|sidekick[_-]))`,
+  'gi'
+)
 const SKILL_FRAME = /<skill_instructions id="([^"]*)"[^>]*>[\s\S]*?<\/skill_instructions>/g
 /** A loaded skill's instructions come back up to this size each, as Claude Code does. */
 const RESTORED_SKILL_TOKENS = 5_000

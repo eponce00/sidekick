@@ -21,9 +21,18 @@ export interface AddedSkill {
 /** Folders under the home folder, and under each project folder, that hold skills. */
 export const SKILL_FOLDERS = ['.agents/skills', '.claude/skills'] as const
 
-/** SideKick's own tags: the instruction frames, its `<sidekick_…>` blocks and its summaries. */
-const SIDEKICK_FRAME_TAG =
-  /<(\s*\/?\s*(?:(?:skill[_-]instructions|project[_-]instructions|system[_-]reminder|historical[_-]context)\b|sidekick[_-]))/gi
+/**
+ * Tag names, besides `<sidekick_…>` blocks, that SideKick writes into model-facing messages: its
+ * summary frame, the approved plan and the background command notice.
+ */
+export const SIDEKICK_OWNED_TAG_NAMES =
+  'historical[_-]context|approved[_-]plan[_-]contract|background[_-]commands'
+
+/** SideKick's own tags: the instruction frames, its `<sidekick_…>` blocks and the tags above. */
+const SIDEKICK_FRAME_TAG = new RegExp(
+  `<(\\s*\\/?\\s*(?:(?:skill[_-]instructions|project[_-]instructions|system[_-]reminder|${SIDEKICK_OWNED_TAG_NAMES})\\b|sidekick[_-]))`,
+  'gi'
+)
 
 /** Keeps a skill's own text from closing its frame, or opening one SideKick writes. */
 export function neutralizeSkillFrames(content: string): string {
