@@ -1840,7 +1840,14 @@ function App(): React.JSX.Element {
       <ShortcutsDialog
         isOpen={isShortcutsOpen}
         platform={platform}
-        onClose={() => setIsShortcutsOpen(false)}
+        onClose={() => {
+          setIsShortcutsOpen(false)
+          // The sheet hands focus back to what had it; opened from the palette with nothing focused,
+          // that was the page body, so the message box takes it.
+          window.requestAnimationFrame(() => {
+            if (document.activeElement === document.body) focusComposer()
+          })
+        }}
       />
 
       {isSettingsOpen && (
