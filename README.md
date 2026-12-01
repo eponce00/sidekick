@@ -196,11 +196,11 @@ Commands and other privileged actions run with the logged-in user's operating-sy
 SideKick is not an OS sandbox. Choose the autonomy level that matches the workspace and model you
 trust:
 
-| Mode                            | Behavior                                                                                                      |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Full access**                 | In-scope work runs without approval prompts. This is the default. Safety classifications remain audited.      |
-| **Ask for sensitive actions**   | Safe inspection runs automatically; file edits, commands that change anything and external actions ask first. |
-| **Ask for every write/command** | Every host-classified sensitive operation requires approval.                                                  |
+| Mode                                   | Behavior                                                                                                      |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **Full access**                        | In-scope work runs without approval prompts. This is the default. Safety classifications remain audited.      |
+| **Ask for sensitive actions**          | Safe inspection runs automatically; file edits, commands that change anything and external actions ask first. |
+| **Ask before every change or command** | Every host-classified sensitive operation requires approval.                                                  |
 
 Read the full [permission policy](./docs/user-guide/PERMISSIONS.md),
 [prompt and context boundary](./docs/architecture/PROMPT_AND_CONTEXT.md), and

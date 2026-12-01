@@ -15,6 +15,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: {
+      app: { platform: 'windows' },
       appUpdates: {
         getState: async () => ({ status: 'idle', currentVersion: '1.0.0' }),
         onState: () => () => undefined

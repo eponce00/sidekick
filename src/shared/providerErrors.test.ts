@@ -3,6 +3,7 @@ import {
   providerConnectionFailureKind,
   providerConnectionFailureMessage,
   providerContextWindowError,
+  providerDiscoveryFailureMessage,
   providerImageLimitError,
   providerInferenceFailure,
   providerOutputLimitError,
@@ -142,6 +143,20 @@ describe('providerContextWindowError', () => {
       providerContextWindowError('Too many tokens per minute; retry after 10 seconds')
     ).toBeNull()
   })
+
+  it('recognizes the overflow texts llama.cpp and LM Studio send', () => {
+    expect(
+      providerContextWindowError(
+        'the request exceeds the available context size, try increasing it'
+      )
+    ).not.toBeNull()
+    expect(providerContextWindowError('Context size has been exceeded.')).not.toBeNull()
+    expect(
+      providerContextWindowError(
+        'Trying to keep the first 6269 tokens when context the overflows. However, the model is loaded with context length of only 4096 tokens, which is not enough.'
+      )
+    ).toMatchObject({ contextLength: 4096 })
+  })
 })
 
 describe('providerImageLimitError', () => {
@@ -195,5 +210,44 @@ describe('redactProviderCredentials', () => {
     expect(redactProviderCredentials('Authorization: Bearer abc.def')).toBe(
       'Authorization: Bearer [redacted]'
     )
+  })
+})
+
+describe('providerDiscoveryFailureMessage', () => {
+  it('says what to fix for a wrong address', () => {
+    expect(
+      providerDiscoveryFailureMessage(
+        { status: 404, error: 'HTTP 404' },
+        'http://h:11434/v1',
+        'ollama'
+      )
+    ).toContain('should not end in /v1')
+    expect(
+      providerDiscoveryFailureMessage(
+        { status: 404, error: 'HTTP 404' },
+        'http://h:1234',
+        'openai-compatible'
+      )
+    ).toContain('usually ends in /v1')
+    expect(
+      providerDiscoveryFailureMessage(
+        { error: `Unexpected token '<', "<!doctype "... is not valid JSON` },
+        'http://h:1234/v1',
+        'openai-compatible'
+      )
+    ).toContain('web page')
+  })
+
+  it('keeps a provider message that already explains itself', () => {
+    expect(
+      providerDiscoveryFailureMessage(
+        { status: 401, error: 'invalid key' },
+        'http://h',
+        'anthropic'
+      )
+    ).toBe('invalid key')
+    expect(
+      providerDiscoveryFailureMessage({ status: 401, error: 'HTTP 401' }, 'http://h', 'anthropic')
+    ).toContain('API key')
   })
 })
