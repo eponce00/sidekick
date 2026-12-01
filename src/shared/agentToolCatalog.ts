@@ -60,6 +60,8 @@ export interface AgentToolCatalogOptions {
   capabilities?: readonly AgentCapability[]
   mcpTools?: readonly AgentToolDefinition[]
   mcpToolRisks?: Readonly<Record<string, ToolRisk>>
+  /** Each connector tool's label on its step and approval card, by its function name. */
+  mcpToolLabels?: Readonly<Record<string, string>>
   /** The user's MCP connectors this run can reach, or why one can't be reached. */
   mcpDirectory?: readonly McpDirectoryEntry[]
   goalEnabled?: boolean
@@ -121,6 +123,7 @@ function presentationTitle(
   if (name === 'send_command_input')
     return { kind, title: 'Type into command', detail: stringArgument(args, 'input') }
   if (name === 'read') return { kind, title: `Read ${path || 'file'}`, subject: path }
+  if (name === 'search_tools') return { kind, title: searchToolsTitle(args) }
   if (name === 'computer') {
     const app = stringArgument(args, 'app')
     const steps = Array.isArray(args.steps) ? args.steps.length : 0
@@ -245,6 +248,7 @@ function presentationKind(name: string): ToolPresentationKind {
   if (name === 'create_artifact' || name === 'edit_artifact') return 'artifact'
   if (name === 'spawn_subagent') return 'subagent'
   if (name === 'manage_todo_list' || name.includes('background_task')) return 'task'
+  if (name === 'search_tools') return 'mcp'
   return 'generic'
 }
 
@@ -260,12 +264,34 @@ function defaultPresentation(name: string): AgentToolPresentationDefinition {
   }
 }
 
+function connectorLabel(options: AgentToolCatalogOptions, name: string): string | undefined {
+  const labels = options.mcpToolLabels
+  return labels && Object.hasOwn(labels, name) ? labels[name] : undefined
+}
+
+/** A connector tool's step names the connector and the tool, not SideKick's encoded name for it. */
+function connectorPresentation(label: string): AgentToolPresentationDefinition {
+  return { kind: 'mcp', call: () => ({ kind: 'mcp', title: label }) }
+}
+
+function presentationFor(
+  options: AgentToolCatalogOptions,
+  name: string
+): AgentToolPresentationDefinition {
+  // A connector tool the run has not enabled has no entry, but its step still names it.
+  const label = connectorLabel(options, name)
+  return (
+    getAgentToolEntry(options, name)?.presentation ??
+    (label ? connectorPresentation(label) : defaultPresentation(name))
+  )
+}
+
 export function presentAgentToolCall(
   options: AgentToolCatalogOptions,
   name: string,
   args: Readonly<Record<string, unknown>>
 ): ToolPresentationIntent {
-  return (getAgentToolEntry(options, name)?.presentation ?? defaultPresentation(name)).call(args)
+  return presentationFor(options, name).call(args)
 }
 
 export function presentAgentToolResult(
@@ -274,7 +300,7 @@ export function presentAgentToolResult(
   args: Readonly<Record<string, unknown>>,
   result: Readonly<import('./agentRuntime').ToolExecutionResult>
 ): ToolPresentationIntent {
-  const presentation = getAgentToolEntry(options, name)?.presentation ?? defaultPresentation(name)
+  const presentation = presentationFor(options, name)
   return presentation.result?.(args, result) ?? presentation.call(args)
 }
 
@@ -1698,6 +1724,22 @@ function directoryLine(value: string, limit: number): string {
 /** What a connector's tool name can be; anything else is not worth listing. */
 const DIRECTORY_TOOL_NAME = /^[A-Za-z0-9_.:-]{1,128}$/
 
+/** The connector tool search's title, on its step and on its result. */
+export function searchToolsTitle(args: Readonly<Record<string, unknown>>): string {
+  const query = stringArgument(args, 'query')
+  return query ? `Find connector tools for “${query}”` : 'Find connector tools'
+}
+
+/**
+ * A connector tool's label: the connector as the user named it, then the tool's own name. A title
+ * the connector supplies is left out, since an approval card must not take a server's word for
+ * what a call does.
+ */
+export function mcpToolLabel(serverName: string, toolName: string): string {
+  const server = directoryLine(serverName, 80) || 'Connector'
+  return DIRECTORY_TOOL_NAME.test(toolName) ? `${server} · ${toolName}` : `${server} tool`
+}
+
 /**
  * The search tool names what is there to find. A model that doesn't know which connectors exist
  * guesses at words, and its searches came back empty. Connector names, tool names and errors come
@@ -2151,9 +2193,14 @@ export function getAgentToolCatalog(options: AgentToolCatalogOptions): AgentTool
           })
         ]
       : []),
-    ...(options.mcpTools ?? []).map((tool) =>
-      entry(tool, 'mcp', options.mcpToolRisks?.[tool.function.name] ?? 'network')
-    )
+    ...(options.mcpTools ?? []).map((tool) => {
+      const label = connectorLabel(options, tool.function.name)
+      return entry(tool, 'mcp', options.mcpToolRisks?.[tool.function.name] ?? 'network', {
+        host: 'main',
+        concurrency: 'exclusive',
+        ...(label ? { presentation: connectorPresentation(label) } : {})
+      })
+    })
   ]
   const byName = new Map<string, AgentToolCatalogEntry>()
   for (const candidate of candidates) {

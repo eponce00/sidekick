@@ -57,7 +57,8 @@ export const TOOL_PRESENTATION_KINDS = [
   'artifact',
   'task',
   'subagent',
-  'browser'
+  'browser',
+  'mcp'
 ] as const
 
 export type ToolPresentationKind = (typeof TOOL_PRESENTATION_KINDS)[number]

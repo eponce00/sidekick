@@ -30,6 +30,21 @@ function schemaRecord(value: unknown): Record<string, unknown> {
     : {}
 }
 
+/** The type a schema's keywords imply when it names none, for model APIs that read types. */
+function impliedType(schema: Record<string, unknown>): string | undefined {
+  if (Object.hasOwn(schema, 'properties') || Object.hasOwn(schema, 'additionalProperties')) {
+    return 'object'
+  }
+  if (Object.hasOwn(schema, 'items')) return 'array'
+  const values = Array.isArray(schema.enum)
+    ? schema.enum
+    : Object.hasOwn(schema, 'const')
+      ? [schema.const]
+      : []
+  const types = new Set(values.map((value) => (Array.isArray(value) ? 'array' : typeof value)))
+  return types.size === 1 && !values.includes(null) ? [...types][0] : undefined
+}
+
 /**
  * Produces a portable provider-facing subset of JSON Schema for MCP tools.
  * Local references are resolved because several model APIs reject $defs/$ref,
@@ -57,22 +72,16 @@ export function normalizeAgentToolParameters(
   }
   const resolving = new Set<string>()
 
+  /** The supported keywords of one schema, with the type they imply when it names none. */
   const normalize = (value: unknown, depth: number): Record<string, unknown> => {
-    const normalized = collect(value, depth)
-    if (!normalized.type && !normalized.anyOf && !normalized.oneOf) normalized.type = 'object'
-    return normalized
-  }
-
-  /** The supported keywords of one schema, without the default type a merged branch must not add. */
-  const collect = (value: unknown, depth: number): Record<string, unknown> => {
-    if (depth > 20) return { type: 'object', description: 'Schema depth was bounded by SideKick.' }
+    if (depth > 20) return { description: 'Schema depth was bounded by SideKick.' }
     const source = schemaRecord(value)
     const reference = typeof source.$ref === 'string' ? source.$ref : ''
     if (reference && !resolving.has(reference)) {
       const target = localDefinition(reference)
       if (target) {
         resolving.add(reference)
-        const resolved = collect(target, depth + 1)
+        const resolved = normalize(target, depth + 1)
         resolving.delete(reference)
         return resolved
       }
@@ -117,15 +126,21 @@ export function normalizeAgentToolParameters(
         ? source.required.filter((name): name is string => typeof name === 'string')
         : []
     )
+    // A null branch only lets the value be null, which SideKick reads as left out, so it is dropped
+    // rather than kept as a branch that takes anything. A single branch left merges like allOf.
+    const merged: unknown[] = Array.isArray(source.allOf) ? [...source.allOf] : []
     for (const keyword of ['anyOf', 'oneOf'] as const) {
-      if (Array.isArray(source[keyword])) {
-        normalized[keyword] = source[keyword].map((schema) => normalize(schema, depth + 1))
+      if (!Array.isArray(source[keyword])) continue
+      const branches = source[keyword].filter((schema) => schemaRecord(schema).type !== 'null')
+      if (branches.length === 1) merged.push(branches[0])
+      else if (branches.length) {
+        normalized[keyword] = branches.map((schema) => normalize(schema, depth + 1))
       }
     }
     // A value must match every allOf branch, so the branches merge into this schema, which many
     // model APIs read better than allOf. Its own keywords win over a branch's.
-    for (const branch of Array.isArray(source.allOf) ? source.allOf : []) {
-      const part = collect(branch, depth + 1)
+    for (const branch of merged) {
+      const part = normalize(branch, depth + 1)
       for (const [name, schema] of Object.entries(schemaRecord(part.properties))) {
         if (!properties.has(name)) properties.set(name, schema as Record<string, unknown>)
       }
@@ -142,6 +157,12 @@ export function normalizeAgentToolParameters(
       if (Array.isArray(source.required) || required.size) {
         normalized.required = [...required].filter((name) => properties.has(name))
       }
+    }
+    // A schema that names no type takes any value, so none is made up for it: `object` made an
+    // untyped list item, such as an enum of field names, refuse every string.
+    if (!normalized.type && !normalized.anyOf && !normalized.oneOf) {
+      const implied = impliedType(source)
+      if (implied) normalized.type = implied
     }
     return normalized
   }

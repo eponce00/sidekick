@@ -6,6 +6,7 @@ import {
 } from '../../shared/agentToolCatalog'
 import {
   editingToolDefinitions,
+  normalizeAgentToolParameters,
   workspaceReadToolDefinitions
 } from '../../shared/agentToolDefinitions'
 import { OutsideProjectError } from '../utils/workspacePaths'
@@ -153,6 +154,24 @@ describe('AgentToolRegistry', () => {
     expect(result.error?.message).toContain('questions[1].question')
     expect(result.error?.message).toContain('at most 3')
     expect(executor).not.toHaveBeenCalled()
+  })
+
+  it("accepts what a connector's schema allows where it names no type", () => {
+    // Filling in `object` for an untyped list item refused plain names: "fields[0] must be object".
+    const parameters = normalizeAgentToolParameters({
+      type: 'object',
+      properties: {
+        fields: { type: 'array', items: { enum: ['summary', 'status'] } },
+        values: { type: 'array', items: {} },
+        limit: { anyOf: [{ type: 'integer' }, { type: 'null' }] }
+      }
+    })
+    const tool = {
+      type: 'function' as const,
+      function: { name: 'search', description: '', parameters }
+    }
+    expect(validateAgentToolArguments(tool, { fields: ['summary'], values: ['a', 1] })).toEqual([])
+    expect(parameters.properties?.limit).toEqual({ type: 'integer' })
   })
 
   it('rejects removed model-specific editing aliases', async () => {

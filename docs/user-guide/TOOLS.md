@@ -272,7 +272,9 @@ shell and everything it started; quitting SideKick ends them all.
   so a slow one doesn't hold up the others.
 - User-configured MCP servers add their advertised tools after schema normalization. A call has
   two minutes to answer, and stopping the run cancels it on the server. A result the server marks
-  as an error is a failed call. A local server that exited starts again for the next run.
+  as an error is a failed call. A local server that exited starts again for the next run. Each
+  call's step and approval card name the connector as you named it and the tool, such as
+  `atlassian · searchJiraIssuesUsingJql`.
 
 During Plan mode's planning phase, only bounded workspace reads, code intelligence, web tools,
 questions, skills, todos, waits, plan tools, and retained output are eligible. Commands, workspace

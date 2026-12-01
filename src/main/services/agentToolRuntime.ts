@@ -17,7 +17,12 @@ import {
   normalizeAgentToolParameters,
   type AgentToolDefinition
 } from '../../shared/agentToolDefinitions'
-import type { AgentToolCatalogOptions, McpDirectoryEntry } from '../../shared/agentToolCatalog'
+import {
+  mcpToolLabel,
+  searchToolsTitle,
+  type AgentToolCatalogOptions,
+  type McpDirectoryEntry
+} from '../../shared/agentToolCatalog'
 import { mcpToolRisk } from '../../shared/mcp'
 import {
   toolExecutionFailed,
@@ -628,6 +633,7 @@ export class AgentToolRuntime {
     const officeSession = this.officeHelpers?.session(input.workspaceRoot)
     const readReceipts = this.receiptsFor(input)
     const mcpByFunction = new Map<string, McpToolInfo>()
+    const mcpToolLabels: Record<string, string> = {}
     const enabledMcpByFunction = new Map<string, McpToolInfo>()
     const unavailableMcpNames = new Set<string>()
     // The chat's connector tools, least recently called first. A tool a search only listed does
@@ -654,7 +660,11 @@ export class AgentToolRuntime {
     if (input.mcpConfigs?.length) {
       await this.mcp.sync([...input.mcpConfigs])
       const listed = await this.mcp.listTools()
-      for (const tool of listed.tools) mcpByFunction.set(mcpFunctionName(tool), tool)
+      for (const tool of listed.tools) {
+        const name = mcpFunctionName(tool)
+        mcpByFunction.set(name, tool)
+        mcpToolLabels[name] = mcpToolLabel(tool.serverName, tool.name)
+      }
       // A tool found once stays usable for the rest of the chat, as long as its connector has it.
       for (const name of input.persistentMcpTools ?? []) {
         const tool = mcpByFunction.get(name)
@@ -832,6 +842,9 @@ export class AgentToolRuntime {
         this.execute(input, readReceipts, sessionState, name, args, context)
       )
     }
+    // A connector tool's result and approval card name the connector and the tool, as its step does.
+    const toolTitle = (name: string, args: Record<string, unknown>): string =>
+      Object.hasOwn(mcpToolLabels, name) ? mcpToolLabels[name] : this.title(name, args)
     const catalog = (): AgentToolCatalogOptions => ({
       surface: input.surface,
       sessionRole: input.sessions?.role,
@@ -848,6 +861,7 @@ export class AgentToolRuntime {
       mcpToolRisks: Object.fromEntries(
         [...enabledMcpByFunction.entries()].map(([name, tool]) => [name, mcpToolRisk(tool)])
       ),
+      mcpToolLabels,
       goalEnabled: Boolean(input.goal),
       planStage: input.plan?.stage() ?? 'inactive',
       codeIntelligenceAvailable,
@@ -887,7 +901,7 @@ export class AgentToolRuntime {
       verificationController,
       router: {
         execute: async (name, args, context) => {
-          const title = this.title(name, args)
+          const title = toolTitle(name, args)
           const result = await handlers.execute({ name, title, arguments: args, context })
           if (
             name.startsWith('browser_') &&
@@ -897,7 +911,7 @@ export class AgentToolRuntime {
             verificationController?.recordVisualLook?.()
           return result
         },
-        title: (name, args) => this.title(name, args),
+        title: toolTitle,
         safeArguments: safeToolArguments,
         approvalPreview: (name, args, context) => handlers.preview(name, args, context),
         requestedAccess: (name, args, context) =>
@@ -1038,6 +1052,7 @@ export class AgentToolRuntime {
       return `Change SideKick setting ${stringArg(args, 'key')}`.trim()
     }
     if (name === SETTINGS_READ_TOOL) return 'Read SideKick settings'
+    if (name === 'search_tools') return searchToolsTitle(args)
     const scheduleTitle = scheduleToolTitle(name, args)
     if (scheduleTitle) return scheduleTitle
     if (name === PROVIDER_REQUEST_KEY_TOOL) return 'Ask for a provider key in Settings'
