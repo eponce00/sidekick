@@ -280,6 +280,18 @@ describe('projectAgentRunEvents', () => {
     })
   })
 
+  it('ends a stopped reply on a Stopped mark', () => {
+    const projection = projectAgentRunEvents([
+      event(1, 'assistant.completed', { content: 'Summary so far.', toolCalls: [] }),
+      event(2, 'run.completed', { phase: 'cancelled' })
+    ])
+
+    expect(projection.segments.at(-1)).toMatchObject({
+      type: 'run_error',
+      runError: { code: 'cancelled', message: 'Stopped.', retryable: false }
+    })
+  })
+
   it('keeps provider retries in chronological rendering order', () => {
     const projection = projectAgentRunEvents([
       event(1, 'assistant.completed', { content: 'I will inspect it.', toolCalls: [] }),

@@ -118,6 +118,7 @@ import { dissolveMessages, easeInReply, liftSendArrow, riseIntoChat } from '../u
 export type { PinnedModel }
 
 const RESPONSE_COMPLETE_MESSAGE = 'Response complete. Ready for your next message.'
+const RESPONSE_STOPPED_MESSAGE = 'Stopped. Ready for your next message.'
 
 interface ChatPanelProps {
   pinnedModels: PinnedModel[]
@@ -1059,6 +1060,7 @@ function ChatPanel({
 
     let completed = false
     let failed = false
+    let stopped = false
     let leftRunningReply = false
     const shareFolder = shareNextRunRef.current
     shareNextRunRef.current = false
@@ -1082,6 +1084,7 @@ function ChatPanel({
       })
       completed = true
       failed = finalPhase === 'failed'
+      stopped = finalPhase === 'cancelled' || finalPhase === 'interrupted'
 
       if (shouldGenerateTitle && titleBaseMessage) {
         const persisted = await window.api.conversations.getMessages(activeConversationId)
@@ -1158,6 +1161,9 @@ function ChatPanel({
             attachments: pendingMessage.attachments
           })
         }, 50)
+      } else if (completed && stopped && !leftRunningReply) {
+        // A reply the person stopped did not complete: no completion notification or sound.
+        announceRun(RESPONSE_STOPPED_MESSAGE)
       } else if (completed && !failed && !leftRunningReply) {
         // A failed run is announced by the attention alert, which says what went wrong.
         announceRun(RESPONSE_COMPLETE_MESSAGE)

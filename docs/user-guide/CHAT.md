@@ -284,6 +284,11 @@ palette for the open chat, asks where to save a `.md` file and writes the chat t
 SideKick said, in order, with each tool call as one line. Reasoning, the commands and output of
 tool calls, and the instructions SideKick adds behind the scenes are left out.
 
+## After a stop
+
+A reply you stop ends with a **Stopped.** mark. The last text it had written stays in view rather
+than folding into the work, and no completion notification or sound plays.
+
 ## After an interruption
 
 A reply cut off because SideKick closed ends with **Interrupted** and a **Continue** button. Continue

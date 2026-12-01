@@ -4573,6 +4573,10 @@ body.is-resizing-table {
   color: var(--color-warning);
 }
 
+.run-stopped-note svg {
+  color: var(--text-muted);
+}
+
 .run-error-actions {
   display: flex;
   flex-wrap: wrap;
