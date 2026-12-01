@@ -1,23 +1,23 @@
 import React from 'react'
 import {
-  AlertTriangle,
-  AtSign,
+  TriangleAlert,
+  At,
   Check,
   Command,
   FileText,
   Folder,
   FolderOpen,
   ImagePlus,
-  ListChecks,
-  Loader2,
-  MessageSquareText,
-  Microscope,
+  Plan,
+  Spinner,
+  Comment,
+  Research,
   Paperclip,
   Plus,
   StickyNote,
-  Target,
+  Goal,
   X
-} from 'lucide-react'
+} from '../icons'
 import type { PinnedModel } from '../types/models.types'
 import type { AgentRunPhase } from '../../../shared/agentRuntime'
 import { ChatComposer } from './ChatComposer'
@@ -824,7 +824,7 @@ export function ChatInput({
         <>
           {unavailableModelName && (
             <div className="composer-editing-bar composer-model-missing-bar" role="status">
-              <AlertTriangle size={13} aria-hidden="true" />
+              <TriangleAlert size={13} aria-hidden="true" />
               <strong>{unavailableModelName} is no longer available</strong>
               <span>Choose another model to keep going in this chat.</span>
               <button type="button" onClick={onChooseModel}>
@@ -834,16 +834,16 @@ export function ChatInput({
           )}
           {modelHasNoTools && !unavailableModelName && (
             <div className="composer-editing-bar" role="status">
-              <AlertTriangle size={13} aria-hidden="true" />
+              <TriangleAlert size={13} aria-hidden="true" />
               <span>This model cannot use tools, so it can only answer in text.</span>
             </div>
           )}
           {compaction && (
             <div className="composer-editing-bar" role="status">
               {compaction.busy ? (
-                <Loader2 size={13} className="icon-spin" aria-hidden="true" />
+                <Spinner size={13} className="icon-spin" aria-hidden="true" />
               ) : (
-                <MessageSquareText size={13} aria-hidden="true" />
+                <Comment size={13} aria-hidden="true" />
               )}
               <strong>{compaction.message}</strong>
             </div>
@@ -868,11 +868,7 @@ export function ChatInput({
           ) : planSelected || planActive ? (
             <div className={`plan-mode-bar ${planActive ? 'is-running' : 'is-selected'}`}>
               <span className="plan-mode-icon" aria-hidden="true">
-                {planActive ? (
-                  <Loader2 size={14} className="icon-spin" />
-                ) : (
-                  <ListChecks size={14} />
-                )}
+                {planActive ? <Spinner size={14} className="icon-spin" /> : <Plan size={14} />}
               </span>
               <span className="plan-mode-copy">
                 <strong>{planActive ? 'Plan in progress' : 'Plan first'}</strong>
@@ -917,9 +913,9 @@ export function ChatInput({
             >
               <span className="research-mode-icon" aria-hidden="true">
                 {researchActive ? (
-                  <Loader2 size={14} className="icon-spin" />
+                  <Spinner size={14} className="icon-spin" />
                 ) : (
-                  <Microscope size={14} />
+                  <Research size={14} />
                 )}
               </span>
               <span className="research-mode-copy">
@@ -1043,7 +1039,7 @@ export function ChatInput({
             onMouseDown={(event) => event.preventDefault()}
           >
             <div className="composer-command-header">
-              <AtSign size={12} aria-hidden="true" /> Files and folders · files are read first
+              <At size={12} aria-hidden="true" /> Files and folders · files are read first
               <span>↑↓ navigate · Enter attach · Esc close</span>
             </div>
             {mentionFiles.map((path, index) => {
@@ -1126,7 +1122,7 @@ export function ChatInput({
                   key={attachment.id}
                   title={`${attachment.path}:${reviewCommentLineLabel(attachment.startLine, attachment.endLine)}\n${attachment.comment}`}
                 >
-                  <MessageSquareText size={15} aria-hidden="true" />
+                  <Comment size={15} aria-hidden="true" />
                   <span>
                     <strong>{attachment.name}</strong> {attachment.comment}
                   </span>
@@ -1330,7 +1326,7 @@ export function ChatInput({
                   <FeatureMenuAction
                     label="Ongoing goal"
                     description="Keep SideKick working toward an objective across messages"
-                    icon={<Target size={16} />}
+                    icon={<Goal size={16} />}
                     onClick={() => runFeatureAction(onToggleGoal)}
                     disabled={!goalAvailable && !goalArmed}
                     unavailableReason={goalUnavailableReason}
@@ -1340,7 +1336,7 @@ export function ChatInput({
                   <FeatureMenuAction
                     label="Plan first"
                     description="Review a plan before SideKick changes project files"
-                    icon={<ListChecks size={16} />}
+                    icon={<Plan size={16} />}
                     onClick={() => runFeatureAction(onTogglePlan)}
                     disabled={!planAvailable}
                     unavailableReason={planUnavailableReason}
@@ -1350,7 +1346,7 @@ export function ChatInput({
                   <FeatureMenuAction
                     label="Research report"
                     description="Search, cross-check, and cite web sources"
-                    icon={<Microscope size={16} />}
+                    icon={<Research size={16} />}
                     onClick={() => runFeatureAction(onToggleResearch)}
                     disabled={!researchAvailable}
                     unavailableReason={researchUnavailableReason}

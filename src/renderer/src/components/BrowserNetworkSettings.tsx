@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Network, Trash2 } from 'lucide-react'
+import { Router, Trash } from '../icons'
 import {
   certificateFingerprintHex,
   type BrowserCertificateApproval,
@@ -22,7 +22,7 @@ function RemoveButton({
       title="Remove"
       onClick={onRemove}
     >
-      <Trash2 size={14} />
+      <Trash size={14} />
     </button>
   )
 }
@@ -53,7 +53,7 @@ export function BrowserNetworkSettings(): React.JSX.Element {
   const loaded = approvals !== null && certificates !== null
   return (
     <SettingsSection
-      icon={Network}
+      icon={Router}
       title="Local network"
       description="Addresses on your network that you let the agent open in its browser or with web fetch, such as a router or a device, and devices whose untrusted certificate you accepted in the browser. Remove one to be asked again."
     >
@@ -98,7 +98,7 @@ export function BrowserNetworkSettings(): React.JSX.Element {
         />
       ))}
       {!approvals?.length && !certificates?.length && (
-        <SettingsEmptyState compact icon={Network} title={loaded ? 'None yet.' : 'Loading…'} />
+        <SettingsEmptyState compact icon={Router} title={loaded ? 'None yet.' : 'Loading…'} />
       )}
     </SettingsSection>
   )

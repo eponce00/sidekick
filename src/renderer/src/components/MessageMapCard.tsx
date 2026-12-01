@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Expand, MapPinned, X } from 'lucide-react'
+import { Maximize, FoldedMap, X } from '../icons'
 import type { MapLinkLocation } from '../utils/mapLinks'
 import { useChatSurface } from './chatSurface'
 import './MessageMapCard.css'
@@ -89,7 +89,7 @@ export function MessageMapCard({ location }: { location: MapLinkLocation }): Rea
         <div className="message-map-header">
           <div className="message-map-summary">
             <span className="message-map-icon" aria-hidden="true">
-              <MapPinned size={15} />
+              <FoldedMap size={15} />
             </span>
             <span className="message-map-copy">
               <strong>
@@ -107,7 +107,7 @@ export function MessageMapCard({ location }: { location: MapLinkLocation }): Rea
                 title="Open full screen"
                 aria-label="Open map full screen"
               >
-                <Expand size={14} />
+                <Maximize size={14} />
               </button>
             </div>
           )}

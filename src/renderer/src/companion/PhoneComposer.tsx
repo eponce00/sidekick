@@ -3,22 +3,22 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpToLine,
-  Brain,
+  Thinking,
   Camera,
   ChevronRight,
-  RotateCcw,
+  Retry,
   Pencil,
-  Trash2,
+  Trash,
   FileText,
-  Images,
-  ListChecks,
-  Loader2,
-  Microscope,
+  Photos,
+  Plan,
+  Spinner,
+  Research,
   Plus,
   Sparkles,
-  Square,
+  Stop,
   X
-} from 'lucide-react'
+} from '../icons'
 import type { ConversationRunMode, PromptAdmissionsResult } from '../../../shared/agentRunApi'
 import { REASONING_LEVEL_LABELS, type ReasoningLevel } from '../../../shared/reasoning'
 import { MAX_MESSAGE_IMAGES } from '../../../shared/messageImages'
@@ -300,7 +300,7 @@ export function PhoneComposer({
                 />
               ) : (
                 <span className="cp-attachment-preparing" aria-label="Preparing the photo">
-                  <Loader2 size={16} className="icon-spin" aria-hidden="true" />
+                  <Spinner size={16} className="icon-spin" aria-hidden="true" />
                 </span>
               )}
               {!attachment.uploadId && <UploadProgress value={attachment.progress} />}
@@ -404,9 +404,9 @@ export function PhoneComposer({
             // A chosen mode, as the phone apps show an active tool: a chip that removes it.
             <span className="cp-mode-chip" role="status">
               {mode === 'plan' ? (
-                <ListChecks size={15} aria-hidden="true" />
+                <Plan size={15} aria-hidden="true" />
               ) : (
-                <Microscope size={15} aria-hidden="true" />
+                <Research size={15} aria-hidden="true" />
               )}
               {MODE_CHIP[mode]}
               <button
@@ -452,7 +452,7 @@ export function PhoneComposer({
                 title={stopping ? 'Stopping...' : 'Stop generation'}
                 aria-label={stopping ? 'Stopping' : 'Stop generation'}
               >
-                <Square size={13} fill="currentColor" />
+                <Stop size={13} />
               </button>
             )}
           </>
@@ -516,7 +516,7 @@ export function PhoneComposer({
           />
           <PopoverItem
             round
-            icon={<Images size={20} />}
+            icon={<Photos size={20} />}
             label="Photos"
             disabled={Boolean(imageReason)}
             onClick={() => pick(libraryInput)}
@@ -531,7 +531,7 @@ export function PhoneComposer({
           <div className="cp-popover-divider" role="separator" />
           <PopoverItem
             round
-            icon={<Microscope size={20} />}
+            icon={<Research size={20} />}
             label="Research report"
             selected={mode === 'research'}
             onClick={() => {
@@ -541,7 +541,7 @@ export function PhoneComposer({
           />
           <PopoverItem
             round
-            icon={<ListChecks size={20} />}
+            icon={<Plan size={20} />}
             label="Plan first"
             selected={mode === 'plan'}
             onClick={() => {
@@ -576,7 +576,7 @@ export function PhoneComposer({
         >
           <div className="cp-effort">
             <div className="effort-card-head">
-              <Brain size={18} className="effort-card-icon" aria-hidden="true" />
+              <Thinking size={18} className="effort-card-icon" aria-hidden="true" />
               <strong className="effort-card-level">
                 {REASONING_LEVEL_LABELS[model.reasoning.level]}
               </strong>
@@ -587,7 +587,7 @@ export function PhoneComposer({
                 onClick={() => onEffortChange(model.id, model.reasoning!.initial)}
                 aria-label="Back to the starting level"
               >
-                <RotateCcw size={17} aria-hidden="true" />
+                <Retry size={17} aria-hidden="true" />
               </button>
             </div>
             <button type="button" className="effort-card-model" onClick={() => setMenu('model')}>
@@ -671,7 +671,7 @@ export function PhoneComposer({
           )}
           {queuedMenuIndex >= 0 && (
             <SheetAction
-              icon={<Trash2 size={20} />}
+              icon={<Trash size={20} />}
               label="Remove"
               tone="danger"
               onClick={() => {

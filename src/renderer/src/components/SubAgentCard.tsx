@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bot, Check, ChevronRight, CircleAlert, Clock, Loader2, Square, X } from 'lucide-react'
+import { Bot, Check, ChevronRight, CircleAlert, Clock, Spinner, Stop, X } from '../icons'
 import type { ToolExecution } from '../types/chat.types'
 import { useSubAgentRun } from '../hooks/useSubAgentRun'
 import {
@@ -14,11 +14,11 @@ import { StopGlyph } from './StopGlyph'
 import { subAgentTarget, subAgentTitle, useOpenSubAgent } from './subAgentNavigation'
 
 export function SubAgentStateIcon({ state }: { state: SubAgentState }): React.JSX.Element {
-  if (state === 'working') return <Loader2 size={14} className="icon-spin" aria-hidden="true" />
+  if (state === 'working') return <Spinner size={14} className="icon-spin" aria-hidden="true" />
   if (state === 'waiting') return <CircleAlert size={14} aria-hidden="true" />
   if (state === 'done') return <Check size={14} aria-hidden="true" />
   if (state === 'failed') return <X size={14} aria-hidden="true" />
-  return <Square size={11} aria-hidden="true" />
+  return <Stop size={11} aria-hidden="true" />
 }
 
 async function resolveInteraction(

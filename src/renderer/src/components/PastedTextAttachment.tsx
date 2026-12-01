@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ClipboardPaste, Copy, TextCursorInput, Trash2, X } from 'lucide-react'
+import { Check, Paste, Copy, TextInput, Trash, X } from '../icons'
 import {
   pastedTextLineCount,
   type PastedTextAttachment
@@ -47,7 +47,7 @@ export function PastedTextAttachmentCard({
           {attachment.content.slice(0, PREVIEW_CHARACTERS)}
         </span>
         <span className="pasted-text-card-label" aria-hidden="true">
-          <ClipboardPaste size={11} />
+          <Paste size={11} />
           Pasted · {lineLabel(lines)}
         </span>
       </button>
@@ -159,7 +159,7 @@ function PastedTextDialog({
           </button>
           {onInsert && (
             <button type="button" className="settings-secondary-action" onClick={onInsert}>
-              <TextCursorInput size={14} />
+              <TextInput size={14} />
               Insert as text
             </button>
           )}
@@ -169,7 +169,7 @@ function PastedTextDialog({
               className="settings-danger-action pasted-text-dialog-remove"
               onClick={onRemove}
             >
-              <Trash2 size={14} />
+              <Trash size={14} />
               Remove
             </button>
           )}

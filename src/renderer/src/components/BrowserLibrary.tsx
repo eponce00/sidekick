@@ -9,11 +9,11 @@ import {
   Globe,
   History,
   Info,
-  Loader2,
+  Spinner,
   Lock,
   TriangleAlert,
   X
-} from 'lucide-react'
+} from '../icons'
 import {
   browserImportSourceId,
   type BrowserImportPreview,
@@ -345,7 +345,7 @@ export function BrowserImportDialog({
             </div>
           ) : sources === null && !error ? (
             <div className="browser-import-loading" role="status">
-              <Loader2 size={16} className="icon-spin" aria-hidden="true" />
+              <Spinner size={16} className="icon-spin" aria-hidden="true" />
               Looking for browsers on this computer…
             </div>
           ) : sources?.length === 0 ? (
@@ -483,7 +483,7 @@ export function BrowserImportDialog({
                   )
                 }
               >
-                {busy && <Loader2 size={14} className="icon-spin" aria-hidden="true" />}
+                {busy && <Spinner size={14} className="icon-spin" aria-hidden="true" />}
                 {busy ? 'Importing…' : 'Import'}
               </button>
             </>

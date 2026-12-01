@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { ipcErrorMessage } from '../utils/ipcError'
-import { ExternalLink, FolderGit2, FolderOpen, Loader2, Trash2, X } from 'lucide-react'
+import { ExternalLink, Worktree, FolderOpen, Spinner, Trash, X } from '../icons'
 import { useModalDialog } from '../hooks/useModalDialog'
 import { worktreeBranchLabel, type ManagedWorktreeSummary } from '../../../shared/worktrees'
 import './ForkConversationDialog.css'
@@ -120,7 +120,7 @@ export function WorktreesDialog({
 
         {worktrees.length === 0 ? (
           <div className="worktrees-empty">
-            <FolderGit2 size={20} aria-hidden="true" />
+            <Worktree size={20} aria-hidden="true" />
             <strong>No worktrees yet</strong>
             <span>Choose “New worktree” before the first message of a project chat.</span>
           </div>
@@ -178,9 +178,9 @@ export function WorktreesDialog({
                         onClick={() => void remove(worktree)}
                       >
                         {isWorking ? (
-                          <Loader2 size={13} className="icon-spin" />
+                          <Spinner size={13} className="icon-spin" />
                         ) : (
-                          <Trash2 size={13} />
+                          <Trash size={13} />
                         )}
                         Delete
                       </button>
@@ -221,7 +221,7 @@ export function WorktreesDialog({
                         title={running ? 'Wait for the agent to finish' : 'Remove'}
                         aria-label="Remove"
                       >
-                        <Trash2 size={14} />
+                        <Trash size={14} />
                       </button>
                     </div>
                   )}

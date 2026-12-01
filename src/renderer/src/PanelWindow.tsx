@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import {
-  Copy,
+  WindowRestore,
   FolderTree,
   Globe,
   Minus,
   PictureInPicture,
-  Square,
-  SquareTerminal,
+  WindowMaximize,
+  Terminal,
   X
-} from 'lucide-react'
+} from './icons'
 import smallIconUrl from '../../../build/icon-small.svg?url'
 import type { PanelWindowEntry } from '../../shared/panelWindows'
 import { applyAccentPalette } from './components/SettingsModal'
@@ -23,7 +23,7 @@ import './PanelWindow.css'
 
 const APPS = {
   browser: { label: 'Browser', icon: <Globe size={15} /> },
-  terminal: { label: 'Terminal', icon: <SquareTerminal size={15} /> },
+  terminal: { label: 'Terminal', icon: <Terminal size={15} /> },
   files: { label: 'Files', icon: <FolderTree size={15} /> }
 } as const
 
@@ -140,7 +140,7 @@ export function PanelWindow({ entry }: { entry: PanelWindowEntry }): React.JSX.E
                 title={maximized ? 'Restore down' : 'Maximize'}
                 aria-label={maximized ? 'Restore down' : 'Maximize'}
               >
-                {maximized ? <Copy size={11} /> : <Square size={11} />}
+                {maximized ? <WindowRestore size={11} /> : <WindowMaximize size={11} />}
               </button>
               <button
                 className="window-control close"

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
-import { Check, ChevronDown, ShieldCheck, ShieldOff, ShieldQuestion } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import { Check, ChevronDown, ShieldCheck, Unlocked, ShieldQuestion } from '../icons'
+import type { IconComponent } from '../icons'
 import {
   PERMISSION_MODE_DESCRIPTIONS,
   PERMISSION_MODE_LABELS,
@@ -11,8 +11,8 @@ import { useOutsideClick } from '../hooks/useOutsideClick'
 
 // Names and descriptions come from the shared contract, so the menu, Settings and the guides
 // call each mode the same thing.
-const MODES: ReadonlyArray<{ mode: PermissionMode; icon: LucideIcon }> = [
-  { mode: 'full-access', icon: ShieldOff },
+const MODES: ReadonlyArray<{ mode: PermissionMode; icon: IconComponent }> = [
+  { mode: 'full-access', icon: Unlocked },
   { mode: 'sensitive-only', icon: ShieldCheck },
   { mode: 'always-ask', icon: ShieldQuestion }
 ]

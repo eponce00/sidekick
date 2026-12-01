@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { ArrowLeft, ChevronRight, GitBranch } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Branch } from '../icons'
 import {
   sessionIsActive,
   type SessionFamilyMember,
@@ -72,7 +72,7 @@ export function WorkerChatHeader({
               worktree?.sourceProjectName ? `Worktree of ${worktree.sourceProjectName}` : undefined
             }
           >
-            <GitBranch size={12} aria-hidden="true" />
+            <Branch size={12} aria-hidden="true" />
             {branch}
           </span>
         )}

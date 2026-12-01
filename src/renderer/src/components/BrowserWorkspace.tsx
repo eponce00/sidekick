@@ -3,7 +3,7 @@ import { ipcErrorMessage } from '../utils/ipcError'
 import {
   ArrowLeft,
   ArrowRight,
-  RotateCw,
+  Reload,
   Plus,
   X,
   Globe,
@@ -12,12 +12,12 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  MessageSquarePlus,
+  Annotate,
   MoreHorizontal,
   ShieldAlert,
   ZoomIn,
   ZoomOut
-} from 'lucide-react'
+} from '../icons'
 import type {
   BrowserWorkspaceRequest,
   BrowserWorkspaceState
@@ -516,7 +516,7 @@ export function BrowserWorkspace({
             disabled={!state || pending || state.busy}
             onClick={() => void act('reload')}
           >
-            <RotateCw size={14} />
+            <Reload size={14} />
           </button>
         </div>
         <div className="browser-workspace-address field-shell">
@@ -607,7 +607,7 @@ export function BrowserWorkspace({
             void act('annotate', { annotate: !annotating, ...accentColors(), canDictate })
           }
         >
-          <MessageSquarePlus size={15} aria-hidden="true" />
+          <Annotate size={15} aria-hidden="true" />
           {marks.length > 0 && <span>{marks.length}</span>}
         </button>
         <div className="browser-workspace-anchor">

@@ -52,6 +52,9 @@ Adapted code from Pomerado (MIT, commit `1bebf64`) is the browser picker, date f
 settle logic in `src/main/services/browserPicker.ts`, `browserDates.ts` and `browserSettle.ts`;
 its license notice is kept in `browserPicker.ts`.
 
+The icon component in `src/renderer/src/icons/createIcon.ts` is adapted from lucide-react
+(ISC, v0.563.0), whose license notice it keeps. The icons' drawings are SideKick's own.
+
 Computer use takes independently written ideas from agent-desktop (Apache-2.0, commit `9eb9b29`), with
 no code copied: pressing a control through UI Automation, a shortened first list with parts to read
 on demand, and checking what is on top before a real click.

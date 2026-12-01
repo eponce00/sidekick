@@ -4,13 +4,13 @@ import {
   ArrowUp,
   ChevronLeft,
   ChevronRight,
-  ListChecks,
-  Loader2,
-  MessageCircleQuestionMark,
+  Plan,
+  Spinner,
+  Question as QuestionIcon,
   ShieldAlert,
-  Workflow,
+  ChatFamily,
   X
-} from 'lucide-react'
+} from '../icons'
 import type { ContentSegment } from '../types/chat.types'
 import type { AgentApprovalPreview } from '../../../shared/agentRuntime'
 import { agentPermissionDecision, type AgentPermissionDecision } from '../../../shared/permissions'
@@ -205,7 +205,7 @@ function AnsweredQuestions({
         onClick={() => setExpanded((current) => !current)}
       >
         <span className="agent-question-answered-icon" aria-hidden="true">
-          {cancelled ? <X size={14} /> : <MessageCircleQuestionMark size={14} />}
+          {cancelled ? <X size={14} /> : <QuestionIcon size={14} />}
         </span>
         <span className="agent-question-answered-label">{label}</span>
         <span className="agent-question-answered-arrow" aria-hidden="true">
@@ -429,7 +429,7 @@ export default function AgentInteractionCard({
         ) : (
           <div className="agent-interaction-status">
             {resolving ? (
-              <Loader2 size={12} className="icon-spin" />
+              <Spinner size={12} className="icon-spin" />
             ) : approved ? (
               <Check size={12} />
             ) : (
@@ -455,7 +455,7 @@ export default function AgentInteractionCard({
     return (
       <div className="agent-interaction agent-interaction-pending">
         <div className="agent-interaction-heading">
-          <Workflow size={14} aria-hidden="true" />
+          <ChatFamily size={14} aria-hidden="true" />
           <span>SideKick wants to start other chats</span>
         </div>
         <div className="agent-interaction-copy">{computerOnly}</div>
@@ -492,7 +492,7 @@ export default function AgentInteractionCard({
         className={`agent-interaction agent-interaction-plan agent-interaction-${interaction.status}`}
       >
         <div className="agent-interaction-heading">
-          <ListChecks size={14} aria-hidden="true" />
+          <Plan size={14} aria-hidden="true" />
           {stage === 'entry' ? 'Switch to Plan mode?' : String(contract?.title || 'Review plan')}
         </div>
         {stage === 'entry' ? (
@@ -688,7 +688,7 @@ export default function AgentInteractionCard({
     >
       <div className="agent-question-top">
         <span className="agent-question-kicker">
-          <MessageCircleQuestionMark size={13} aria-hidden="true" />
+          <QuestionIcon size={13} aria-hidden="true" />
           {currentQuestion?.header || 'Question'}
         </span>
         {questions.length > 1 && (

@@ -397,6 +397,15 @@ button.session-chip:hover {
   color: var(--accent);
 }
 
+/* A done step: a solid disc with its check cut out in the card's own color. */
+.family-todo.is-completed .family-todo-icon circle {
+  fill-opacity: 1;
+}
+
+.family-todo.is-completed .family-todo-icon path {
+  stroke: var(--surface-1);
+}
+
 .family-todo.is-failed .family-todo-icon {
   color: var(--color-error);
 }
@@ -448,6 +457,11 @@ button.session-chip:hover {
 
 .family-todo.is-completed .family-todo-title {
   color: var(--text-muted);
+}
+
+/* Steps not started yet read quieter than the one being worked on. */
+.family-todo.is-not-started .family-todo-title {
+  color: var(--text-secondary);
 }
 
 .family-todo .session-chip {

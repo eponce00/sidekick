@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { ipcErrorMessage } from './utils/ipcError'
-import { Copy, Minus, Moon, Settings, Square, Sun, X } from 'lucide-react'
+import { WindowRestore, Minus, Moon, Settings, WindowMaximize, Sun, X } from './icons'
 import Sidebar from './components/Sidebar'
 import ChatPanel from './components/ChatPanel'
 import ActivityPanel from './components/ActivityPanel'
@@ -374,9 +374,13 @@ function App(): React.JSX.Element {
     return () => window.clearTimeout(timer)
   }, [layoutMotion])
   const toggleSidebar = (): void => {
-    if (isCompactLayout && effectiveSidebarCollapsed) {
-      setIsCompactActivityOpen(false)
-      setIsSidebarCollapsed(false)
+    // A narrow window lays the open sidebar over the chat; closing it folds it back to the rail.
+    if (isCompactLayout) {
+      if (effectiveSidebarCollapsed) {
+        setIsCompactActivityOpen(false)
+        setIsSidebarCollapsed(false)
+        setIsSidebarHeldOpen(true)
+      } else setIsSidebarHeldOpen(false)
       return
     }
     // Opening it is a choice to keep it open; only closing hands it back to the layout. The full
@@ -1650,7 +1654,7 @@ function App(): React.JSX.Element {
                 title={isWindowMaximized ? 'Restore down' : 'Maximize'}
                 aria-label={isWindowMaximized ? 'Restore down' : 'Maximize'}
               >
-                {isWindowMaximized ? <Copy size={11} /> : <Square size={11} />}
+                {isWindowMaximized ? <WindowRestore size={11} /> : <WindowMaximize size={11} />}
               </button>
               <button
                 className="window-control close"
@@ -1666,6 +1670,14 @@ function App(): React.JSX.Element {
       </div>
 
       <main className="app-main">
+        {/* Over the chat in a narrow window: a click beside the sidebar puts it away. */}
+        {isCompactLayout && !effectiveSidebarCollapsed && (
+          <div
+            className="sidebar-scrim"
+            aria-hidden="true"
+            onClick={() => setIsSidebarHeldOpen(false)}
+          />
+        )}
         <Sidebar
           sessionStatuses={sessionStatuses.byId}
           conversations={conversations}
@@ -1676,9 +1688,16 @@ function App(): React.JSX.Element {
           busyConversationIds={runningConversationIds}
           unreadConversationIds={unreadConversationIds}
           waitingConversationIds={waitingConversationIds}
-          onSelectConversation={handleSelectConversation}
+          onSelectConversation={(id) => {
+            // Chosen from the sidebar laid over the chat, the chat is what the user wants to see.
+            if (isCompactLayout) setIsSidebarHeldOpen(false)
+            return handleSelectConversation(id)
+          }}
           onToggleCollapsed={toggleSidebar}
-          onNewConversation={(projectId) => void handleNewConversation(projectId)}
+          onNewConversation={(projectId) => {
+            if (isCompactLayout) setIsSidebarHeldOpen(false)
+            void handleNewConversation(projectId)
+          }}
           onOpenProject={() => void handleOpenProject(false)}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onDeleteConversation={handleDeleteConversation}

@@ -370,7 +370,7 @@ select {
   box-shadow: none;
 }
 
-/* Icon spin animation for Lucide Loader2 */
+/* Turns the Spinner icon while something loads. */
 @keyframes icon-spin {
   from {
     transform: rotate(0deg);
@@ -381,13 +381,6 @@ select {
 }
 .icon-spin {
   animation: icon-spin 1s linear infinite;
-}
-
-/* Lucide icon defaults in inline contexts */
-.lucide-inline {
-  display: inline-flex;
-  vertical-align: middle;
-  flex-shrink: 0;
 }
 
 /* A small heading over a group of rows: the sidebar's Projects and Chats, menu groups, the side
@@ -782,7 +775,8 @@ select {
 
 /* Only the compact-width overlay uses the scrim; at full width the panel is
    part of the layout and the chat beside it stays fully interactive. */
-.activity-panel-scrim {
+.activity-panel-scrim,
+.sidebar-scrim {
   display: none;
 }
 
@@ -823,6 +817,17 @@ select {
     bottom: 0;
     left: 0;
     box-shadow: var(--shadow-panel);
+  }
+
+  /* Dims the chat under the open sidebar; a click on it puts the sidebar away. */
+  .sidebar-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 29;
+    background: var(--modal-overlay);
+    opacity: 0.55;
+    animation: scrim-fade-in var(--duration-normal) ease;
   }
 
   /* Settings keeps its crumb, which is all its title bar says; so does an open rename box. */

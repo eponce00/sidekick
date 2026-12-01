@@ -7,7 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent
 } from 'react'
-import { FolderTree, Globe, SquareTerminal, Workflow } from 'lucide-react'
+import { FolderTree, Globe, Terminal, ChatFamily } from '../icons'
 import { TerminalPanel } from './TerminalPanel'
 import { subscribeTerminalView, useTerminalSessions } from '../utils/terminalSessionStore'
 import { terminalSessionIsLive } from '../../../shared/terminalSessions'
@@ -479,7 +479,7 @@ function ActivityPanel({
             label: familyRole === 'manager' ? 'Chats' : 'Details',
             description:
               familyRole === 'manager' ? 'The chats started here' : 'This chat and its family',
-            icon: <Workflow size={15} />,
+            icon: <ChatFamily size={15} />,
             ...(familyWaiting
               ? { badge: 'waiting' as const, waitingCount: familyWaitingCount }
               : {})
@@ -500,7 +500,7 @@ function ActivityPanel({
     terminal: {
       label: 'Terminal',
       description: "Your terminals and the agent's commands",
-      icon: <SquareTerminal size={15} />,
+      icon: <Terminal size={15} />,
       ...(terminalIsLive
         ? terminalIsWaiting
           ? { badge: 'waiting' as const, waitingCount: terminalWaitingCount }
@@ -637,7 +637,7 @@ function ActivityPanel({
                   familyWaiting ? `, ${familyWaitingCount} waiting for you` : ''
                 }`}
               >
-                <Workflow size={16} />
+                <ChatFamily size={16} />
                 {familyWaiting && (
                   <span className="count-badge is-attention" aria-hidden="true">
                     {familyWaitingCount}
@@ -674,7 +674,7 @@ function ActivityPanel({
                 terminalIsWaiting ? `, ${terminalWaitingCount} waiting for you` : ''
               }`}
             >
-              <SquareTerminal size={16} />
+              <Terminal size={16} />
               {terminalIsWaiting ? (
                 <span className="count-badge is-attention" aria-hidden="true">
                   {terminalWaitingCount}

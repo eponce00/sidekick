@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Globe } from 'lucide-react'
+import { Globe } from '../icons'
 import { loadSiteIcon } from '../utils/siteIcons'
 
 function originOf(url: string): string | null {

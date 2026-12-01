@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ChevronDown, Folder, GitBranch, MessageSquare } from 'lucide-react'
+import { ChevronDown, Folder, Branch, Chat } from '../icons'
 import type { CompanionProject } from '../../../shared/companion'
 import { Sheet, SheetAction, SheetSection } from './Sheet'
 
@@ -34,11 +34,7 @@ export function StartInBar({
         aria-haspopup="dialog"
         onClick={() => setSheet('project')}
       >
-        {project ? (
-          <Folder size={16} aria-hidden="true" />
-        ) : (
-          <MessageSquare size={16} aria-hidden="true" />
-        )}
+        {project ? <Folder size={16} aria-hidden="true" /> : <Chat size={16} aria-hidden="true" />}
         <span>{project?.name ?? 'No project'}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
@@ -49,7 +45,7 @@ export function StartInBar({
           aria-haspopup="dialog"
           onClick={() => setSheet('work')}
         >
-          <GitBranch size={16} aria-hidden="true" />
+          <Branch size={16} aria-hidden="true" />
           <span>{worktree ? 'New worktree' : 'This folder'}</span>
           <ChevronDown size={14} aria-hidden="true" />
         </button>
@@ -58,7 +54,7 @@ export function StartInBar({
         <Sheet label="Start in" onClose={close}>
           <SheetSection label="Start this chat in">
             <SheetAction
-              icon={<MessageSquare size={20} />}
+              icon={<Chat size={20} />}
               label="No project"
               selected={!project}
               onClick={() => {
@@ -95,7 +91,7 @@ export function StartInBar({
               }}
             />
             <SheetAction
-              icon={<GitBranch size={20} />}
+              icon={<Branch size={20} />}
               label="New worktree"
               description="Its own copy of the project, on its own branch"
               selected={worktree}

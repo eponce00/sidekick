@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, ExternalLink, Info, RefreshCw } from 'lucide-react'
+import { CircleAlert, ExternalLink, Info, Refresh } from '../icons'
 import type { AppUpdateState } from '../../../shared/appUpdates'
 import { SettingsRow } from './SettingsLayout'
 import './AppUpdateControls.css'
@@ -62,7 +62,7 @@ function primaryAction(state: AppUpdateState): {
   if (state.status === 'ready') {
     return {
       label: state.installMode === 'restart' ? 'Restart and update' : 'Show downloaded update',
-      icon: RefreshCw,
+      icon: Refresh,
       run: () => window.api.appUpdates.install()
     }
   }
@@ -74,7 +74,7 @@ function primaryAction(state: AppUpdateState): {
     }
   }
   if (state.status === 'error') {
-    return { label: 'Retry', icon: RefreshCw, run: () => window.api.appUpdates.check() }
+    return { label: 'Retry', icon: Refresh, run: () => window.api.appUpdates.check() }
   }
   return null
 }
@@ -101,7 +101,7 @@ export function AppUpdateToast(): React.JSX.Element | null {
   return (
     <aside className={`app-update-toast is-${state.status}`} role="status" aria-live="polite">
       <div className="app-update-toast-copy">
-        {state.status === 'error' && <AlertCircle size={15} aria-hidden="true" />}
+        {state.status === 'error' && <CircleAlert size={15} aria-hidden="true" />}
         <span>{updateStatus(state)}</span>
       </div>
       {action && (
@@ -151,7 +151,7 @@ export function AppUpdateSettings(): React.JSX.Element {
             disabled={busy || state.status === 'disabled'}
             onClick={() => void window.api.appUpdates.check()}
           >
-            <RefreshCw
+            <Refresh
               size={14}
               aria-hidden="true"
               className={state.status === 'checking' ? 'icon-spin' : undefined}

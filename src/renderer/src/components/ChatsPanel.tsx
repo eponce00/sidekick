@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { GitBranch, Workflow } from 'lucide-react'
+import { Branch, ChatFamily } from '../icons'
 import {
   SESSION_LIMITS,
   sessionIsActive,
@@ -56,7 +56,7 @@ function BranchLine({
   const changed = status?.changedFiles ?? 0
   return (
     <div className="chats-panel-branch">
-      <GitBranch size={12} aria-hidden="true" />
+      <Branch size={12} aria-hidden="true" />
       <span className="chats-panel-branch-name">{worktreeBranchLabel(worktree)}</span>
       {ahead > 0 && (
         <span>
@@ -311,7 +311,7 @@ export function ChatsPanel({
       <ul className="chats-panel-tree">
         <li>
           <button type="button" onClick={() => onOpenChat(family.manager.conversationId)}>
-            <Workflow size={13} aria-hidden="true" />
+            <ChatFamily size={13} aria-hidden="true" />
             <span>{family.manager.title}</span>
           </button>
           <ul>

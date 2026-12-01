@@ -1,4 +1,4 @@
-import { AlertCircle, Loader2, Pause, Play, Target, X } from 'lucide-react'
+import { CircleAlert, Spinner, Pause, Play, Goal, X } from '../icons'
 import type { ConversationGoal } from '../../../shared/conversationGoals'
 
 interface ConversationGoalBarProps {
@@ -34,7 +34,7 @@ export function ConversationGoalBar({
   // no work. A pause the user chose has none.
   const reason =
     goal.status === 'blocked' || goal.status === 'paused' ? goal.statusReason?.trim() : undefined
-  const StatusIcon = goal.status === 'blocked' ? AlertCircle : isRunning ? Loader2 : Target
+  const StatusIcon = goal.status === 'blocked' ? CircleAlert : isRunning ? Spinner : Goal
 
   return (
     <div className={`goal-mode-bar is-${goal.status}`} role="status" aria-live="polite">
@@ -82,7 +82,7 @@ export function GoalArmedBar({ onCancel }: { onCancel: () => void }): React.JSX.
   return (
     <div className="goal-mode-bar is-armed">
       <span className="goal-mode-icon" aria-hidden="true">
-        <Target size={14} />
+        <Goal size={14} />
       </span>
       <span className="goal-mode-copy">
         <strong>Goal</strong>

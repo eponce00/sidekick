@@ -153,8 +153,13 @@ export function workspaceLayout(input: {
   panelSize?: ActivityPanelSize
 }): WorkspaceLayout {
   const unconstrained = activityPanelMaximumWidth(input.viewportWidth)
+  // Too narrow for the sidebar beside the chat: it lies over the chat only while the user has it
+  // open, and folds to its rail otherwise.
   if (input.viewportWidth <= ACTIVITY_PANEL_OVERLAY_MAX_VIEWPORT) {
-    return { sidebarAutoCollapsed: false, panelMaxWidth: unconstrained }
+    return {
+      sidebarAutoCollapsed: !input.sidebarCollapsed && !input.sidebarHeldOpen,
+      panelMaxWidth: unconstrained
+    }
   }
   // Folded, the inspector still keeps its rail, so a 900-wide window folds the sidebar too.
   if (!input.panelOpen) {

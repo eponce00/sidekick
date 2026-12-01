@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ArrowUpRight, EllipsisVertical, Loader2, Menu, SquarePen } from 'lucide-react'
+import { ArrowUpRight, MoreVertical, Spinner, Menu, NewChat } from '../icons'
 import type { CompanionChat, CompanionProject } from '../../../shared/companion'
 import { useAutoScroll } from '../hooks/useAutoScroll'
 import { ChatMenu } from './ChatMenu'
@@ -97,7 +97,7 @@ export function ChatView({
               disabled={home && empty}
               onClick={onNew}
             >
-              <SquarePen size={19} aria-hidden="true" />
+              <NewChat size={19} aria-hidden="true" />
             </button>
             {shownChat && (
               <button
@@ -108,7 +108,7 @@ export function ChatView({
                 aria-expanded={menuAnchor !== null}
                 onClick={(event) => setMenuAnchor(event.currentTarget)}
               >
-                <EllipsisVertical size={19} aria-hidden="true" />
+                <MoreVertical size={19} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -133,7 +133,7 @@ export function ChatView({
         >
           {chat.loading ? (
             <p className="cp-placeholder">
-              <Loader2 size={20} className="icon-spin" aria-hidden="true" />
+              <Spinner size={20} className="icon-spin" aria-hidden="true" />
               Loading…
             </p>
           ) : empty && home ? (

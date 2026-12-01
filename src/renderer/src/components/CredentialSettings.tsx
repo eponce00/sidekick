@@ -3,16 +3,16 @@ import {
   Copy,
   ExternalLink,
   Eye,
-  EyeOff,
-  KeyRound,
-  LockKeyhole,
+  EyeClosed,
+  Key,
+  Lock,
   Pencil,
   Plus,
   Search,
   ShieldAlert,
-  Trash2,
-  UserRound
-} from 'lucide-react'
+  Trash,
+  User
+} from '../icons'
 import {
   MIN_CREDENTIAL_VALUE,
   SHORT_CREDENTIAL_VALUE,
@@ -151,7 +151,7 @@ function CredentialAvatar({
       ) : alias ? (
         monogram(alias)
       ) : (
-        <KeyRound size={size === 'lg' ? 18 : 14} />
+        <Key size={size === 'lg' ? 18 : 14} />
       )}
     </span>
   )
@@ -209,7 +209,7 @@ function SecretField({
           disabled={!value}
           onClick={() => setRevealed(!revealed)}
         >
-          {revealed ? <EyeOff size={15} /> : <Eye size={15} />}
+          {revealed ? <EyeClosed size={15} /> : <Eye size={15} />}
         </button>
       </span>
       {warning && <small className="credential-warning">{warning}</small>}
@@ -350,7 +350,7 @@ export function CredentialSettings({
 
   if (status && !status.available) {
     return (
-      <SettingsSection icon={KeyRound} title="Credentials">
+      <SettingsSection icon={Key} title="Credentials">
         <SettingsEmptyState
           icon={ShieldAlert}
           title="Credentials are unavailable"
@@ -371,7 +371,7 @@ export function CredentialSettings({
             <h3>{title}</h3>
             <p>
               <span className={`credential-kind-pill is-${kind}`}>
-                {kind === 'sign_in' ? <UserRound size={12} /> : <KeyRound size={12} />}
+                {kind === 'sign_in' ? <User size={12} /> : <Key size={12} />}
                 {KIND_LABELS[kind]}
               </span>
             </p>
@@ -486,7 +486,7 @@ export function CredentialSettings({
               aria-label={`Delete ${editing.alias}`}
               onClick={() => void remove(editing)}
             >
-              <Trash2 size={14} aria-hidden="true" />
+              <Trash size={14} aria-hidden="true" />
               Delete
             </button>
           )}
@@ -517,7 +517,7 @@ export function CredentialSettings({
   const count = credentials?.length ?? 0
   return (
     <SettingsSection
-      icon={KeyRound}
+      icon={Key}
       title="Stored credentials"
       className="credential-list-section"
       actions={
@@ -611,7 +611,7 @@ export function CredentialSettings({
                   title="Delete"
                   onClick={() => void remove(credential)}
                 >
-                  <Trash2 size={14} />
+                  <Trash size={14} />
                 </button>
               </span>
             </li>
@@ -621,7 +621,7 @@ export function CredentialSettings({
         <p className="credential-search-empty">No credential matches “{query.trim()}”.</p>
       ) : (
         <SettingsEmptyState
-          icon={LockKeyhole}
+          icon={Lock}
           title={credentials ? 'No credentials yet' : 'Loading…'}
           description={credentials ? 'Add a sign-in or an API key.' : undefined}
         />

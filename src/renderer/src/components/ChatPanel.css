@@ -230,6 +230,21 @@
   margin-top: var(--space-5);
 }
 
+/* A narrow chat, in a small window or beside a wide panel, stacks the two so each keeps room for
+   its words; the robot is placed from the taller group. */
+@container chat-pane (max-width: 640px) {
+  .messages-container.is-empty {
+    --welcome-group-height: calc(
+      var(--welcome-heading-height) + var(--space-5) + 2 * var(--welcome-prompt-height) +
+        var(--space-2)
+    );
+  }
+
+  .starter-prompts {
+    flex-direction: column;
+  }
+}
+
 .starter-prompt {
   display: flex;
   flex: 1 1 0;
@@ -3436,9 +3451,13 @@ body.is-resizing-table {
   container: composer / inline-size;
 }
 
-/* Too narrow for the model's name: the selector keeps its icon and status dot. */
+/* Too narrow for words: the model selector keeps its icon and status dot, and the project and
+   worktree chips their icons. Each still names its choice in its tooltip and its menu. */
 @container composer (max-width: 380px) {
-  .model-selector-inline-label {
+  .model-selector-inline-label,
+  .model-selector-inline-effort,
+  .composer-project-chip .ui-select-value,
+  .composer-worktree-chip span {
     display: none;
   }
 }
@@ -3618,6 +3637,8 @@ body.is-resizing-table {
   gap: var(--space-1);
   max-width: min(25ch, 36vw);
   min-width: 0;
+  /* Squeezed, its parts stay inside it instead of spilling over the buttons beside it. */
+  overflow: hidden;
   padding: 5px var(--space-2);
   background: none;
   border: none;
@@ -4348,17 +4369,6 @@ body.is-resizing-table {
 }
 
 @media (max-width: 700px) {
-  .messages-container.is-empty {
-    --welcome-group-height: calc(
-      var(--welcome-heading-height) + var(--space-5) + 2 * var(--welcome-prompt-height) +
-        var(--space-2)
-    );
-  }
-
-  .starter-prompts {
-    flex-direction: column;
-  }
-
   .input-toolbar {
     gap: var(--space-2);
   }

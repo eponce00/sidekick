@@ -1,4 +1,4 @@
-import { FolderGit2, FolderOpen, X } from 'lucide-react'
+import { Worktree, FolderOpen, X } from '../icons'
 import { useId } from 'react'
 import { useModalDialog } from '../hooks/useModalDialog'
 import './ForkConversationDialog.css'
@@ -58,7 +58,7 @@ export function ForkConversationDialog({
             onClick={() => onChoose('worktree')}
             disabled={busy || !canUseWorktree}
           >
-            <FolderGit2 size={16} />
+            <Worktree size={16} />
             <span>
               <strong>New isolated worktree</strong>
               <small>

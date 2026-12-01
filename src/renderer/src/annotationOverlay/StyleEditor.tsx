@@ -1,4 +1,4 @@
-import { Minus, Plus, RotateCcw } from 'lucide-react'
+import { Minus, Plus, Retry } from '../icons'
 import type {
   AnnotationStyleProperty,
   AnnotationStyleValues
@@ -132,7 +132,7 @@ export function StyleEditor({
           disabled={!Object.values(changed).some(Boolean)}
           onClick={onReset}
         >
-          <RotateCcw size={13} aria-hidden="true" />
+          <Retry size={13} aria-hidden="true" />
           Reset
         </button>
       </div>

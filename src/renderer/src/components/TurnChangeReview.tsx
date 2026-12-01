@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChevronDown, ExternalLink, FileDiff, Undo2 } from 'lucide-react'
+import { ChevronDown, ExternalLink, FileDiff, Undo } from '../icons'
 import type { ContentSegment, ToolExecution } from '../types/chat.types'
 import { changedFilesFromSegments } from '../utils/turnChanges'
 import { useReviewCommentSink } from '../hooks/useReviewCommentSink'
@@ -71,7 +71,7 @@ export function TurnChangeReview({
               }
             >
               {undo.undone ? 'Undone' : 'Undo'}
-              <Undo2 size={14} aria-hidden="true" />
+              <Undo size={14} aria-hidden="true" />
             </button>
           )}
           {withDiffs.length > 0 && (

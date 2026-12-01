@@ -1,16 +1,16 @@
 import React from 'react'
 import {
-  AlertTriangle,
-  Brain,
+  TriangleAlert,
+  Thinking,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
+  Retry,
   Search,
-  SlidersHorizontal,
+  Sliders,
   X
-} from 'lucide-react'
+} from '../icons'
 import {
   REASONING_LEVEL_LABELS,
   type ReasoningLevel,
@@ -150,7 +150,7 @@ export function ChatModelPicker({
         aria-expanded={isOpen}
       >
         {unavailableName ? (
-          <AlertTriangle size={14} aria-hidden="true" />
+          <TriangleAlert size={14} aria-hidden="true" />
         ) : (
           provider && <ProviderIcon provider={provider} size={14} />
         )}
@@ -182,7 +182,7 @@ export function ChatModelPicker({
           onClick={(event) => event.stopPropagation()}
         >
           <div className="effort-card-head">
-            <Brain size={17} className="effort-card-icon" aria-hidden="true" />
+            <Thinking size={17} className="effort-card-icon" aria-hidden="true" />
             <strong className="effort-card-level">{REASONING_LEVEL_LABELS[reasoning.level]}</strong>
             <button
               type="button"
@@ -192,7 +192,7 @@ export function ChatModelPicker({
               title={`Back to ${REASONING_LEVEL_LABELS[reasoning.options.initial]}, the model's starting level`}
               aria-label="Back to the starting level"
             >
-              <RotateCcw size={16} />
+              <Retry size={16} />
             </button>
           </div>
           <button type="button" className="effort-card-model" onClick={() => setView('models')}>
@@ -373,7 +373,7 @@ export function ChatModelPicker({
                     onToggle()
                   }}
                 >
-                  <SlidersHorizontal size={13} />
+                  <Sliders size={13} />
                   <span>Manage models</span>
                 </button>
               </div>
@@ -388,7 +388,7 @@ export function ChatModelPicker({
                 onToggle()
               }}
             >
-              <SlidersHorizontal size={13} />
+              <Sliders size={13} />
               <span>Add a provider or models</span>
             </button>
           )}

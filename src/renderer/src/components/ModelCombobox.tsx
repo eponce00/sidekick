@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { X } from 'lucide-react'
+import { X } from '../icons'
 
 /**
  * Searchable combobox for selecting a model from a list of available models.

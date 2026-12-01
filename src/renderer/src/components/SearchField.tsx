@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react'
+import { Search } from '../icons'
 import type { InputHTMLAttributes, ReactNode, Ref } from 'react'
 import './SearchField.css'
 

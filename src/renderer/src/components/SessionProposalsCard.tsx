@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Loader2, Workflow } from 'lucide-react'
+import { Spinner, ChatFamily } from '../icons'
 import type { ToolExecution } from '../types/chat.types'
 import type { SessionProposal } from '../../../shared/sessions'
 import './SessionCards.css'
@@ -76,7 +76,7 @@ export function SessionProposalsCard({ tool }: { tool: ToolExecution }): React.J
         const brief = proposals[id]?.spec.brief
         return (
           <div className={`session-proposal is-${status}`} key={id}>
-            <Workflow size={14} aria-hidden="true" />
+            <ChatFamily size={14} aria-hidden="true" />
             <span className="session-proposal-text">
               <strong>Suggested chat: {title}</strong>
               {brief && <span title={brief}>{brief}</span>}
@@ -96,7 +96,7 @@ export function SessionProposalsCard({ tool }: { tool: ToolExecution }): React.J
                   disabled={busy === id}
                   onClick={() => void act(id, 'start')}
                 >
-                  {busy === id && <Loader2 size={13} className="icon-spin" aria-hidden="true" />}
+                  {busy === id && <Spinner size={13} className="icon-spin" aria-hidden="true" />}
                   Start
                 </button>
               </span>

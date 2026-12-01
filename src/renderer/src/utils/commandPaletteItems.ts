@@ -2,9 +2,9 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
-  CalendarClock,
+  AlarmClock,
   FileDown,
-  FolderGit2,
+  Worktree,
   FolderPlus,
   Globe,
   Keyboard,
@@ -14,14 +14,14 @@ import {
   Pencil,
   Pin,
   PinOff,
-  RefreshCw,
+  Refresh,
   Search,
   Settings,
-  Square,
-  SquarePen,
+  Stop,
+  NewChat,
   Sun,
-  TextCursorInput
-} from 'lucide-react'
+  TextInput
+} from '../icons'
 import {
   CONVERSATION_JUMP_COUNT,
   shortcutLabel,
@@ -85,7 +85,7 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       id: 'action:new-chat',
       group: 'actions',
       title: 'New chat',
-      icon: SquarePen,
+      icon: NewChat,
       keywords: 'conversation start create',
       shortcut: label('new-chat'),
       run: actions.newChat
@@ -94,7 +94,7 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       id: 'action:open-schedules',
       group: 'actions',
       title: 'Schedules',
-      icon: CalendarClock,
+      icon: AlarmClock,
       keywords: 'schedule routine recurring automation cron timer',
       run: actions.openSchedules
     },
@@ -135,7 +135,7 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       id: 'action:manage-worktrees',
       group: 'actions',
       title: 'Manage worktrees',
-      icon: FolderGit2,
+      icon: Worktree,
       keywords: 'git branch isolate parallel agents remove sync',
       run: actions.manageWorktrees
     },
@@ -161,7 +161,7 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       id: 'action:focus-composer',
       group: 'actions',
       title: 'Go to the message box',
-      icon: TextCursorInput,
+      icon: TextInput,
       keywords: 'focus composer input type write message',
       shortcut: label('focus-composer'),
       run: actions.focusComposer
@@ -181,7 +181,7 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       id: 'action:stop-reply',
       group: 'actions',
       title: 'Stop the reply',
-      icon: Square,
+      icon: Stop,
       keywords: 'stop cancel interrupt halt generation run',
       shortcut: label('stop-reply'),
       run: actions.stopReply
@@ -248,7 +248,7 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       id: 'action:check-for-updates',
       group: 'actions',
       title: 'Check for updates',
-      icon: RefreshCw,
+      icon: Refresh,
       keywords: 'update version release',
       run: actions.checkForUpdates
     }

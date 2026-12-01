@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ExternalLink, SquareTerminal } from 'lucide-react'
+import { ExternalLink, Terminal } from '../icons'
 import type { ToolExecution } from '../types/chat.types'
 import { resolveToolView } from '../services/uiContributions'
 import ToolCallRow from './ToolCallRow'
@@ -106,7 +106,7 @@ export function ToolExecutionCard({
                 aria-label="Open in Terminal"
                 title="Open in Terminal"
               >
-                <SquareTerminal size={13} />
+                <Terminal size={13} />
               </button>
             ) : (
               // Its slot stays, so Copy sits at one offset on every command box.

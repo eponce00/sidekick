@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Info, Loader2, RefreshCw, Smartphone, X } from 'lucide-react'
+import { Info, Spinner, Refresh, Phone, X } from '../icons'
 import type { CompanionDevice, CompanionStatus } from '../../../shared/companion'
 import { useModalDialog } from '../hooks/useModalDialog'
 import type { PhoneCompanion } from '../hooks/usePhoneCompanionStatus'
@@ -170,7 +170,7 @@ function Pairing({
     const { name, address } = status.awaitingApproval
     return (
       <div className="phone-popover-waiting" role="status" title={address}>
-        <Loader2 size={16} className="icon-spin" aria-hidden="true" />
+        <Spinner size={16} className="icon-spin" aria-hidden="true" />
         <p>Allow “{name}” on this computer</p>
       </div>
     )
@@ -236,7 +236,7 @@ function PairingCode({
             aria-label="New code"
             title="New code"
           >
-            <RefreshCw size={13} aria-hidden="true" />
+            <Refresh size={13} aria-hidden="true" />
           </button>
         </p>
       )}
@@ -292,7 +292,7 @@ function NewCodeButton({
       onClick={onClick}
       disabled={busy}
     >
-      <RefreshCw size={13} aria-hidden="true" />
+      <Refresh size={13} aria-hidden="true" />
       New code
     </button>
   )
@@ -320,7 +320,7 @@ function PairedPhoneRow({
       className={`phone-popover-device${confirming ? ' is-confirming' : ''}`}
       title={device.lastAddress ?? undefined}
     >
-      <Smartphone size={14} aria-hidden="true" />
+      <Phone size={14} aria-hidden="true" />
       <span className="phone-popover-device-name">{device.name}</span>
       <span className="phone-popover-device-status">
         {device.connected && <span className="phone-popover-device-dot" aria-hidden="true" />}

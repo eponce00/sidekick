@@ -1,16 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  AlertTriangle,
-  Check,
-  Code2,
-  Copy,
-  Loader2,
-  Maximize2,
-  Monitor,
-  RotateCcw,
-  X
-} from 'lucide-react'
+import { TriangleAlert, Check, Code, Copy, Spinner, Maximize, Monitor, Retry, X } from '../../icons'
 import { useChatSurface } from '../chatSurface'
 import { useSubAgentRun } from '../../hooks/useSubAgentRun'
 import { useArtifactDraft } from '../../services/artifactDrafts'
@@ -393,12 +383,12 @@ function ArtifactView({
             onClick={() => setShowDetails((value) => !value)}
             aria-expanded={showDetails}
           >
-            <AlertTriangle size={14} aria-hidden="true" />
+            <TriangleAlert size={14} aria-hidden="true" />
             <span className="artifact-failure-title">Couldn’t show {title}</span>
             {!showDetails && <span className="artifact-failure-reason">{summary}</span>}
           </button>
           <button type="button" className="artifact-text-button" onClick={retry}>
-            <RotateCcw size={12} aria-hidden="true" />
+            <Retry size={12} aria-hidden="true" />
             Retry
           </button>
           {showDetails && <pre className="artifact-failure-details">{failure.error}</pre>}
@@ -435,13 +425,13 @@ function ArtifactView({
       )}
       {phase && current && !blocked && (
         <p className="artifact-status" role="status">
-          <Loader2 size={12} className="icon-spin" aria-hidden="true" />
+          <Spinner size={12} className="icon-spin" aria-hidden="true" />
           <span>{PHASE_LABELS[phase]}</span>
         </p>
       )}
       {failure?.visible && !showCode && !phase && (
         <p className="artifact-note" role="status" title={failure.error}>
-          <AlertTriangle size={12} aria-hidden="true" />
+          <TriangleAlert size={12} aria-hidden="true" />
           <span>{summary}</span>
         </p>
       )}
@@ -459,7 +449,7 @@ function ArtifactView({
             aria-label={showCode ? `Show ${title}` : 'View code'}
             title={showCode ? 'Show artifact' : 'View code'}
           >
-            <Code2 size={14} />
+            <Code size={14} />
           </button>
           <button
             type="button"
@@ -478,7 +468,7 @@ function ArtifactView({
               aria-label={`Open ${title} full screen`}
               title="Open full screen"
             >
-              <Maximize2 size={14} />
+              <Maximize size={14} />
             </button>
           )}
         </span>

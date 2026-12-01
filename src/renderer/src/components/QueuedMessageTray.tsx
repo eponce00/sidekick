@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { DragEvent, KeyboardEvent, MouseEvent } from 'react'
-import { ArrowUpToLine, GripVertical, Pencil, Trash2 } from 'lucide-react'
+import { ArrowUpToLine, Grip, Pencil, Trash } from '../icons'
 import type { PendingRunMessageItem } from '../hooks/useConversationRun'
 import {
   isPastedTextAttachment,
@@ -128,7 +128,7 @@ export function QueuedMessageTray({
             setDropTargetId(null)
           }}
         >
-          {isPivot ? <span className="queued-message-pulse" /> : <GripVertical size={15} />}
+          {isPivot ? <span className="queued-message-pulse" /> : <Grip size={15} />}
         </span>
         <div className="queued-message-body">
           <div className="queued-message-text" {...textHandlers}>
@@ -184,7 +184,7 @@ export function QueuedMessageTray({
                 title="Remove queued message"
                 aria-label="Remove queued message"
               >
-                <Trash2 size={13} />
+                <Trash size={13} />
               </button>
             </>
           )}

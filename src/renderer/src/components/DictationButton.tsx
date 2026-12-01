@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, Mic } from 'lucide-react'
+import { Spinner, Mic } from '../icons'
 import { voiceModelProgress } from '../../../shared/voice'
 import { useVoiceState } from '../hooks/useVoice'
 import { captureMicrophone, type MicrophoneCapture } from '../services/voice/microphone'
@@ -304,7 +304,7 @@ export function DictationButton({
       >
         {metered && <DownloadMeter percent={percent} active={downloading} />}
         {busy ? (
-          <Loader2 size={15} className="dictation-spinner" />
+          <Spinner size={15} className="dictation-spinner" />
         ) : (
           <Mic size={metered ? 12 : 16} strokeWidth={listening ? 2.2 : 1.9} />
         )}

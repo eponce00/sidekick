@@ -4,34 +4,34 @@ import {
   ArrowLeft,
   Bell,
   Bot,
-  Boxes,
+  Plug,
   Check,
   CircleAlert,
   Container,
   Download,
-  FileCode2,
+  FileCode,
   FileText,
   FolderOpen,
   Globe,
   Hand,
-  KeyRound,
+  Key,
   LifeBuoy,
   MapPin,
   Chrome,
-  MousePointerClick,
+  Click,
   Palette,
-  RefreshCw,
-  Repeat,
+  Refresh,
+  Footsteps,
   Route,
   Server,
-  Settings2,
+  Sliders,
   ShieldCheck,
   Layers,
-  Type,
+  TextSize,
   Minus,
   Plus,
-  Workflow
-} from 'lucide-react'
+  TodoList
+} from '../icons'
 import type { GlobalInstructions } from '../../../shared/workspaceInstructions'
 import type { ProviderSettings } from '../types/app.types'
 import {
@@ -101,11 +101,11 @@ interface SettingsModalProps {
 
 const SETTINGS_ICONS = {
   server: Server,
-  settings: Settings2,
+  settings: Sliders,
   bot: Bot,
   palette: Palette,
-  boxes: Boxes,
-  key: KeyRound
+  boxes: Plug,
+  key: Key
 }
 
 const NAV_ITEMS = settingsSectionContributions.list().map(({ value }) => ({
@@ -351,7 +351,7 @@ function SettingsModal({
           </SettingsSection>
           {window.api.app.platform === 'windows' && (
             <SettingsSection
-              icon={MousePointerClick}
+              icon={Click}
               title="Computer use"
               description="Lets the agent operate other apps on this computer. Each app needs your approval, for a chat or for good."
             >
@@ -414,7 +414,7 @@ function SettingsModal({
           </SettingsSection>
           <SettingsSection
             id="settings-updates"
-            icon={RefreshCw}
+            icon={Refresh}
             title="Updates"
             description="SideKick checks GitHub for new versions and installs one only when you choose."
           >
@@ -493,7 +493,7 @@ function SettingsModal({
             </SettingsSection>
           )}
           <SettingsSection
-            icon={Workflow}
+            icon={TodoList}
             title="Long tasks"
             description="How the agent keeps track of long work."
           >
@@ -595,7 +595,7 @@ function SettingsModal({
               }
             />
             <SettingsRow
-              icon={Repeat}
+              icon={Footsteps}
               label="Steps before checking in"
               description={`After this many steps in one reply, the agent pauses to ask whether to go on. Default ${DEFAULT_TOOL_CALL_LIMIT}.`}
               controlId={`${controlId}-rounds`}
@@ -660,7 +660,7 @@ function SettingsModal({
               }
             />
             <SettingsRow
-              icon={FileCode2}
+              icon={FileCode}
               label="Python for checking Office files"
               description="Optional. After the agent makes a Word, Excel, or PowerPoint file, SideKick can open it with this Python to make sure it isn't broken. Pick a Python that already has lxml; SideKick installs nothing. Not used when commands run in Docker."
               stacked
@@ -762,7 +762,7 @@ function SettingsModal({
             </div>
           </SettingsSection>
           <SettingsSection
-            icon={Type}
+            icon={TextSize}
             title="Text size"
             description={`Sizes everything in the window together. The zoom shortcuts, ${shortcutLabel('zoom-in', window.api.app.platform)} and ${shortcutLabel('zoom-out', window.api.app.platform)}, step through the same sizes.`}
           >

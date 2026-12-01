@@ -6,12 +6,12 @@ import {
   ChevronRight,
   Import,
   Minus,
-  MonitorSmartphone,
+  Devices,
   Plus,
   Printer,
   Search,
   Settings
-} from 'lucide-react'
+} from '../icons'
 import {
   BROWSER_DEVICE_PRESETS,
   BROWSER_RESPONSIVE_DEVICE,
@@ -213,7 +213,7 @@ export function BrowserMenu({
             }}
           >
             <span className="app-menu-mark" aria-hidden="true">
-              <MonitorSmartphone size={15} />
+              <Devices size={15} />
             </span>
             <span className="app-menu-label">Device size</span>
             <span className="app-menu-shortcut">{device ? device.label : 'Responsive'}</span>

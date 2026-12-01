@@ -1,5 +1,5 @@
 import { useState, useEffect, useId } from 'react'
-import { CircleHelp } from 'lucide-react'
+import { CircleHelp } from '../icons'
 import type { PinnedModel } from '../../../shared/models'
 import { providerKindForTransport } from '../../../shared/providerRegistry'
 import { calculateContextCapacity, resolveMaxOutputTokens } from '../../../shared/contextBudget'
