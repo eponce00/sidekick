@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
-import { Copy, Pencil, RotateCcw, Volume2 } from 'lucide-react'
+import { Copy, Pencil, Retry, Speaker } from '../icons'
 import { MessageItem } from '../components/MessageItem'
 import { speechPlayer } from '../services/voice/speechPlayer'
 import type { Message } from '../types/chat.types'
@@ -138,7 +138,7 @@ export function Transcript({
           />
           {voice?.speech && (
             <SheetAction
-              icon={<Volume2 size={20} />}
+              icon={<Speaker size={20} />}
               label="Read aloud"
               onClick={() => {
                 setMenuFor(null)
@@ -159,7 +159,7 @@ export function Transcript({
             }}
           />
           <SheetAction
-            icon={<RotateCcw size={20} />}
+            icon={<Retry size={20} />}
             label="Retry"
             description="Answer it again: later replies leave, and file changes since are put back"
             onClick={() => {
@@ -177,7 +177,7 @@ export function Transcript({
             changed since are put back.
           </p>
           <SheetAction
-            icon={<RotateCcw size={20} />}
+            icon={<Retry size={20} />}
             label="Answer again"
             onClick={() => {
               setRetrying(null)

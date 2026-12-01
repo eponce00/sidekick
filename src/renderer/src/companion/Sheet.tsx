@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check } from 'lucide-react'
+import { Check } from '../icons'
 import { useSwipeToClose } from './gestures'
 import { useBackLayer } from './navigation'
 

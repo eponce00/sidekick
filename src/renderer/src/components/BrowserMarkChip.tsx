@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { X } from '../icons'
 import type { BrowserAnnotationAttachment } from '../../../shared/messageContextAttachments'
 import './BrowserMarkChip.css'
 

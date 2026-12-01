@@ -8,8 +8,8 @@ import {
   Pin,
   PinOff,
   Search,
-  Trash2
-} from 'lucide-react'
+  Trash
+} from '../icons'
 import type { CompanionChat, CompanionProject } from '../../../shared/companion'
 import type { CompanionConnection } from './chatState'
 import { phoneNotice } from './phoneApi'
@@ -118,7 +118,7 @@ export function ChatMenu({
           Its messages are deleted on the computer too. This cannot be undone.
         </p>
         <PopoverItem
-          icon={<Trash2 size={20} />}
+          icon={<Trash size={20} />}
           label="Delete"
           tone="danger"
           onClick={() => {
@@ -189,7 +189,7 @@ export function ChatMenu({
         }}
       />
       <PopoverItem
-        icon={<Trash2 size={20} />}
+        icon={<Trash size={20} />}
         label="Delete"
         tone="danger"
         onClick={() => setView('delete')}

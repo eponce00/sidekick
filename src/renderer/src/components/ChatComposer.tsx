@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ClipboardEvent, DragEvent, KeyboardEvent, ReactNode, RefObject } from 'react'
 import TextareaAutosize from 'react-textarea-autosize'
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp } from '../icons'
 import type { PromptRefinementConfig } from '../services/providers/promptRefinement'
 import { usePromptRefinement } from '../hooks/usePromptRefinement'
 import { PromptSharpenIcon } from './PromptSharpenIcon'

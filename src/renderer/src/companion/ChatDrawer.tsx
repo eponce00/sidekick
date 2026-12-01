@@ -3,15 +3,15 @@ import {
   ChevronDown,
   Folder,
   FolderOpen,
-  GitBranch,
-  Loader2,
+  Branch,
+  Spinner,
   Plus,
   Search,
-  Smartphone,
-  SquarePen,
+  Phone,
+  NewChat,
   Unlink,
   X
-} from 'lucide-react'
+} from '../icons'
 import type { CompanionChat, CompanionProject } from '../../../shared/companion'
 import { SIDEBAR_DOT_LABELS } from '../utils/sessionFamilies'
 import { groupChats, searchChats } from './chatGroups'
@@ -91,7 +91,7 @@ export function ChatDrawer({
           <span className="cp-row-text">
             <span className="cp-row-title">
               {chat.inWorktree && (
-                <GitBranch
+                <Branch
                   size={14}
                   className="cp-row-worktree"
                   role="img"
@@ -142,7 +142,7 @@ export function ChatDrawer({
   if (chats === null) {
     body = !error && (
       <p className="cp-placeholder">
-        <Loader2 size={18} className="icon-spin" aria-hidden="true" />
+        <Spinner size={18} className="icon-spin" aria-hidden="true" />
         Loading chats…
       </p>
     )
@@ -282,7 +282,7 @@ export function ChatDrawer({
         </div>
         <div className="cp-drawer-foot">
           <button type="button" className="cp-new-chat" onClick={onNew}>
-            <SquarePen size={19} aria-hidden="true" />
+            <NewChat size={19} aria-hidden="true" />
             New chat
           </button>
           <button
@@ -292,7 +292,7 @@ export function ChatDrawer({
             aria-label={`This phone: ${online ? 'connected' : online === null ? 'connecting' : 'reconnecting'}`}
             onClick={() => setMoreOpen(true)}
           >
-            <Smartphone size={19} aria-hidden="true" />
+            <Phone size={19} aria-hidden="true" />
             <span className={`cp-status-dot${online ? ' is-online' : ''}`} aria-hidden="true" />
           </button>
         </div>
@@ -310,7 +310,7 @@ export function ChatDrawer({
           </div>
           <div className="cp-sheet-info">
             <span className="cp-sheet-info-icon" aria-hidden="true">
-              <Smartphone size={18} />
+              <Phone size={18} />
             </span>
             <span className="cp-sheet-info-text">
               This phone: <span className="cp-sheet-info-value">{deviceName}</span>

@@ -1,4 +1,4 @@
-import { FolderOpen, X } from 'lucide-react'
+import { FolderOpen, X } from '../icons'
 import './WorkspaceIndicator.css'
 
 interface WorkspaceIndicatorProps {

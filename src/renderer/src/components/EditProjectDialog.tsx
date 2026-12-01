@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { ipcErrorMessage } from '../utils/ipcError'
-import { Folder, FolderPlus, Star, X } from 'lucide-react'
+import { Folder, FolderPlus, Star, X } from '../icons'
 import type { Project } from '../../../shared/projects'
 import { useModalDialog } from '../hooks/useModalDialog'
 import './ConfirmDialog.css'

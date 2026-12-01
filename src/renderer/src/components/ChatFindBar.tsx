@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Search, X } from '../icons'
 import { findRanges, highlightApi } from '../companion/chatFind'
 
 const MARK = 'chat-find'

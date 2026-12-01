@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Loader2, X } from 'lucide-react'
+import { Check, Spinner, X } from '../icons'
 import './GitInstallNotice.css'
 
 type Stage = 'none' | 'missing' | 'installing' | 'elsewhere' | 'failed' | 'ready'
@@ -70,7 +70,7 @@ export default function GitInstallNotice(): React.JSX.Element | null {
 
   return (
     <div className="git-notice" role="status">
-      {stage === 'installing' && <Loader2 size={14} className="icon-spin" aria-hidden="true" />}
+      {stage === 'installing' && <Spinner size={14} className="icon-spin" aria-hidden="true" />}
       {stage === 'ready' && <Check size={14} className="git-notice-ready" aria-hidden="true" />}
       <span className="git-notice-text">
         {stage === 'missing' && 'Undoing file changes needs Git, which isn’t installed.'}

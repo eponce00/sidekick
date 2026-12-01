@@ -30,9 +30,9 @@ import {
   Image as ImageIcon,
   ImageOff,
   MapPin,
-  Maximize2,
+  Maximize,
   X
-} from 'lucide-react'
+} from '../icons'
 import { parseMessageWithArtifacts } from '../utils/artifactParser'
 import { parseMapLink, type MapLinkLocation } from '../utils/mapLinks'
 import { splitMarkdownRenderBlocks } from '../utils/markdownStreaming'
@@ -377,7 +377,7 @@ function GalleryTile({
       )}
       <span className="message-image-caption">{image.caption ?? image.alt}</span>
       <span className="message-image-expand" aria-hidden="true">
-        <Maximize2 size={13} />
+        <Maximize size={13} />
       </span>
       {hiddenCount > 0 && (
         <span className="message-image-more" aria-hidden="true">

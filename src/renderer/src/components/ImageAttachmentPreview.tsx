@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Maximize2, X } from 'lucide-react'
+import { Maximize, X } from '../icons'
 import type { ReadableImageMimeType } from '../../../shared/imageContent'
 import { describeImageReduction, type ProviderImageProfile } from '../../../shared/imagePreparation'
 import { dataUrlByteLength, type MessageImageAttachment } from '../../../shared/messageImages'
@@ -69,7 +69,7 @@ export function ImageAttachmentPreview({
           }
         />
         <span className="image-attachment-expand" aria-hidden="true">
-          <Maximize2 size={14} strokeWidth={1.8} />
+          <Maximize size={14} strokeWidth={1.8} />
         </span>
       </button>
       {open &&

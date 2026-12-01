@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { FolderOpen, MessageSquare, Search, type LucideIcon } from 'lucide-react'
+import { FolderOpen, Chat, Search, type IconComponent } from '../icons'
 import { useModalDialog } from '../hooks/useModalDialog'
 import {
   filterCommandPalette,
@@ -16,9 +16,9 @@ interface CommandPaletteProps {
 }
 
 /** Chats and projects share their group's icon; an action shows its own, or none. */
-const GROUP_ICONS: Record<CommandPaletteGroupId, LucideIcon | undefined> = {
+const GROUP_ICONS: Record<CommandPaletteGroupId, IconComponent | undefined> = {
   actions: undefined,
-  conversations: MessageSquare,
+  conversations: Chat,
   projects: FolderOpen
 }
 

@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import {
-  Boxes,
-  ChevronDown,
-  CircleAlert,
-  Globe,
-  Plug,
-  Plus,
-  RefreshCw,
-  SquareTerminal,
-  Trash2
-} from 'lucide-react'
+import { Plug, ChevronDown, CircleAlert, Globe, Plus, Refresh, Terminal, Trash } from '../icons'
 import { createCatalogMcpConfig, MCP_CONNECTOR_CATALOG } from '../../../shared/connectorCatalog'
 import {
   joinCommandLine,
@@ -149,7 +139,7 @@ export function McpServerSettings({
 
   return (
     <SettingsSection
-      icon={Boxes}
+      icon={Plug}
       title="Connectors"
       description="Tools from other apps and services, through MCP servers."
       actions={
@@ -162,7 +152,7 @@ export function McpServerSettings({
             aria-label="Check connections"
             title="Check connections"
           >
-            <RefreshCw size={14} className={checking ? 'icon-spin' : ''} aria-hidden="true" />
+            <Refresh size={14} className={checking ? 'icon-spin' : ''} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -232,7 +222,7 @@ export function McpServerSettings({
         const open = openIndex === index
         const busy = actingOn === server.id
         const serverTools = tools.filter((tool) => tool.serverId === server.id)
-        const Icon = remote ? Globe : SquareTerminal
+        const Icon = remote ? Globe : Terminal
         const name = server.name || 'Untitled connector'
         return (
           <div className={`mcp-connector${open ? ' is-open' : ''}`} key={`${server.id}-${index}`}>
@@ -456,7 +446,7 @@ export function McpServerSettings({
                       setOpenIndex(null)
                     }}
                   >
-                    <Trash2 size={14} aria-hidden="true" /> Remove
+                    <Trash size={14} aria-hidden="true" /> Remove
                   </button>
                 </div>
               </div>

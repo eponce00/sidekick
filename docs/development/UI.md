@@ -283,7 +283,7 @@ row (a project, a chat, a schedule, Phone, New chat) is one 34px pitch (`--sideb
 with no margin between rows; the Files tree is denser, at `--work-row-height` (28px). Text sizes
 are 13px (`--text-md`) in the sidebar and 12px (`--text-sm`) in Files. Project names and inactive
 chat titles are regular weight. A manager's two-line row keeps its own height. Above the tree,
-fixed while it scrolls, one labelled New chat row on the same grid (16px `SquarePen` in the icon column) opens
+fixed while it scrolls, one labelled New chat row on the same grid (16px `NewChat` in the icon column) opens
 the same new chat as Ctrl+N; each project keeps its own New chat action. Inactive
 titles are `--text-secondary`, the selected one `--text-primary` 500. Pinned chats and projects
 keep a 12px `Pin` in `--text-muted` beside their name, visible at rest; the name ellipsizes before
@@ -411,13 +411,18 @@ bounces or loops except something live, and everything stops under reduced motio
 - When a run is active, Enter queues a follow-up. Pressing Enter again with an empty composer sends
   the oldest queued message immediately as steering.
 - Do not render permanent pills for capabilities the agent manages automatically. Built-in web search and auto-discovered skills remain invisible unless their execution appears in the conversation.
-- Use Lucide for interactive and semantic UI icons. Default to a 1.75–1.8 stroke, use 13–16px inside dense controls, and reserve 18px or larger for primary actions and empty states.
+- Use SideKick's icon set in `src/renderer/src/icons` for interactive and semantic UI icons. Each
+  icon draws what it stands for (forking a chat is a table fork, a branch a leafy twig) on a
+  24-unit grid with the default 2-unit round stroke, most with a soft `currentColor` tint under
+  the main shape. Use 13–16px inside dense controls and reserve 18px or larger for primary
+  actions and empty states. Add a missing icon to the set in the same style; only artifacts use
+  lucide-react.
 - Use `ProviderIcon` everywhere a provider or provider-owned model is identified. Resolve from `providerKind` before transport so OpenAI-compatible connections, LM Studio, and llama.cpp remain visually distinct.
 - Provider icons are one set: each provider's official mark simplified to a solid shape on a
   24-unit grid, drawn in `currentColor` (`--text-secondary`) so it follows the theme and reads at
   14px. OpenAI-compatible servers, which have no brand, get a neutral plug. Keep a new mark's source
   and license notice in `ProviderIcon.tsx`.
-- Custom SVG is reserved for official provider marks and genuine data visualizations such as the context ring or research progress—not ordinary buttons.
+- Outside the icon set, custom SVG is reserved for official provider marks and genuine data visualizations such as the context ring or research progress—not ordinary buttons.
 
 ## Settings pages
 
@@ -440,7 +445,7 @@ Settings pages are built from the blocks in `components/SettingsLayout.tsx`, so 
 like the rest without new CSS:
 
 - `SettingsPageHeader`: the page title, one line of description, and any page-level action.
-- `SettingsSection`: a heading with a Lucide icon and description, then one bordered group whose
+- `SettingsSection`: a heading with an icon and description, then one bordered group whose
   rows are split by hairlines. Every direct child of the group is one row or block. The heading
   and description start on the rows' label edge (`--settings-label-edge`: the group's border plus
   its inline padding), and the 16px icon sits 8px left of that edge, so a page has two left

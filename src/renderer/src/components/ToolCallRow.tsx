@@ -4,26 +4,26 @@ import {
   Check,
   CircleAlert,
   ChevronRight,
-  Clock3,
-  Code2,
-  FilePenLine,
-  FilePlus2,
+  Clock,
+  Code,
+  FileEdit,
+  FilePlus,
   FileText,
   Files,
-  FolderSearch2,
-  Globe2,
-  Images,
-  Layers3,
-  ListTodo,
-  Loader2,
+  FolderSearch,
+  Globe,
+  Photos,
+  Compact,
+  TodoList,
+  Spinner,
   Plug,
   Search,
-  Sparkles,
+  Wand,
   Terminal,
-  Trash2,
+  Trash,
   Wrench,
   X
-} from 'lucide-react'
+} from '../icons'
 import { useState } from 'react'
 import type { ToolExecution } from '../types/chat.types'
 import { prefersReducedMotion } from '../utils/messageMotion'
@@ -40,37 +40,37 @@ const ICON_SIZE = 14
 function ToolKindIcon({ kind }: { kind: ToolKind }): React.JSX.Element {
   switch (kind) {
     case 'artifact':
-      return <Code2 size={ICON_SIZE} />
+      return <Code size={ICON_SIZE} />
     case 'terminal':
       return <Terminal size={ICON_SIZE} />
     case 'search':
       return <Search size={ICON_SIZE} />
     case 'image-search':
-      return <Images size={ICON_SIZE} />
+      return <Photos size={ICON_SIZE} />
     case 'browser':
-      return <Globe2 size={ICON_SIZE} />
+      return <Globe size={ICON_SIZE} />
     case 'files':
       return <Files size={ICON_SIZE} />
     case 'file-read':
       return <FileText size={ICON_SIZE} />
     case 'file-write':
-      return <FilePlus2 size={ICON_SIZE} />
+      return <FilePlus size={ICON_SIZE} />
     case 'file-edit':
-      return <FilePenLine size={ICON_SIZE} />
+      return <FileEdit size={ICON_SIZE} />
     case 'file-delete':
-      return <Trash2 size={ICON_SIZE} />
+      return <Trash size={ICON_SIZE} />
     case 'file-search':
-      return <FolderSearch2 size={ICON_SIZE} />
+      return <FolderSearch size={ICON_SIZE} />
     case 'subagent':
       return <Bot size={ICON_SIZE} />
     case 'compaction':
-      return <Layers3 size={ICON_SIZE} />
+      return <Compact size={ICON_SIZE} />
     case 'skill':
-      return <Sparkles size={ICON_SIZE} />
+      return <Wand size={ICON_SIZE} />
     case 'task':
-      return <ListTodo size={ICON_SIZE} />
+      return <TodoList size={ICON_SIZE} />
     case 'wait':
-      return <Clock3 size={ICON_SIZE} />
+      return <Clock size={ICON_SIZE} />
     case 'mcp':
       return <Plug size={ICON_SIZE} />
     case 'generic':
@@ -81,7 +81,7 @@ function ToolKindIcon({ kind }: { kind: ToolKind }): React.JSX.Element {
 function ToolStatusIcon({ status }: { status: ToolExecution['status'] }): React.JSX.Element {
   switch (status) {
     case 'running':
-      return <Loader2 size={ICON_SIZE} className="icon-spin" />
+      return <Spinner size={ICON_SIZE} className="icon-spin" />
     case 'success':
       return <Check size={ICON_SIZE} />
     case 'partial':
@@ -91,7 +91,7 @@ function ToolStatusIcon({ status }: { status: ToolExecution['status'] }): React.
     case 'denied':
       return <Ban size={ICON_SIZE} />
     case 'pending':
-      return <Clock3 size={ICON_SIZE} />
+      return <Clock size={ICON_SIZE} />
   }
 }
 

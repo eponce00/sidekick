@@ -1,4 +1,4 @@
-import { FolderOpen, ExternalLink } from 'lucide-react'
+import { FolderOpen, ExternalLink } from '../icons'
 import './FileResultCard.css'
 
 const EXT_ICON: Record<string, string> = {

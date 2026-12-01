@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { ipcErrorMessage } from '../utils/ipcError'
-import { X } from 'lucide-react'
+import { X } from '../icons'
 import { createPortal } from 'react-dom'
 import { useModalDialog } from '../hooks/useModalDialog'
 import './WorkspaceMemoryModal.css'

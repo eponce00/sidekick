@@ -1,15 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
-  Camera,
-  Check,
-  EyeOff,
-  Eye,
-  GripVertical,
-  Mic,
-  SlidersHorizontal,
-  Trash2,
-  X
-} from 'lucide-react'
+import { Camera, Check, EyeClosed, Eye, Grip, Mic, Sliders, Trash, X } from '../icons'
 import type {
   AnnotationOverlayMessage,
   AnnotationOverlayState,
@@ -289,7 +279,7 @@ export function AnnotationOverlay(): React.JSX.Element | null {
                   )
                 }
               >
-                <SlidersHorizontal size={15} />
+                <Sliders size={15} />
               </button>
             )}
             {state.canDictate && (
@@ -315,7 +305,7 @@ export function AnnotationOverlay(): React.JSX.Element | null {
               aria-label={`Remove mark ${editing.number}`}
               onClick={() => send({ type: 'remove', id: editing.id })}
             >
-              <Trash2 size={15} />
+              <Trash size={15} />
             </button>
             <button
               type="button"
@@ -369,7 +359,7 @@ export function AnnotationOverlay(): React.JSX.Element | null {
             target.addEventListener('pointerup', end)
           }}
         >
-          <GripVertical size={15} />
+          <Grip size={15} />
         </span>
         <span className="ao-bar-title">Annotating{count ? <span> · {count}</span> : null}</span>
         <button
@@ -390,7 +380,7 @@ export function AnnotationOverlay(): React.JSX.Element | null {
           aria-label={state.markersHidden ? 'Show the marks' : 'Hide the marks'}
           onClick={() => send({ type: 'markers', hidden: !state.markersHidden })}
         >
-          {state.markersHidden ? <Eye size={16} /> : <EyeOff size={16} />}
+          {state.markersHidden ? <Eye size={16} /> : <EyeClosed size={16} />}
         </button>
         <button
           type="button"
@@ -400,7 +390,7 @@ export function AnnotationOverlay(): React.JSX.Element | null {
           aria-label="Remove all marks"
           onClick={() => send({ type: 'clear' })}
         >
-          <Trash2 size={16} />
+          <Trash size={16} />
         </button>
         <button
           type="button"

@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
-import { MessageSquarePlus } from 'lucide-react'
+import { Comment } from '../icons'
 import type { ToolExecution } from '../types/chat.types'
 import {
   isCommentableDiffRow,
@@ -184,7 +184,7 @@ export function RichDiffBlock({
         </div>
         {onAddComment && !range && (
           <span className="rich-diff-comment-hint">
-            <MessageSquarePlus size={11} aria-hidden="true" />
+            <Comment size={11} aria-hidden="true" />
             Click a line number to comment
           </span>
         )}

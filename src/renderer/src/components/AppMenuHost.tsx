@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Check, ChevronRight } from 'lucide-react'
+import { Check, ChevronRight } from '../icons'
 import type { AppMenuItem, AppMenuRequest } from '../../../shared/appMenus'
 import './AppMenuHost.css'
 

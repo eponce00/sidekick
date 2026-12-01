@@ -23,7 +23,7 @@ export type SkillActivationScope = 'conversation' | 'run'
 export interface Skill {
   id: string
   name: string
-  /** Icon key mapped to a Lucide icon in the UI layer */
+  /** Icon key mapped to an icon in the UI layer */
   icon: string
   /** Short one-line description — always shown to LLM for 'auto' skills so it can decide when to invoke */
   description: string

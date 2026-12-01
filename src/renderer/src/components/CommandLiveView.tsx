@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { ArrowDownToLine, CornerDownLeft, SquareTerminal } from 'lucide-react'
+import { ArrowDownToLine, CornerDownLeft, Terminal } from '../icons'
 import { terminalSessionIsLive } from '../../../shared/terminalSessions'
 import {
   requestTerminalView,
@@ -89,7 +89,7 @@ export function CommandLiveView({
               aria-label="Open in Terminal"
               title="Open in Terminal"
             >
-              <SquareTerminal size={13} />
+              <Terminal size={13} />
             </button>
           </span>
         </div>

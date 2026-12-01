@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ipcErrorMessage } from '../utils/ipcError'
 import {
-  CalendarClock,
+  AlarmClock,
   ChevronDown,
   ChevronRight,
-  MessageSquare,
+  Chat,
   Pause,
   Pencil,
   Play,
   Plus,
-  Trash2,
+  Trash,
   X,
   Zap
-} from 'lucide-react'
+} from '../icons'
 import type { PinnedModel } from '../../../shared/models'
 import {
   PERMISSION_MODE_LABELS,
@@ -245,7 +245,7 @@ export default function SchedulesDialog({
           <div className="schedules-body">
             {models.length === 0 ? (
               <SettingsEmptyState
-                icon={CalendarClock}
+                icon={AlarmClock}
                 title="No models are ready"
                 description="Enable a model in Provider settings, then come back to schedule a run."
               />
@@ -489,7 +489,7 @@ function ScheduleCard({
             title="Delete"
             aria-label={`Delete ${schedule.name}`}
           >
-            <Trash2 size={14} />
+            <Trash size={14} />
           </button>
         </div>
       </div>
@@ -533,7 +533,7 @@ function ScheduleCard({
                       aria-label={`Open the chat for run ${item.runNumber ?? ''}`}
                       title="Open chat"
                     >
-                      <MessageSquare size={13} />
+                      <Chat size={13} />
                     </button>
                   ) : (
                     <span />
@@ -565,7 +565,7 @@ function ScheduleCard({
                               aria-label={`Open ${worker.handle ?? worker.title}`}
                               title="Open chat"
                             >
-                              <MessageSquare size={13} />
+                              <Chat size={13} />
                             </button>
                           </li>
                         )

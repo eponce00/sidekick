@@ -9,9 +9,9 @@ import {
   Copy,
   CornerDownLeft,
   Plus,
-  SquareTerminal,
-  Trash2
-} from 'lucide-react'
+  Terminal as TerminalIcon,
+  Trash
+} from '../icons'
 import '@xterm/xterm/css/xterm.css'
 import {
   terminalSessionIsLive,
@@ -510,7 +510,7 @@ function ShellView({ terminal }: { terminal: UserTerminalSummary }): React.JSX.E
     <div className="terminal-panel-view">
       <div className="terminal-panel-header">
         <span className="terminal-panel-shell" title={terminal.shell}>
-          <SquareTerminal size={13} aria-hidden="true" />
+          <TerminalIcon size={13} aria-hidden="true" />
           {terminal.title}
         </span>
         <button
@@ -519,7 +519,7 @@ function ShellView({ terminal }: { terminal: UserTerminalSummary }): React.JSX.E
           {...actionTitle('Kill the terminal')}
           onClick={() => void window.api.userTerminal.close(terminal.id)}
         >
-          <Trash2 size={14} />
+          <Trash size={14} />
         </button>
       </div>
       <StatusRow
@@ -611,7 +611,7 @@ export function TerminalPanel({
   if (!sessions.length && !shells.length) {
     return (
       <div className="terminal-panel-empty" ref={emptyRef}>
-        <SquareTerminal size={22} aria-hidden="true" />
+        <TerminalIcon size={22} aria-hidden="true" />
         <strong>No terminals yet</strong>
         <span>
           Open a shell in this chat&apos;s folder. The agent&apos;s commands show here as they run.
@@ -713,7 +713,7 @@ export function TerminalPanel({
             <ul className="terminal-panel-list" aria-label="Your terminals">
               {shells.map((shell) =>
                 row(shell.id, {
-                  icon: <SquareTerminal size={13} />,
+                  icon: <TerminalIcon size={13} />,
                   title: shell.title,
                   summary: `${shell.title} · ${shellStateLabel(shell)}`,
                   detail: shell.cwd,
@@ -724,7 +724,7 @@ export function TerminalPanel({
                   meta: shell.state === 'running' ? '' : `Exit ${shell.exitCode ?? 0}`,
                   action: {
                     label: `Kill ${shell.title}`,
-                    icon: <Trash2 size={12} />,
+                    icon: <Trash size={12} />,
                     run: () => void window.api.userTerminal.close(shell.id)
                   }
                 })

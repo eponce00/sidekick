@@ -1,4 +1,4 @@
-import { Pencil, X } from 'lucide-react'
+import { Pencil, X } from '../icons'
 
 /**
  * The bar above the message box while it holds a message being edited: a sent one, which sending

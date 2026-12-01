@@ -1,21 +1,21 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   AudioLines,
-  Brain,
+  Thinking,
   Check,
   ChevronRight,
   Eye,
   FileText,
   Info,
   Plus,
-  RefreshCw,
+  Refresh,
   Search,
   Server,
-  SlidersHorizontal,
-  Trash2,
+  Sliders,
+  Trash,
   Wrench,
   X
-} from 'lucide-react'
+} from '../icons'
 import type {
   ProviderInstance,
   ProviderInstanceModel,
@@ -88,7 +88,7 @@ function matchesModelFilters(
 const CAPABILITY_BADGES = [
   ['supportsTools', 'Tools', Wrench],
   ['supportsVision', 'Vision', Eye],
-  ['supportsReasoning', 'Reasoning', Brain],
+  ['supportsReasoning', 'Reasoning', Thinking],
   ['supportsPdfInput', 'PDF input', FileText],
   ['supportsAudioInput', 'Audio input', AudioLines]
 ] as const
@@ -505,7 +505,7 @@ export function ProviderSettingsPanel({
                   onClick={() => void loadModels()}
                   disabled={status === 'loading'}
                 >
-                  <RefreshCw size={14} className={status === 'loading' ? 'icon-spin' : ''} />
+                  <Refresh size={14} className={status === 'loading' ? 'icon-spin' : ''} />
                   {status === 'loading'
                     ? listsModels
                       ? 'Loading models…'
@@ -708,7 +708,7 @@ export function ProviderSettingsPanel({
                                       title="Model metadata"
                                       className={editingModelId === model.id ? 'active' : ''}
                                     >
-                                      <SlidersHorizontal size={13} />
+                                      <Sliders size={13} />
                                     </button>
                                     <button
                                       type="button"
@@ -843,7 +843,7 @@ export function ProviderSettingsPanel({
                     setSelectedId(null)
                   }}
                 >
-                  <Trash2 size={14} aria-hidden="true" /> Remove provider
+                  <Trash size={14} aria-hidden="true" /> Remove provider
                 </button>
               </div>
             </>

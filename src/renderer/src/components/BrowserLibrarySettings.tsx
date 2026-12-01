@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Import, Library, Trash2 } from 'lucide-react'
+import { Import, Library, Trash } from '../icons'
 import type { BrowserLibrarySource } from '../../../shared/browserLibrary'
 import { BrowserImportDialog } from './BrowserLibrary'
 import { SettingsEmptyState, SettingsRow, SettingsSection } from './SettingsLayout'
@@ -61,7 +61,7 @@ export function BrowserLibrarySettings(): React.JSX.Element {
                     .catch(() => undefined)
                 }
               >
-                <Trash2 size={14} />
+                <Trash size={14} />
               </button>
             }
           />

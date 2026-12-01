@@ -14,7 +14,7 @@ import {
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown } from '../icons'
 import './Select.css'
 
 /** What a change hands to `onChange`: the same `event.target.value` a native select gives. */

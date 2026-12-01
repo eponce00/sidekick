@@ -561,6 +561,15 @@ const previewWorktreesApi: WorktreesAPI = {
   reveal: async () => undefined
 }
 
+// The reply's task list, so the preview shows the card under its latest reply.
+const previewTodos = [
+  { id: 1, title: 'Review the main shell and the composer', status: 'completed' as const },
+  { id: 2, title: 'Fold side panels before they squeeze the chat', status: 'completed' as const },
+  { id: 3, title: 'Strengthen the composer and navigation', status: 'in-progress' as const },
+  { id: 4, title: 'Offer starting points in an empty chat', status: 'not-started' as const },
+  { id: 5, title: 'Check contrast in light and dark', status: 'not-started' as const }
+].map((todo) => ({ ...todo, description: '' }))
+
 const previewMessages = [
   {
     id: 'preview-message-1',
@@ -582,6 +591,20 @@ const previewMessages = [
         type: 'thinking' as const,
         content:
           'I should inspect the current information hierarchy before changing visual density.'
+      },
+      {
+        type: 'tool' as const,
+        tool: {
+          id: 'preview-todos',
+          name: 'manage_todo_list',
+          title: 'Update run tasks',
+          command: 'manage_todo_list',
+          status: 'success' as const,
+          accessLevel: 'auto' as const,
+          approvalStatus: 'auto' as const,
+          input: { operation: 'write', todoList: previewTodos },
+          data: { todoList: previewTodos }
+        }
       },
       {
         type: 'steer' as const,

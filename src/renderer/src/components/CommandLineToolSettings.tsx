@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { SquareTerminal } from 'lucide-react'
+import { Terminal } from '../icons'
 import type { CommandLineToolStatus } from '../../../shared/commandLineTool'
 import { SettingsRow, SettingsSection } from './SettingsLayout'
 
@@ -39,7 +39,7 @@ export function CommandLineToolSettings(): React.JSX.Element {
 
   return (
     <SettingsSection
-      icon={SquareTerminal}
+      icon={Terminal}
       title="Command line"
       description="Configure SideKick from a terminal or another agent. The command never prints an API key."
     >

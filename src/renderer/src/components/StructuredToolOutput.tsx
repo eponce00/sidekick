@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import Anser from 'anser'
-import { ChevronRight, ExternalLink, FileCode2, Image as ImageIcon } from 'lucide-react'
+import { ChevronRight, ExternalLink, FileCode, Image as ImageIcon } from '../icons'
 import {
   extensionOf,
   highlightLines,
@@ -237,7 +237,7 @@ export function ReadFileOutput({
             type="button"
             onClick={() => void window.api.workspace.openFile(path, workspaceRoot)}
           >
-            <FileCode2 size={12} /> Open file
+            <FileCode size={12} /> Open file
           </button>
         )}
       </div>
@@ -280,7 +280,7 @@ export function FileListOutput({
                 void window.api.workspace.showPathMenu(path, workspaceRoot, directory)
             }}
           >
-            <FileCode2 size={12} />
+            <FileCode size={12} />
             <span>{path}</span>
           </button>
         )

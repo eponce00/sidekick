@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FolderOpen, Sparkles } from 'lucide-react'
+import { FolderOpen, Wand } from '../icons'
 import { ALL_SKILLS } from '../skills'
 import type { AddedSkill } from '../../../shared/skills/added'
 import { SettingsEmptyState, SettingsRow, SettingsSection, SettingsSwitch } from './SettingsLayout'
@@ -34,7 +34,7 @@ export function SkillSettings({
 
   return (
     <SettingsSection
-      icon={Sparkles}
+      icon={Wand}
       title="Skills"
       description="Instructions the agent loads when a task calls for them."
       actions={
@@ -49,7 +49,7 @@ export function SkillSettings({
     >
       {skills.length === 0 && (
         <SettingsEmptyState
-          icon={Sparkles}
+          icon={Wand}
           title="No added skills"
           description={
             <>

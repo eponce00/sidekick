@@ -6,15 +6,15 @@ import {
   CircleSlash,
   CircleX,
   ExternalLink,
-  GitBranch,
-  GitMerge,
-  GitPullRequest,
-  GitPullRequestClosed,
-  GitPullRequestDraft,
-  RefreshCw,
+  Branch,
+  Merged,
+  PullRequest,
+  PullRequestClosed,
+  PullRequestDraft,
+  Refresh,
   TriangleAlert,
   X
-} from 'lucide-react'
+} from '../icons'
 import {
   pullRequestMergeStatus,
   summarizePullRequestChecks,
@@ -124,7 +124,7 @@ function WorkspacePullRequestBar({
           )
         )}
         <span className="pull-request-bar-branch" title={`${status.repository} · ${status.branch}`}>
-          <GitBranch size={12} aria-hidden="true" />
+          <Branch size={12} aria-hidden="true" />
           <span className="pull-request-bar-branch-name">{status.branch}</span>
         </span>
         <button
@@ -135,7 +135,7 @@ function WorkspacePullRequestBar({
           aria-label="Refresh pull request status"
           title="Refresh pull request status"
         >
-          <RefreshCw size={12} className={loading ? 'icon-spin' : undefined} aria-hidden="true" />
+          <Refresh size={12} className={loading ? 'icon-spin' : undefined} aria-hidden="true" />
         </button>
       </div>
       {error && (
@@ -159,10 +159,10 @@ function PullRequestIcon({
   className: string
 }): React.JSX.Element {
   const props = { size: 14, className, 'aria-hidden': true }
-  if (pr?.state === 'merged' || pr?.state === 'queued') return <GitMerge {...props} />
-  if (pr?.state === 'closed') return <GitPullRequestClosed {...props} />
-  if (pr?.state === 'draft') return <GitPullRequestDraft {...props} />
-  return <GitPullRequest {...props} />
+  if (pr?.state === 'merged' || pr?.state === 'queued') return <Merged {...props} />
+  if (pr?.state === 'closed') return <PullRequestClosed {...props} />
+  if (pr?.state === 'draft') return <PullRequestDraft {...props} />
+  return <PullRequest {...props} />
 }
 
 function PullRequestChecks({ pr }: { pr: PullRequestSummary }): React.JSX.Element {

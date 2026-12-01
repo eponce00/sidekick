@@ -1,7 +1,7 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react'
 import { ipcErrorMessage } from '../utils/ipcError'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight } from '../icons'
 import GitInstallNotice from './GitInstallNotice'
 import { useAutoScroll } from '../hooks/useAutoScroll'
 import { endDictation } from '../services/voice/dictationControl'
@@ -1771,10 +1771,14 @@ function ChatPanel({
         : new Map<number, SessionTimelineRow[]>(),
     [conversationId, familyRole, sessionFamily.messages, visibleMessages]
   )
-  const runTodos = useMemo(
-    () => (familyRole === 'manager' ? latestRunTodos(messages) : []),
-    [familyRole, messages]
-  )
+  // The task list the agent keeps while it works. A manager's stays up across replies while its
+  // chats work through it; any other list belongs to the reply that wrote it, so a newer reply
+  // without one has moved on.
+  const runTodos = useMemo(() => {
+    if (familyRole === 'manager') return latestRunTodos(messages)
+    const latestReply = messages.findLastIndex((message) => message.role === 'agent')
+    return latestReply === -1 ? [] : latestRunTodos(messages.slice(latestReply))
+  }, [familyRole, messages])
   const openChat = useCallback((id: string): void => onOpenConversation?.(id), [onOpenConversation])
   const workerIdentity = useMemo(
     () =>
@@ -2071,6 +2075,7 @@ function ChatPanel({
                   members={familyMembers}
                   statuses={sessionFamily.statuses}
                   manager={chatFamily?.manager ?? null}
+                  working={isLoading}
                   onOpenChat={openChat}
                 />
               </div>

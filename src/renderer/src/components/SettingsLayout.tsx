@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Check, type LucideIcon } from 'lucide-react'
+import { Check, type IconComponent } from '../icons'
 
 /**
  * Building blocks every Settings page shares, so a new section or row looks like the rest:
@@ -37,7 +37,7 @@ export function SettingsSection({
   children
 }: {
   id?: string
-  icon?: LucideIcon
+  icon?: IconComponent
   title: string
   description?: ReactNode
   actions?: ReactNode
@@ -80,7 +80,7 @@ export function SettingsRow({
   className,
   children
 }: {
-  icon?: LucideIcon
+  icon?: IconComponent
   /** An app's own icon, from a data URL, where a line icon wouldn't say which app it is. */
   image?: string
   label: ReactNode
@@ -131,7 +131,7 @@ export function ToggleField({
   disabled,
   onChange
 }: {
-  icon?: LucideIcon
+  icon?: IconComponent
   label: string
   hint?: ReactNode
   checked: boolean
@@ -231,7 +231,7 @@ export function SettingsEmptyState({
   compact,
   centered
 }: {
-  icon: LucideIcon
+  icon: IconComponent
   title: string
   description?: ReactNode
   action?: ReactNode

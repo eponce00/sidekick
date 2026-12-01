@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Bot, Loader2 } from 'lucide-react'
+import { ArrowLeft, Bot, Spinner } from '../icons'
 import type { Message } from '../types/chat.types'
 import { useFollowBottom } from '../hooks/useFollowBottom'
 import { useSubAgentRun } from '../hooks/useSubAgentRun'
@@ -169,7 +169,7 @@ export function SubAgentView({
           <div className="subagent-view__error">{error}</div>
         ) : !loaded ? (
           <div className="subagent-view__loading">
-            <Loader2 size={14} className="icon-spin" aria-hidden="true" /> Loading the sub-agent…
+            <Spinner size={14} className="icon-spin" aria-hidden="true" /> Loading the sub-agent…
           </div>
         ) : (
           <MessageItem

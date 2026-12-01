@@ -98,8 +98,12 @@ describe('workspace layout beside an open inspector', () => {
     // With the panel on its rail, 900 leaves the chat under 640 and folds; 1,000 does not.
     expect(layout({ panelOpen: false, viewportWidth: 900 }).sidebarAutoCollapsed).toBe(true)
     expect(layout({ panelOpen: false, viewportWidth: 1_000 }).sidebarAutoCollapsed).toBe(false)
-    expect(layout({ viewportWidth: 760 }).sidebarAutoCollapsed).toBe(false)
     expect(layout({ sidebarCollapsed: true }).sidebarAutoCollapsed).toBe(false)
+  })
+
+  it('folds the sidebar in a narrow window unless the user opened it over the chat', () => {
+    expect(layout({ viewportWidth: 760 }).sidebarAutoCollapsed).toBe(true)
+    expect(layout({ viewportWidth: 760, sidebarHeldOpen: true }).sidebarAutoCollapsed).toBe(false)
   })
 })
 

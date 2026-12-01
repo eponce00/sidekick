@@ -1,6 +1,6 @@
 import { Children, useState, useRef, memo, useMemo } from 'react'
 import {
-  AlignLeft,
+  Compact,
   Check,
   ChevronDown,
   ChevronRight,
@@ -11,18 +11,18 @@ import {
   CornerDownRight,
   FileText,
   FolderOpen,
-  GitFork,
+  Fork,
   Info,
-  Lightbulb,
-  ListChecks,
-  Loader2,
-  MessageSquareText,
-  Microscope,
+  Thinking,
+  Plan,
+  Spinner,
+  Comment,
+  Research,
   Pencil,
   Play,
-  RotateCcw,
-  Undo2
-} from 'lucide-react'
+  Retry,
+  Undo
+} from '../icons'
 import { formatTimestamp } from '../utils/messageFormatting'
 import {
   chunkGroupsChronologically,
@@ -97,7 +97,7 @@ function RunStatusSegment({
 }): React.JSX.Element {
   return (
     <div className="run-status-segment" role="status" title={status.detail}>
-      <RotateCcw size={11} aria-hidden="true" />
+      <Retry size={11} aria-hidden="true" />
       <span>{retryLabel(status.reason)}</span>
     </div>
   )
@@ -165,7 +165,7 @@ function RunErrorSegment({
             void Promise.resolve(onContinue()).catch(() => setContinuing(false))
           }}
         >
-          {continuing ? <Loader2 size={11} className="icon-spin" /> : <Play size={11} />} Continue
+          {continuing ? <Spinner size={11} className="icon-spin" /> : <Play size={11} />} Continue
         </button>
       </div>
     )
@@ -210,7 +210,7 @@ function RunErrorSegment({
               void Promise.resolve(onContinue!()).catch(() => setContinuing(false))
             }}
           >
-            {continuing ? <Loader2 size={11} className="icon-spin" /> : <Play size={11} />} Continue
+            {continuing ? <Spinner size={11} className="icon-spin" /> : <Play size={11} />} Continue
           </button>
         )}
         {error.retryable &&
@@ -220,12 +220,12 @@ function RunErrorSegment({
                 Cancel
               </button>
               <button type="button" className="is-danger" onClick={onRetry}>
-                <RotateCcw size={11} /> Discard and retry
+                <Retry size={11} /> Discard and retry
               </button>
             </>
           ) : (
             <button type="button" onClick={() => setConfirmingRetry(true)} disabled={continuing}>
-              <RotateCcw size={11} /> Retry
+              <Retry size={11} /> Retry
             </button>
           ))}
       </div>
@@ -320,7 +320,7 @@ function CompactionSummarySegment({
   return (
     <details className="summary-segment-compact">
       <summary>
-        <AlignLeft className="summary-icon" size={12} aria-hidden="true" />
+        <Compact className="summary-icon" size={12} aria-hidden="true" />
         <span className="summary-text">
           {summary.resultsCut !== undefined
             ? `Context fitted · ${summary.resultsCut.toLocaleString()} tool ${summary.resultsCut === 1 ? 'result' : 'results'} shortened`
@@ -468,7 +468,7 @@ function VerificationProgress({
   return (
     <details className="verification-segment verification-pending">
       <summary>
-        <Loader2 size={12} className="spinning" />
+        <Spinner size={12} className="spinning" />
         <span>Checking the changes…</span>
         <ChevronDown size={10} className="verification-arrow" />
       </summary>
@@ -622,7 +622,7 @@ function thinkingPreview(content: string): string {
 function ThinkingIcon(): React.JSX.Element {
   return (
     <span className="thinking-step-icon">
-      <Lightbulb size={14} role="img" aria-label="Thinking" />
+      <Thinking size={14} role="img" aria-label="Thinking" />
     </span>
   )
 }
@@ -888,13 +888,13 @@ function MessageItemInner({
       <div className="message-bubble">
         {msg.role === 'agent' && msg.runMode === 'research' && (
           <div className="message-run-profile">
-            <Microscope size={12} aria-hidden="true" />
+            <Research size={12} aria-hidden="true" />
             <span>Research report</span>
           </div>
         )}
         {msg.role === 'agent' && msg.runMode === 'plan' && (
           <div className="message-run-profile">
-            <ListChecks size={12} aria-hidden="true" />
+            <Plan size={12} aria-hidden="true" />
             <span>Plan → Act</span>
           </div>
         )}
@@ -952,7 +952,7 @@ function MessageItemInner({
                   void window.api.workspace.openFile(attachment.path, workspaceFolder || undefined)
                 }}
               >
-                <MessageSquareText size={14} aria-hidden="true" />
+                <Comment size={14} aria-hidden="true" />
                 <span>
                   <strong>{attachment.name}</strong> {attachment.comment}
                 </span>
@@ -1238,7 +1238,7 @@ function MessageItemInner({
                   ) : group.type === 'content' && group.segment.type === 'summarizing' ? (
                     // Loading indicator for context summarization - same style as final summary
                     <div className="summary-segment-compact summarizing-loading">
-                      <Loader2 className="summary-icon spinning" size={12} />
+                      <Spinner className="summary-icon spinning" size={12} />
                       <span className="summary-text">{group.segment.content}</span>
                     </div>
                   ) : group.type === 'content' &&
@@ -1553,7 +1553,7 @@ function MessageItemInner({
                       aria-label={retryActionTitle}
                       disabled={isLoading}
                     >
-                      <RotateCcw size={13} />
+                      <Retry size={13} />
                     </button>
                     {onForkMessage && (
                       <button
@@ -1564,7 +1564,7 @@ function MessageItemInner({
                         aria-label="Fork from this message"
                         disabled={isLoading}
                       >
-                        <GitFork size={13} />
+                        <Fork size={13} />
                       </button>
                     )}
                     {onRewindMessage && (
@@ -1574,7 +1574,7 @@ function MessageItemInner({
                         summaryClassName="message-action icon"
                         chevron={false}
                         title="Rewind to before this message"
-                        label={<Undo2 size={13} aria-label="Rewind to here" />}
+                        label={<Undo size={13} aria-label="Rewind to here" />}
                       >
                         <strong>Rewind to before this message</strong>
                         <p>
@@ -1638,7 +1638,7 @@ function MessageItemInner({
                   aria-label="Fork from this message"
                   disabled={isLoading}
                 >
-                  <GitFork size={13} />
+                  <Fork size={13} />
                 </button>
               )}
               {canUndoChanges && !hasChangeReview && (
@@ -1652,7 +1652,7 @@ function MessageItemInner({
                   aria-label={msg.restored ? 'Changes already undone' : 'Undo file changes'}
                   disabled={isLoading || msg.restored === true}
                 >
-                  <RotateCcw size={13} />
+                  <Retry size={13} />
                 </button>
               )}
             </div>

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { Maximize2, Minimize2, PanelRightClose, Plus, X } from 'lucide-react'
+import { Maximize, Minimize, PanelRightClose, Plus, X } from '../../icons'
 import {
   canSplit,
   chooseApp,
@@ -315,7 +315,7 @@ export function PanelSections({
                     title={expanded ? 'Restore panel beside chat' : 'Expand panel'}
                     aria-label={expanded ? 'Restore panel beside chat' : 'Expand panel'}
                   >
-                    {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                    {expanded ? <Minimize size={15} /> : <Maximize size={15} />}
                   </button>
                 )}
                 {index === 0 && onFold && (

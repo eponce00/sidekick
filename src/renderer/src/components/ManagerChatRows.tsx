@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { ChevronRight, Inbox, Workflow } from 'lucide-react'
+import { ChevronRight, Inbox, ChatFamily } from '../icons'
 import {
   sessionIsActive,
   type SessionFamilyMember,
@@ -48,7 +48,7 @@ export function StartedChatsRow({
   return (
     <section className="family-started" aria-label={`Started ${started.length} chats`}>
       <div className="family-row-heading">
-        <Workflow size={14} aria-hidden="true" />
+        <ChatFamily size={14} aria-hidden="true" />
         <span>
           Started {started.length} {started.length === 1 ? 'chat' : 'chats'}
           {where && <span className="family-row-muted"> · {where}</span>}

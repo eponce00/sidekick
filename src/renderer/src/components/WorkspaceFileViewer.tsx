@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ArrowLeft,
-  ExternalLink,
-  FileCode2,
-  FileText,
-  Image as ImageIcon,
-  Loader2
-} from 'lucide-react'
+import { ArrowLeft, ExternalLink, FileCode, FileText, Image as ImageIcon, Spinner } from '../icons'
 import { MessageMarkdown } from './MessageMarkdown'
 import type { WorkspaceFileViewRequest } from '../utils/workspaceFileViewer'
 import { extensionOf, highlightLines, languageFor } from '../utils/codeHighlight'
@@ -116,7 +109,7 @@ export function WorkspaceFileViewer({
     ? ImageIcon
     : MARKDOWN_EXTENSIONS.has(extension)
       ? FileText
-      : FileCode2
+      : FileCode
 
   return (
     <div className="workspace-file-viewer">
@@ -155,7 +148,7 @@ export function WorkspaceFileViewer({
       <div className="workspace-file-viewer-body">
         {state.kind === 'loading' && (
           <div className="activity-empty">
-            <Loader2 size={16} className="icon-spin" />
+            <Spinner size={16} className="icon-spin" />
             <p>Loading…</p>
           </div>
         )}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, ShieldCheck, Workflow } from 'lucide-react'
+import { Spinner, ShieldCheck, ChatFamily } from '../icons'
 import type { ContentSegment } from '../types/chat.types'
 import type {
   SessionWorkIn,
@@ -85,7 +85,7 @@ export function StartSessionsCard({
     return (
       <div className={`agent-interaction start-sessions-card is-settled`}>
         <div className="agent-interaction-heading">
-          <Workflow size={14} aria-hidden="true" />
+          <ChatFamily size={14} aria-hidden="true" />
           <span>
             {started
               ? `Started ${chatCount(rows.length)}`
@@ -99,7 +99,7 @@ export function StartSessionsCard({
   return (
     <div className="agent-interaction start-sessions-card">
       <div className="agent-interaction-heading">
-        <Workflow size={14} aria-hidden="true" />
+        <ChatFamily size={14} aria-hidden="true" />
         <span>Start {chatCount(rows.length)}?</span>
       </div>
       <p className="start-sessions-description">
@@ -185,7 +185,7 @@ export function StartSessionsCard({
           disabled={Boolean(submitting)}
           onClick={() => void resolve('start')}
         >
-          {submitting === 'start' && <Loader2 size={13} className="icon-spin" aria-hidden="true" />}
+          {submitting === 'start' && <Spinner size={13} className="icon-spin" aria-hidden="true" />}
           Start {chatCount(rows.length)}
         </button>
       </div>

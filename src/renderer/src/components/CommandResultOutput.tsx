@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy } from '../icons'
 import type { ToolOutputReference } from '../../../shared/agentRuntime'
 import { COMMAND_CAPTURE_BYTES } from '../../../shared/terminalSessions'
 import type { ShellCommandResult } from '../../../shared/types'

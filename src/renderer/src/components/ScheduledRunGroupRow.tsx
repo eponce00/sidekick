@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import './ScheduledRunGroupRow.css'
-import { CalendarClock, ChevronDown, ChevronRight } from 'lucide-react'
+import { AlarmClock, ChevronDown, ChevronRight } from '../icons'
 import type { Conversation } from '../types/app.types'
 import type { ScheduledRunGroup } from '../utils/scheduledRunGroups'
 import { scheduledRunLabel } from '../utils/scheduledRunGroups'
@@ -54,7 +54,7 @@ export default function ScheduledRunGroupRow({
         title={`${group.label} · ${runs}`}
       >
         {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-        <CalendarClock size={14} className="scheduled-run-group-icon" />
+        <AlarmClock size={14} className="scheduled-run-group-icon" />
         {/* The run count is inline meta after the title, which ellipsizes first. */}
         <span className="conversation-main">
           <span className="conversation-title">{group.label}</span>

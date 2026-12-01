@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { FolderGit2, FolderOpen, Settings2 } from 'lucide-react'
+import { Worktree, FolderOpen, Sliders } from '../icons'
 import {
   worktreeBranchLabel,
   type ManagedWorktreeSummary,
@@ -159,7 +159,7 @@ export function WorkspaceBar({
             onClick={() => onWorkInChange('worktree')}
             title="A separate copy of the project, so chats working at once do not overwrite each other"
           >
-            <FolderGit2 size={13} aria-hidden="true" />
+            <Worktree size={13} aria-hidden="true" />
             New worktree
           </button>
         </div>
@@ -193,7 +193,7 @@ export function WorkspaceBar({
           title="Manage worktrees"
           aria-label="Manage worktrees"
         >
-          <Settings2 size={14} />
+          <Sliders size={14} />
         </button>
       </div>
       {error && (
@@ -226,7 +226,7 @@ export function WorktreeChip({
       title={`Works in its own worktree, ${label}.${state} ${worktree.folderPath}`}
       aria-label={`Worktree: ${label}. Manage worktrees`}
     >
-      <FolderGit2 size={13} aria-hidden="true" />
+      <Worktree size={13} aria-hidden="true" />
       <span>{label}</span>
     </button>
   )

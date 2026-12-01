@@ -5,8 +5,8 @@ import {
   ArrowDown,
   ArrowUp,
   Bell,
-  BellOff,
-  CalendarClock,
+  BellSleep,
+  AlarmClock,
   Check,
   ChevronDown,
   ChevronRight,
@@ -15,25 +15,25 @@ import {
   Command,
   FileDown,
   Folder,
-  FolderGit2,
-  FolderInput,
+  Worktree,
+  FolderMove,
   FolderOpen,
   FolderPlus,
-  GitFork,
+  Fork,
   History,
-  ListFilter,
-  MessageSquare,
+  Filter,
+  Chat,
   MoreHorizontal,
   PanelLeft,
   Pencil,
   Pin,
   PinOff,
   Plus,
-  Smartphone,
-  SquarePen,
-  Trash2,
+  Phone,
+  NewChat,
+  Trash,
   X
-} from 'lucide-react'
+} from '../icons'
 import type { Conversation, Project } from '../types/app.types'
 import { AppVersionLabel } from './AppUpdateControls'
 import { SearchField } from './SearchField'
@@ -814,7 +814,7 @@ function Sidebar({
               >
                 <span className="conversation-title">
                   {conversation.worktree_id && (
-                    <FolderGit2
+                    <Worktree
                       size={12}
                       className="conversation-worktree-icon"
                       aria-label="Works in its own worktree"
@@ -842,7 +842,7 @@ function Sidebar({
                       aria-label="Notifications muted"
                       title="Notifications muted"
                     >
-                      <BellOff size={12} aria-hidden="true" />
+                      <BellSleep size={12} aria-hidden="true" />
                     </span>
                   )}
                 </span>
@@ -901,7 +901,7 @@ function Sidebar({
               title="Delete chat"
               aria-label={`Delete ${conversation.title}`}
             >
-              <Trash2 size={14} />
+              <Trash size={14} />
             </button>
             <span className="sidebar-overflow-wrap">
               <button
@@ -968,7 +968,11 @@ function Sidebar({
                     })}
                   <MenuItem
                     icon={
-                      conversation.notifications_muted ? <Bell size={14} /> : <BellOff size={14} />
+                      conversation.notifications_muted ? (
+                        <Bell size={14} />
+                      ) : (
+                        <BellSleep size={14} />
+                      )
                     }
                     label={
                       conversation.notifications_muted
@@ -984,7 +988,7 @@ function Sidebar({
                     }}
                   />
                   <MenuItem
-                    icon={<FolderInput size={14} />}
+                    icon={<FolderMove size={14} />}
                     label="Move to"
                     disabled={isConversationBusy}
                     onClick={() => {
@@ -993,7 +997,7 @@ function Sidebar({
                     }}
                   />
                   <MenuItem
-                    icon={<GitFork size={14} />}
+                    icon={<Fork size={14} />}
                     label="Fork chat"
                     disabled={isConversationBusy}
                     onClick={() => {
@@ -1178,7 +1182,7 @@ function Sidebar({
       {isMenuOpen && (
         <KeyboardMenu className="app-menu sidebar-menu" onClose={() => setIsMenuOpen(false)}>
           <MenuItem
-            icon={<SquarePen size={14} />}
+            icon={<NewChat size={14} />}
             label="New chat"
             hint={shortcutLabel('new-chat', platform)}
             onClick={() => {
@@ -1226,7 +1230,7 @@ function Sidebar({
               <div className="app-menu-separator" role="separator" />
               <MenuItem
                 danger
-                icon={<Trash2 size={14} />}
+                icon={<Trash size={14} />}
                 label="Clear all chats"
                 disabled={busyConversationIds.size > 0}
                 title={
@@ -1261,7 +1265,7 @@ function Sidebar({
       aria-expanded={isPhoneOpen}
     >
       <span className="sidebar-phone-glyph">
-        <Smartphone size={16} />
+        <Phone size={16} />
         {isCollapsed && phoneConnected && (
           <span className="conversation-run-indicator sidebar-phone-dot" aria-hidden="true" />
         )}
@@ -1314,7 +1318,7 @@ function Sidebar({
                 title="Schedules"
                 aria-label="Schedules"
               >
-                <CalendarClock size={15} />
+                <AlarmClock size={15} />
               </button>
             )}
             {!isCollapsed && (conversations.length > 0 || filtering) && (
@@ -1353,7 +1357,7 @@ function Sidebar({
                     aria-haspopup="menu"
                     aria-expanded={isFilterMenuOpen}
                   >
-                    <ListFilter size={15} />
+                    <Filter size={15} />
                     {showWaitingCount && (
                       <span
                         className="sidebar-filter-badge count-badge is-attention"
@@ -1376,7 +1380,7 @@ function Sidebar({
                           key={filter}
                           icon={
                             filter === 'all' ? (
-                              <MessageSquare size={14} />
+                              <Chat size={14} />
                             ) : (
                               <span className={`conversation-run-indicator ${filter}`} />
                             )
@@ -1431,7 +1435,7 @@ function Sidebar({
               onClick={() => onNewConversation(null)}
               title={`New chat (${shortcutLabel('new-chat', platform)})`}
             >
-              <SquarePen size={16} aria-hidden="true" />
+              <NewChat size={16} aria-hidden="true" />
               <span>New chat</span>
             </button>
           </div>
@@ -1462,7 +1466,7 @@ function Sidebar({
                   title={`Chats · ${standaloneConversations.length}`}
                   aria-label={`Expand standalone chats, ${standaloneConversations.length} total`}
                 >
-                  <MessageSquare size={16} />
+                  <Chat size={16} />
                   <span className="count-badge" aria-hidden="true">
                     {standaloneConversations.length}
                   </span>
@@ -1478,7 +1482,7 @@ function Sidebar({
                     title="Schedules"
                     aria-label="Schedules"
                   >
-                    <CalendarClock size={16} />
+                    <AlarmClock size={16} />
                   </button>
                 </>
               )}
@@ -1661,7 +1665,7 @@ function Sidebar({
                                     title={`New chat in ${project.name}`}
                                     aria-label={`New chat in ${project.name}`}
                                   >
-                                    <SquarePen size={13} />
+                                    <NewChat size={13} />
                                   </button>
                                   <span className="sidebar-overflow-wrap">
                                     <button
@@ -1753,7 +1757,7 @@ function Sidebar({
                                         <div className="app-menu-separator" role="separator" />
                                         <MenuItem
                                           danger
-                                          icon={<Trash2 size={14} />}
+                                          icon={<Trash size={14} />}
                                           label="Remove project"
                                           onClick={() => {
                                             setOpenActionsMenu(null)
@@ -1779,7 +1783,7 @@ function Sidebar({
                                       className="project-new-chat-empty"
                                       onClick={() => onNewConversation(project.id)}
                                     >
-                                      <SquarePen size={14} aria-hidden="true" />
+                                      <NewChat size={14} aria-hidden="true" />
                                       <span>New chat</span>
                                     </button>
                                   ) : null}
@@ -1820,7 +1824,7 @@ function Sidebar({
                           title="New chat"
                           aria-label="New standalone chat"
                         >
-                          <SquarePen size={13} />
+                          <NewChat size={13} />
                         </button>
                       </div>
                       {isSectionCollapsed('chats') ? null : standaloneMatches.length > 0 ? (
@@ -1881,7 +1885,7 @@ function Sidebar({
                 <div className="empty-conversations">{EMPTY_FILTER_MESSAGES[statusFilter]}</div>
               ) : view === 'recent' && conversations.length === 0 ? (
                 <div className="empty-conversations compact">
-                  <MessageSquare size={15} />
+                  <Chat size={15} />
                   <span>Chats appear here</span>
                 </div>
               ) : null}

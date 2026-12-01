@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { ipcErrorMessage } from '../utils/ipcError'
 import {
-  AlertTriangle,
+  TriangleAlert,
   ChevronRight,
   File,
   Folder,
   FolderOpen,
-  Loader2,
+  Spinner,
   MoreHorizontal,
-  RefreshCw,
-  Trash2,
+  Refresh,
+  Trash,
   X
-} from 'lucide-react'
+} from '../icons'
 import ConfirmDialog from './ConfirmDialog'
 import { SettingsEmptyState } from './SettingsLayout'
 import { WorkspaceFileViewer } from './WorkspaceFileViewer'
@@ -342,9 +342,9 @@ export function FilesPanel({
                 aria-label={`Delete ${withoutTrailing}`}
               >
                 {deletingFile === withoutTrailing ? (
-                  <Loader2 size={12} className="icon-spin" />
+                  <Spinner size={12} className="icon-spin" />
                 ) : (
-                  <Trash2 size={12} />
+                  <Trash size={12} />
                 )}
               </button>
             )}
@@ -390,7 +390,7 @@ ${viewedFile.filePath}`}
                   title="Refresh file tree"
                   aria-label="Refresh file tree"
                 >
-                  <RefreshCw size={14} />
+                  <Refresh size={14} />
                 </button>
                 <button
                   type="button"
@@ -406,7 +406,7 @@ ${viewedFile.filePath}`}
           </div>
           {fileActionError && (
             <div className="file-explorer-error" role="alert">
-              <AlertTriangle size={12} />
+              <TriangleAlert size={12} />
               <span>{fileActionError}</span>
               <button
                 onClick={() => setFileActionError(null)}
@@ -419,7 +419,7 @@ ${viewedFile.filePath}`}
           )}
           {fileTreeLoading ? (
             <div className="activity-empty">
-              <Loader2 size={16} className="icon-spin" />
+              <Spinner size={16} className="icon-spin" />
               <p>Loading files…</p>
             </div>
           ) : chatFolder && !fileMap.get('')?.length ? (

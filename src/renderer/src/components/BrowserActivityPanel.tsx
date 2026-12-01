@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  AlertCircle,
-  CheckCircle2,
-  Circle,
+  CircleAlert,
+  CircleCheck,
+  Dot,
   ExternalLink,
   Globe,
-  LoaderCircle,
-  MonitorUp,
-  MousePointer2,
+  Spinner,
+  MonitorEye,
+  Pointer,
+  PointerSolid,
   ShieldAlert
-} from 'lucide-react'
+} from '../icons'
 import type { AgentRunEvent } from '../../../shared/agentRuntime'
 import {
   applyBrowserActivityEvent,
@@ -147,7 +148,7 @@ function BrowserActivityPanelSession({
           <div className="browser-activity-heading">
             <strong>Browser activity</strong>
             <span className="browser-activity-status">
-              <Circle size={7} fill="currentColor" />
+              <Dot size={7} />
               {typeof window.api.agentRuns.browserWorkspace === 'function'
                 ? 'Shared session'
                 : statusLabel(activity)}
@@ -210,7 +211,7 @@ function BrowserActivityPanelSession({
                     title={`Last ${activity.pointer.action} at ${Math.round(activity.pointer.x)}, ${Math.round(activity.pointer.y)}`}
                     aria-label={`Last browser interaction: ${activity.pointer.action}`}
                   >
-                    <MousePointer2 size={27} strokeWidth={2.35} fill="currentColor" />
+                    <PointerSolid size={27} strokeWidth={2.35} />
                   </span>
                 )}
               {activity.progress && (
@@ -243,7 +244,7 @@ function BrowserActivityPanelSession({
 
             {latest && (
               <section className="browser-latest-action" aria-label="Latest browser action">
-                <MousePointer2 size={14} />
+                <Pointer size={14} />
                 <div>
                   <span>Last action</span>
                   <strong>{activity.latestAction || latest.title}</strong>
@@ -267,13 +268,13 @@ function BrowserActivityPanelSession({
                 aria-label="Visual verification status"
               >
                 {activity.verification.status === 'running' ? (
-                  <LoaderCircle size={14} className="browser-activity-spin" />
+                  <Spinner size={14} className="browser-activity-spin" />
                 ) : activity.verification.status === 'passed' ? (
-                  <CheckCircle2 size={14} />
+                  <CircleCheck size={14} />
                 ) : activity.verification.status === 'review' ? (
-                  <MonitorUp size={14} />
+                  <MonitorEye size={14} />
                 ) : (
-                  <AlertCircle size={14} />
+                  <CircleAlert size={14} />
                 )}
                 <span>{activity.verification.label}</span>
               </section>

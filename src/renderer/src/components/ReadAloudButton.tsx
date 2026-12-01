@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, Volume2 } from 'lucide-react'
+import { Spinner, Speaker } from '../icons'
 import { voiceModelProgress } from '../../../shared/voice'
 import { useSpeechPlayback, useVoiceState } from '../hooks/useVoice'
 import { speechPlayer } from '../services/voice/speechPlayer'
@@ -46,11 +46,11 @@ export function ReadAloudButton({
       aria-pressed={active}
     >
       {loading ? (
-        <Loader2 size={13} className="read-aloud-spinner" />
+        <Spinner size={13} className="read-aloud-spinner" />
       ) : active ? (
         <StopGlyph />
       ) : (
-        <Volume2 size={13} />
+        <Speaker size={13} />
       )}
     </button>
   )

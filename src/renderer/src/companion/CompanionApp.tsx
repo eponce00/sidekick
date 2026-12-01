@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Spinner } from '../icons'
 import type { CompanionChat, CompanionEvent, CompanionProject } from '../../../shared/companion'
 import type { CompanionConnection } from './chatState'
 import { ChatDrawer } from './ChatDrawer'
@@ -123,7 +123,7 @@ function PairingScreen({
       <Robot />
       <h1>Allow this phone on your computer</h1>
       <p className="cp-center-status" role="status">
-        <Loader2 size={15} className="icon-spin" aria-hidden="true" />
+        <Spinner size={15} className="icon-spin" aria-hidden="true" />
         Waiting for your answer…
       </p>
     </div>
@@ -362,7 +362,7 @@ function Connected({
     <div className="cp-app">
       {online !== true && (
         <div className="cp-connection" role="status">
-          <Loader2 size={13} className="icon-spin" aria-hidden="true" />
+          <Spinner size={13} className="icon-spin" aria-hidden="true" />
           {online === null ? 'Connecting…' : 'Reconnecting…'}
         </div>
       )}

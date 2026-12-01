@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import { Activity, AudioLines, CircleAlert, Play } from 'lucide-react'
+import { Activity, AudioLines, CircleAlert, Play } from '../icons'
 import {
   SPEECH_LANGUAGES,
   SPEECH_VOICES,

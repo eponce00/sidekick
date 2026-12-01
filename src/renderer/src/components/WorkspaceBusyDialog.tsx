@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { FolderGit2, FolderOpen, X } from 'lucide-react'
+import { Worktree, FolderOpen, X } from '../icons'
 import { useModalDialog } from '../hooks/useModalDialog'
 import type { WorkspaceOccupant } from '../../../shared/worktrees'
 import './ForkConversationDialog.css'
@@ -74,7 +74,7 @@ export function WorkspaceBusyDialog({
             disabled={busy || !canUseWorktree}
             autoFocus
           >
-            <FolderGit2 size={16} />
+            <Worktree size={16} />
             <span>
               <strong>{hasHistory ? 'Fork into a new worktree' : 'Start in a new worktree'}</strong>
               <small>

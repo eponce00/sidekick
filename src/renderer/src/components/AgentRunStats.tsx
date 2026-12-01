@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlignLeft, Brain, Coins, Hand, Layers, PenLine, Timer, Wrench, Zap } from 'lucide-react'
+import { Compact, Thinking, Coins, Hand, Layers, PenLine, Timer, Wrench, Zap } from '../icons'
 import type { ContentSegment, TokenUsage } from '../types/chat.types'
 import { motionAllowed } from '../utils/messageMotion'
 
@@ -111,7 +111,7 @@ export function AgentRunStats({
       <span key={activity} className="agent-run-stats-activity">
         <span className="agent-run-stats-dot" aria-hidden="true" />
         {activity === 'thinking' ? (
-          <Brain size={13} aria-hidden="true" />
+          <Thinking size={13} aria-hidden="true" />
         ) : activity === 'tools' ? (
           <Wrench size={13} aria-hidden="true" />
         ) : activity === 'you' ? (
@@ -119,7 +119,7 @@ export function AgentRunStats({
         ) : activity === 'writing' ? (
           <PenLine size={13} aria-hidden="true" />
         ) : activity === 'compacting' ? (
-          <AlignLeft size={13} aria-hidden="true" />
+          <Compact size={13} aria-hidden="true" />
         ) : null}
         <span
           className="agent-run-stats-label"

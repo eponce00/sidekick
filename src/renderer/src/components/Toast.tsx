@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { CheckCircle2, CircleAlert, Info } from 'lucide-react'
+import { CircleCheck, CircleAlert, Info } from '../icons'
 import './Toast.css'
 
 interface ToastProps {
@@ -28,7 +28,7 @@ function Toast({
   if (!isVisible) return null
 
   const icons = {
-    success: <CheckCircle2 size={16} />,
+    success: <CircleCheck size={16} />,
     error: <CircleAlert size={16} />,
     info: <Info size={16} />
   }
