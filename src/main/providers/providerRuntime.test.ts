@@ -78,4 +78,31 @@ describe('llama.cpp model discovery', () => {
       expect.objectContaining({ id: 'qwen3', reasoningLevels: ['off', 'on'] })
     ])
   })
+
+  it('probes a router-mode server per model without loading the models', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(String(url))
+        return String(url).includes('/props')
+          ? Response.json({ chat_template: '' })
+          : Response.json({ data: [{ id: 'qwen3' }, { id: 'gemma' }] })
+      })
+    )
+    await discoverProviderModels({
+      draft: {
+        id: 'llama',
+        name: 'llama.cpp',
+        type: 'llamacpp',
+        enabled: true,
+        baseUrl: 'http://localhost:8080/v1',
+        modelSource: 'discover',
+        models: []
+      }
+    })
+    const probes = urls.filter((url) => url.includes('/props'))
+    expect(probes).toHaveLength(2)
+    for (const url of probes) expect(url).toContain('autoload=false')
+  })
 })

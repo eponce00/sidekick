@@ -655,7 +655,8 @@ async function llamaCppTemplateReasoning(
   named: boolean
 ): Promise<ReasoningCapabilities> {
   try {
-    const query = named ? `?model=${encodeURIComponent(model)}` : ''
+    // autoload=false: a router would otherwise load every model just to answer this probe.
+    const query = named ? `?model=${encodeURIComponent(model)}&autoload=false` : ''
     const response = await fetch(`${instance.baseUrl.replace(/\/v1$/, '')}/props${query}`, {
       headers: openAIHeaders(instance)
     })
