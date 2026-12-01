@@ -84,7 +84,10 @@ function chat(instructions?: string): {
   return { db, request: db.prepare("SELECT * FROM messages WHERE id = 'request'").get() as never }
 }
 
-function preparerFor(db: ReturnType<typeof openApplicationDatabase>): ConversationRunPreparer {
+function preparerFor(
+  db: ReturnType<typeof openApplicationDatabase>,
+  autoCompactEnabled = true
+): ConversationRunPreparer {
   return new ConversationRunPreparer(
     db,
     {
@@ -95,7 +98,7 @@ function preparerFor(db: ReturnType<typeof openApplicationDatabase>): Conversati
       })
     } as unknown as AgentToolRuntime,
     new ConversationGoalStore(db),
-    () => ({ autoCompactEnabled: true, autoCompactThreshold: 0.8 }) as ProviderSettings,
+    () => ({ autoCompactEnabled, autoCompactThreshold: 0.8 }) as ProviderSettings,
     () => 'assets'
   )
 }
@@ -390,6 +393,16 @@ describe('a compaction during a conversation run', () => {
     expect(next.kernelInput.contextManager!.shouldCompact(next.kernelInput.messages, [])).toBe(
       false
     )
+  })
+})
+
+describe('summarizing a chat on demand', () => {
+  it('saves a summary at any pressure, even with automatic compaction off', async () => {
+    summarizes()
+    const { db } = chat()
+    const signal = new AbortController().signal
+    expect(await preparerFor(db, false).compactAhead(runInput('now'), 0, signal)).toBe(true)
+    expect(new ConversationCompactionStore(db).latest('chat')?.summary).toBe(SUMMARY)
   })
 })
 

@@ -22,6 +22,7 @@ import {
   DEFAULT_BROWSER_ZOOM,
   type BrowserZoomStep
 } from '../../../shared/browserZoom'
+import { shortcutLabel } from '../../../shared/keyboardShortcuts'
 
 export type BrowserMenuCommand = 'find' | 'print' | 'screenshot' | 'import' | 'settings'
 
@@ -173,7 +174,7 @@ export function BrowserMenu({
             <button
               type="button"
               aria-label="Zoom out"
-              title="Zoom out (Ctrl −)"
+              title={`Zoom out (${shortcutLabel('zoom-out', window.api.app.platform)})`}
               disabled={zoom <= BROWSER_ZOOM_LEVELS[0]}
               onClick={() => onZoom('out')}
             >
@@ -183,7 +184,7 @@ export function BrowserMenu({
               type="button"
               className="browser-workspace-menu-zoom-level"
               aria-label={`Zoom ${zoom}%. Reset to 100%`}
-              title="Back to 100% (Ctrl 0)"
+              title={`Back to 100% (${shortcutLabel('zoom-reset', window.api.app.platform)})`}
               disabled={zoom === DEFAULT_BROWSER_ZOOM}
               onClick={() => onZoom('reset')}
             >
@@ -192,7 +193,7 @@ export function BrowserMenu({
             <button
               type="button"
               aria-label="Zoom in"
-              title="Zoom in (Ctrl +)"
+              title={`Zoom in (${shortcutLabel('zoom-in', window.api.app.platform)})`}
               disabled={zoom >= BROWSER_ZOOM_LEVELS[BROWSER_ZOOM_LEVELS.length - 1]}
               onClick={() => onZoom('in')}
             >

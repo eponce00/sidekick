@@ -98,9 +98,3 @@ export function phonePopoverPosition(
     maxHeight: Math.max(0, viewport.height - clampedBottom - POPOVER_EDGE)
   }
 }
-
-/** Electron prefixes errors thrown by a main-process handler with the channel name. */
-export function companionErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-}
