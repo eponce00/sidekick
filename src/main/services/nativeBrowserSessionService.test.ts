@@ -697,6 +697,13 @@ class FakeSurface implements NativeBrowserSurface {
     return () => this.openListeners.delete(listener)
   }
 
+  downloadListeners = new Set<(download: { url: string; filename: string }) => void>()
+
+  onBlockedDownload(listener: (download: { url: string; filename: string }) => void): () => void {
+    this.downloadListeners.add(listener)
+    return () => this.downloadListeners.delete(listener)
+  }
+
   emitOpenUrl(url: string): void {
     for (const listener of this.openListeners) listener(url)
   }
@@ -1493,6 +1500,72 @@ describe('NativeBrowserSessionService', () => {
     await expect(
       service.navigate({ sessionId, action: 'url', url: 'https://example.com/file.zip' })
     ).rejects.toThrow('ERR_ABORTED')
+
+    // A download is refused, and the agent is told which file it was and where it came from.
+    load.mockImplementationOnce(async () => {
+      for (const listener of surface.downloadListeners)
+        listener({ url: 'https://example.com/file.zip', filename: 'file.zip' })
+      throw aborted
+    })
+    await expect(
+      service.navigate({ sessionId, action: 'url', url: 'https://example.com/file.zip' })
+    ).rejects.toThrow('"file.zip" from https://example.com/file.zip. SideKick did not save it')
+  })
+
+  it('reports a refused download with the click that started it, and not with later actions', async () => {
+    const { service, runtime } = await testService()
+    const { sessionId } = await service.open({
+      runId: 'click-download',
+      url: 'https://example.com/'
+    })
+    const surface = runtime.surfaces[0]
+    const send = surface.sendInputEvent.bind(surface)
+    let pending = true
+    surface.sendInputEvent = (event) => {
+      if (pending) {
+        pending = false
+        for (const listener of surface.downloadListeners)
+          listener({ url: 'https://example.com/file.zip', filename: 'file.zip' })
+      }
+      send(event)
+    }
+    const clicked = await service.click({
+      sessionId,
+      target: { name: 'Save', preferredRoles: ['button'] }
+    })
+    expect(clicked.note).toContain('"file.zip" from https://example.com/file.zip')
+    expect(clicked.note).toContain('SideKick did not save it')
+    expect(clicked.note).not.toContain('looks the same')
+
+    const moved = await service.navigate({ sessionId, action: 'url', url: 'https://example.com/b' })
+    expect(moved.note).toBeUndefined()
+  })
+
+  it('does not carry a click with no effect, or a refused download, into the next navigation', async () => {
+    const { service, runtime } = await testService()
+    const { sessionId } = await service.open({ runId: 'stale-note', url: 'https://example.com/' })
+    const surface = runtime.surfaces[0]
+    const clicked = await service.click({
+      sessionId,
+      target: { name: 'Save', preferredRoles: ['button'] }
+    })
+    expect(clicked.note).toContain('looks the same')
+    expect(
+      (await service.navigate({ sessionId, action: 'url', url: 'https://example.com/a' })).note
+    ).toBeUndefined()
+
+    const load = vi.spyOn(surface, 'loadURL').mockImplementationOnce(async () => {
+      for (const listener of surface.downloadListeners)
+        listener({ url: 'https://example.com/file.zip', filename: 'file.zip' })
+      throw new Error("ERR_ABORTED (-3) loading 'https://example.com/file.zip'")
+    })
+    await expect(
+      service.navigate({ sessionId, action: 'url', url: 'https://example.com/file.zip' })
+    ).rejects.toThrow('SideKick did not save it')
+    load.mockRestore()
+    expect(
+      (await service.navigate({ sessionId, action: 'url', url: 'https://example.com/c' })).note
+    ).toBeUndefined()
   })
 
   it('says when a click never reached the page, in a browser with dialogs of its own', async () => {
