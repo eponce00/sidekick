@@ -68,6 +68,34 @@ export function providerConnectionFailureMessage(error: unknown, endpoint: strin
 }
 
 /**
+ * Rewrites a failed model-list request into what the user should fix: a wrong address (404, or a
+ * web page where the API should answer) or a refused key. Other failures keep their own message.
+ */
+export function providerDiscoveryFailureMessage(
+  failure: { error?: string; status?: number },
+  baseUrl: string,
+  protocol: 'ollama' | 'anthropic' | 'openai-compatible'
+): string | undefined {
+  const message = failure.error
+  const server = serverName(baseUrl)
+  const path = baseUrl.replace(/\/+$/, '')
+  if (failure.status === undefined && /\bJSON\b|Unexpected token/i.test(message ?? ''))
+    return `${server} answered with something other than the API, such as a web page. Check the base URL.`
+  if (failure.status === 404) {
+    const hint =
+      protocol === 'ollama' && /\/v1$/.test(path)
+        ? 'An Ollama address should not end in /v1.'
+        : protocol === 'openai-compatible' && !/\/v\d+$/.test(path)
+          ? 'An OpenAI-compatible address usually ends in /v1.'
+          : 'Check the base URL.'
+    return `${server} has no model list at this address (HTTP 404). ${hint}`
+  }
+  if ((failure.status === 401 || failure.status === 403) && /^HTTP \d+$/.test(message ?? ''))
+    return `${server} refused the request (HTTP ${failure.status}). Check the API key.`
+  return message
+}
+
+/**
  * Whether a run failed because the model server was unreachable, dropped the connection, or went
  * silent until the request gave up.
  */
@@ -145,7 +173,13 @@ export function providerContextWindowError(
       'prompt is too long',
       'input is too long',
       // Also "prompt (N tokens) + max tokens (M) exceeds the context (L)".
-      'exceeds the context'
+      'exceeds the context',
+      // llama.cpp: "the request exceeds the available context size, try increasing it".
+      'exceeds the available context size',
+      // LM Studio: "Context size has been exceeded."
+      'context size has been exceeded',
+      // LM Studio: "...the model is loaded with context length of only 4096 tokens..."
+      'loaded with context length of only'
     ].some((fragment) => normalized.includes(fragment)) ||
     /too many tokens[^.\n]*(?:context|maximum|max(?:imum)? length)/i.test(message)
   if (!recognized) return null
@@ -153,7 +187,8 @@ export function providerContextWindowError(
     contextLength:
       numericMatch(message, /maximum context length is\s*([\d,]+)/i) ??
       numericMatch(message, /context(?:\s+window)?(?:\s+of|\s+is|:)\s*([\d,]+)\s*tokens/i) ??
-      numericMatch(message, /exceeds the context(?:\s+window)?\s*\(([\d,]+)\)/i),
+      numericMatch(message, /exceeds the context(?:\s+window)?\s*\(([\d,]+)\)/i) ??
+      numericMatch(message, /context length of only\s*([\d,]+)\s*tokens/i),
     requestedOutputTokens:
       numericMatch(message, /requested\s*([\d,]+)\s*output tokens/i) ??
       numericMatch(message, /max(?:imum)?[_\s-]*output[_\s-]*tokens[=: ]+([\d,]+)/i) ??

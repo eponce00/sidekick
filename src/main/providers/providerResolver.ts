@@ -23,9 +23,14 @@ function providerName(kind: ProviderKind): string {
 
 function assertEndpoint(value: string): string {
   const normalized = value.trim().replace(/\/+$/, '')
-  const parsed = new URL(normalized)
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('Provider base URL must use HTTP or HTTPS')
+  let protocol: string | undefined
+  try {
+    protocol = new URL(normalized).protocol
+  } catch {
+    // Reported below with the same advice.
+  }
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    throw new Error('The base URL must start with http:// or https://')
   }
   return normalized
 }
