@@ -4,17 +4,16 @@ name: Microsoft Store package
 # distributes, so this package is never attached to a GitHub release. It runs once the
 # repository has the identity Partner Center assigned when the app name was reserved.
 on:
-  push:
-    tags:
-      - 'v*'
-  # Certification takes days and releases come faster, so a tag that finds a submission still on
-  # its way to the Store leaves it alone. A daily run then submits the latest release once it can.
+  # A version tag does not start this workflow: the Release workflow publishes a tag only after its
+  # checks pass, and a Store submission reaches users on its own once certified. Certification also
+  # takes days and releases come faster, so a run that finds a submission still on its way to the
+  # Store leaves it alone. A daily run submits the latest published release once it can.
   schedule:
     - cron: '41 7 * * *'
   workflow_dispatch:
     inputs:
       submit:
-        description: Submit this build for certification, as a version tag does
+        description: Submit this build for certification, as the daily run does
         type: boolean
         default: false
 
@@ -73,7 +72,7 @@ jobs:
           }
           $manifest = gh api -H 'Accept: application/vnd.github.raw' "repos/$env:REPOSITORY/contents/package.json?ref=$ref" | ConvertFrom-Json
           $version = [version]"$($manifest.version).0"
-          $requested = $env:EVENT -in 'push', 'schedule' -or $env:SUBMIT_INPUT -eq 'true'
+          $requested = $env:EVENT -eq 'schedule' -or $env:SUBMIT_INPUT -eq 'true'
 
           $access = [bool]$env:CLIENT_SECRET -and [bool]$env:PRODUCT_ID
           $submit = $false
