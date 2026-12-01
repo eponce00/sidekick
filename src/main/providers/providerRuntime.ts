@@ -23,6 +23,10 @@ import type {
   ProviderStreamResult
 } from '../../shared/providerRuntime'
 import type { ProviderInstance, ProviderInstanceModel } from '../../shared/settings'
+import {
+  providerConnectionFailureMessage,
+  providerDiscoveryFailureMessage
+} from '../../shared/providerErrors'
 import { providerImageProfile } from '../../shared/imagePreparation'
 import { offlineProviderHealth, onlineProviderHealth } from '../../shared/providerHealth'
 import { PRODUCT_IDENTITY, PRODUCT_REPOSITORY_URL } from '../../shared/productIdentity'
@@ -682,21 +686,30 @@ function discoveryInstance(request: ProviderDiscoveryRequest): ProviderInstance 
 export async function discoverProviderModels(
   request: ProviderDiscoveryRequest
 ): Promise<ProviderDiscoveryResult> {
+  let instance: ProviderInstance | undefined
   try {
-    const instance = discoveryInstance(request)
+    instance = discoveryInstance(request)
     const definition = providerDefinitionForInstance(instance)
     if (definition.capabilities.credentials === 'required') requireProviderApiKey(instance)
+    let result: ProviderDiscoveryResult
     if (definition.capabilities.discovery === 'manual') {
       const health = await discoverOpenAIModels(instance)
-      return health.ok ? { ok: true, models: instance.models } : health
-    }
-    if (definition.protocol === 'ollama') return discoverOllamaModels(instance)
-    if (definition.protocol === 'anthropic') return discoverAnthropicModels(instance)
-    return discoverOpenAIModels(instance)
+      result = health.ok ? { ok: true, models: instance.models } : health
+    } else if (definition.protocol === 'ollama') result = await discoverOllamaModels(instance)
+    else if (definition.protocol === 'anthropic') result = await discoverAnthropicModels(instance)
+    else result = await discoverOpenAIModels(instance)
+    return result.ok
+      ? result
+      : {
+          ...result,
+          error: providerDiscoveryFailureMessage(result, instance.baseUrl, definition.protocol)
+        }
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : 'Provider discovery failed'
+      error:
+        (instance && providerConnectionFailureMessage(error, instance.baseUrl)) ||
+        (error instanceof Error ? error.message : 'Provider discovery failed')
     }
   }
 }

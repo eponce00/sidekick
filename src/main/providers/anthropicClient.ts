@@ -654,7 +654,9 @@ export async function discoverAnthropicModels(
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : 'Anthropic discovery failed'
+      error:
+        providerConnectionFailureMessage(error, instance.baseUrl) ??
+        (error instanceof Error ? error.message : 'Anthropic discovery failed')
     }
   }
 }
