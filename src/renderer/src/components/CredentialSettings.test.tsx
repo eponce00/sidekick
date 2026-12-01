@@ -100,7 +100,18 @@ it('keeps a sign-in this computer cannot open a sign-in when its password is ent
   const password = container.querySelector<HTMLTextAreaElement>('.credential-value-input textarea')!
   await act(async () => type(password, 'a new password'))
   await act(async () => button('Save credential').click())
-  expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: 'one', kind: 'sign_in' }))
+  expect(save).not.toHaveBeenCalled()
+  expect(container.textContent).toContain('Enter the username')
+  const username = container.querySelector<HTMLInputElement>('input[id$="-username"]')!
+  await act(async () => type(username, 'owner'))
+  await act(async () => button('Save credential').click())
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: 'one',
+      kind: 'sign_in',
+      values: expect.objectContaining({ username: 'owner' })
+    })
+  )
 })
 
 it('opens the editor the agent asked for, prefilled but without a value', async () => {

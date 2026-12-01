@@ -78,6 +78,17 @@ describe('aliasResponseTokens', () => {
     expect(aliasResponseTokens(plain, derive)).toMatchObject({ ok: true, tokens: [] })
   })
 
+  it('keeps the field name when a one-field form body has no form content type', () => {
+    const result = aliasResponseTokens(
+      { body: `access_token=${randomBytes(24).toString('hex')}`, contentType: 'text/plain' },
+      derive
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      body: expect.stringMatching(/^access_token=api-key~\d+$/)
+    })
+  })
+
   it('keeps aliases readable in a form-encoded body', () => {
     const result = aliasResponseTokens(
       {

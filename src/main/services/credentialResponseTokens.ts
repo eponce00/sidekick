@@ -97,8 +97,11 @@ const RAW_PAIR =
 const TAG = /<[^<>]{1,4000}>/g
 const ATTRIBUTE = /([\w:-]+)\s*=\s*["']([^"']*)["']/g
 
-/** A whole body, or a whole JSON string, that is one run of token characters, as a bare token is. */
-const BARE_TOKEN = /^[A-Za-z0-9._~+/=-]{20,}$/
+/**
+ * A whole body, or a whole JSON string, that is one run of token characters, as a bare token is.
+ * An `=` only pads the end, so a one-field form body such as `access_token=...` is not one.
+ */
+const BARE_TOKEN = /^[A-Za-z0-9._~+/-]{20,}={0,2}$/
 function bareToken(text: string): boolean {
   return BARE_TOKEN.test(text) && !ALIAS.test(text)
 }

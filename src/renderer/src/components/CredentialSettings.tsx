@@ -308,6 +308,10 @@ export function CredentialSettings({
 
   const save = async (): Promise<void> => {
     if (!draft) return
+    if (draft.signIn && !draft.username.trim()) {
+      setError('Enter the username')
+      return
+    }
     setSaving(true)
     setError(null)
     try {
@@ -405,12 +409,12 @@ export function CredentialSettings({
           </label>
           <label className="modern-field" htmlFor={`${controlId}-username`}>
             <span>
-              Username <em>optional</em>
+              Username <em>{draft.signIn ? 'required' : 'optional'}</em>
             </span>
             <input
               id={`${controlId}-username`}
               value={draft.username}
-              placeholder="Leave empty for a key"
+              placeholder={draft.signIn ? 'Enter the username' : 'Leave empty for a key'}
               autoComplete="off"
               spellCheck={false}
               onChange={(event) => update({ username: event.target.value })}
