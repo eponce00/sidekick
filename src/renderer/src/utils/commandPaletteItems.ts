@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   CalendarClock,
+  FileDown,
   FolderGit2,
   FolderPlus,
   Globe,
@@ -51,6 +52,8 @@ export interface CommandPaletteActions {
   renameChat?: () => void
   togglePinChat?: () => void
   archiveChat?: () => void
+  /** Saves the current chat as Markdown; absent when no chat is open. */
+  exportConversation?: () => void
 }
 
 export interface CommandPaletteContext {
@@ -109,6 +112,18 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
             icon: FolderPlus,
             keywords: 'folders add folder primary rename repository',
             run: actions.editProject
+          }
+        ]
+      : []),
+    ...(actions.exportConversation
+      ? [
+          {
+            id: 'action:export-conversation',
+            group: 'actions' as const,
+            title: 'Export chat as Markdown…',
+            icon: FileDown,
+            keywords: 'save download share conversation transcript md',
+            run: actions.exportConversation
           }
         ]
       : []),

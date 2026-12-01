@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import {
@@ -546,7 +547,7 @@ export function TerminalPanel({
         setSelectedId(terminal.id)
       })
       .catch((error: unknown) =>
-        setOpenError(error instanceof Error ? error.message : 'The terminal could not open')
+        setOpenError(ipcErrorMessage(error, 'The terminal could not open'))
       )
       .finally(() => setOpening(false))
   }

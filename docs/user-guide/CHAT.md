@@ -32,8 +32,17 @@
   A chat left alone for two minutes after a reply, close enough to that point that the next
   reply would summarize first, is summarized then instead, so your next message starts at once.
   This uses the model only while no other reply needs it, and steps aside when one does.
+  To summarize a chat yourself, type `/` and choose **Summarize the chat** (`/compact`), whatever
+  the context share and even with automatic compaction off. The next message starts from the
+  summary. A line above the message box shows the progress and then what came of it. It is
+  unavailable while a reply is running.
   When the latest tool results alone outgrow a small window and there is little earlier history,
-  SideKick shortens those results instead, and a **Context fitted** row says how many.
+  SideKick shortens those results instead, and a **Context fitted** row says how many. The share
+  is **Summarize at** in **Settings → Agent → Long tasks**.
+- **Long replies:** after **Steps before checking in** in **Settings → Agent → Permissions**
+  (500 by default, from 10 to 2000), the reply stops on a **Tool limit reached** card that says how
+  many steps it used. **Allow N more** lets it go on, and **Stop here** ends the reply. The same
+  card can be answered from a [phone](PHONE.md).
 - **Waiting on you:** a conversation that needs an approval or an answer is marked in the sidebar,
   counted on the taskbar or dock icon and listed in the tray menu, and announced by a notification
   when SideKick is not in front. A failed reply is announced the same way. See
@@ -262,6 +271,13 @@ each one as a node of its own, the primary one marked.
   the chat.
 - A reply after a rewind, retry or edit reads a file again before changing it, even one an earlier
   reply read, since that reply is no longer in the chat.
+
+## Exporting a chat
+
+**Export as Markdown** in a chat's menu in the sidebar, or **Export chat as Markdown…** in the command
+palette for the open chat, asks where to save a `.md` file and writes the chat there: what you and
+SideKick said, in order, with each tool call as one line. Reasoning, the commands and output of
+tool calls, and the instructions SideKick adds behind the scenes are left out.
 
 ## After an interruption
 
