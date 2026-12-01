@@ -27,7 +27,10 @@ import {
   recoverInterruptedCheckpointCaptures
 } from './services/checkpoints'
 import { configureChatFoldersRoot, removeOrphanChatFolders } from './services/chatFolders'
-import { configureCommandOutputRoot } from './services/conversationActions'
+import {
+  configureCommandOutputRoot,
+  scheduleOrphanedRunSweep
+} from './services/conversationActions'
 import { installApplicationMenu } from './bootstrap/applicationMenu'
 import appIcon from '../../resources/icon.png?asset'
 import trayIcon from '../../resources/tray.png?asset'
@@ -297,6 +300,8 @@ async function bootstrapApplication(): Promise<void> {
   onSettingsSaved(() => voiceService?.setEnabled(voiceEnabled()))
   const mainWindow = openMainWindow()
   mainWindowOpened = true
+  // Run history of chats deleted before deleting a chat cleaned up after it.
+  scheduleOrphanedRunSweep(() => appState.db)
   if (settingsSetAsidePath) {
     dialog
       .showMessageBox(mainWindow, {

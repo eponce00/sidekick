@@ -7,7 +7,8 @@ import { applyDatabaseSchema } from '../bootstrap/database'
 import {
   configureCommandOutputRoot,
   deleteConversation,
-  removeConversationRunHistory
+  removeConversationRunHistory,
+  removeOrphanedRunHistory
 } from './conversationActions'
 
 describe('deleting a chat removes its run journal', () => {
@@ -58,6 +59,55 @@ describe('deleting a chat removes its run journal', () => {
     removeConversationRunHistory(db, null)
     expect(db.prepare('SELECT id FROM agent_runs').all()).toEqual([{ id: 'gone-live' }])
     expect(count('agent_run_events')).toBe(1)
+  })
+
+  it('sweeps finished runs of chats deleted earlier, in batches, but keeps a schedule run', () => {
+    const root = mkdtempSync(join(tmpdir(), 'sidekick-command-outputs-'))
+    configureCommandOutputRoot(root)
+    addRun('orphan-a', 'deleted-chat', 'completed')
+    addRun('orphan-b', 'deleted-chat', 'failed')
+    addRun('orphan-live', 'deleted-chat', 'streaming')
+    addRun('scheduled', 'deleted-schedule-chat', 'completed')
+    db.prepare(
+      `INSERT INTO schedules (id, name, prompt, model_id, cadence, hour, minute, weekday,
+         created_at, updated_at) VALUES ('s', 's', 'p', 'm', 'daily', 1, 0, 0, 1, 1)`
+    ).run()
+    db.prepare(
+      `INSERT INTO schedule_runs (id, schedule_id, scheduled_for, outcome, trigger, agent_run_id,
+         created_at) VALUES ('sr', 's', 1, 'started', 'schedule', 'scheduled', 1)`
+    ).run()
+    for (const [command, run] of [
+      ['cmd-orphan', 'orphan-a'],
+      ['cmd-scheduled', 'scheduled']
+    ]) {
+      db.prepare(
+        `INSERT INTO background_tasks (id, run_id, title, command, cwd, status, started_at)
+         VALUES (?, ?, 't', 'c', '.', 'completed', 1)`
+      ).run(command, run)
+      writeFileSync(join(root, `${command}.log`), 'output')
+      mkdirSync(join(root, 'scratch', run), { recursive: true })
+    }
+    try {
+      expect(removeOrphanedRunHistory(db, 1)).toBe(1)
+      expect(removeOrphanedRunHistory(db, 10)).toBe(1)
+      expect(removeOrphanedRunHistory(db, 10)).toBe(0)
+      expect(
+        (db.prepare('SELECT id FROM agent_runs ORDER BY id').all() as { id: string }[]).map(
+          (run) => run.id
+        )
+      ).toEqual(['gone-done', 'gone-live', 'kept-done', 'orphan-live', 'scheduled'])
+      expect(count('agent_run_events')).toBe(5)
+      expect(count('workspace_change_events')).toBe(5)
+      expect(
+        (db.prepare('SELECT id FROM background_tasks').all() as { id: string }[]).map((t) => t.id)
+      ).toEqual(['cmd-scheduled'])
+      expect(existsSync(join(root, 'cmd-orphan.log'))).toBe(false)
+      expect(existsSync(join(root, 'scratch', 'orphan-a'))).toBe(false)
+      expect(existsSync(join(root, 'cmd-scheduled.log'))).toBe(true)
+      expect(existsSync(join(root, 'scratch', 'scheduled'))).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('removes the output files and scratch folders of the finished runs it deletes', async () => {
