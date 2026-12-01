@@ -108,6 +108,8 @@ export interface AgentApprovalPreview {
    * prompt, shown whole so nothing in it is approved unseen.
    */
   quote?: { label: string; text: string }
+  /** A unified diff of a file change against the files as they are now, built by the main process. */
+  diff?: string
 }
 
 export interface AgentRunProfile {
