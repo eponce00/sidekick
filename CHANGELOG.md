@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.27.15 — 2026-11-30
+
+- Find text in the open chat with Ctrl+F (Command+F on a Mac), rename a chat from the title bar,
+  mute one chat's notifications from its menu, with a mark on its row, and export a chat as a
+  Markdown file.
+- Type `/compact` to summarize a long chat when you choose, and pick a skill as `/name` in the
+  message box. `@` now searches the whole project and can pick folders.
+- See every keyboard shortcut on one sheet, and give every chat your own standing instructions in
+  the Custom instructions box in Settings.
+- Use menus, the sidebar, the model list, the panel tabs and the built-in browser's tabs from the
+  keyboard, and hear new replies and who wrote each message with a screen reader.
+- Show what a file change will do on its approval card: a diff for an edit, a write or a patch,
+  and the file and its size for a delete. **Ask for sensitive actions** now asks before
+  `apply_patch` edits too, as it did for other file edits, and each permission mode is described
+  where you choose it.
+- Mark a reply you stopped as stopped, keep the text it had written in view, and send no
+  completion notification for it.
+- Pause a goal whose replies stop doing any work, and show why a goal is blocked or paused. A plan's
+  review card lists its risks, each step's files and each check's command.
+- Keep long runs honest: an empty final reply is asked for once instead of ending silently, a reply
+  cut off by the output limit says so, and repeated failing, refused or identical tool calls stop
+  the run. Stop stays final, and a read-only worker gets only reading tools.
+- When a long chat is summarized, bring back only the current run's todo list, never one a stopped
+  or failed run left behind.
+- List the models a llama.cpp server serves, with their reasoning levels. Use the context length LM
+  Studio loaded a model with, ask Ollama for at most 32K by default, and summarize instead of
+  failing when llama.cpp or LM Studio report a full context.
+- Say what to fix when a provider will not connect, show readable errors throughout, and offer one
+  click to add a provider when none is set up. A draft is kept when no model is chosen yet, and
+  models without tool support are flagged.
+- In the built-in browser, ask before Enter or Space presses a button, and tell the agent when a
+  click opens a tab or a page tries to download a file.
+- Make Undo restore renamed files, files with Windows line endings, and folders next to nested
+  repositories. Keep the Files panel and terminals in step with what is on disk and in the shell.
+- Ask before deleting a chat discards its worktree's uncommitted files. A worktree kept that way
+  stays until you remove it.
+- Delete a chat's run history and command output with it, clear what earlier deletions left
+  behind, and open chats faster. Opening a chat mid-run shows the live reply.
+- Show a removed phone its removed screen, reconnect a phone when it wakes, and move phone access
+  to the computer's new address when the old one is gone.
+- Make scheduled runs follow the schedule's current settings, and keep their history.
+- On macOS and Linux, find your tools and SSH agent from your login shell, keep the Linux file
+  watcher out of `node_modules`, show Mac shortcuts with Command, and allow dictation on macOS.
+- Keep each saved credential to the websites it belongs to, and say so when a save changes that.
+- Show a program file in its folder instead of opening it, and stop background failures, a
+  broken message or a closing window from showing an error box or blanking SideKick.
+- Run on Electron 43.8.12 and current versions of the libraries that ship inside SideKick.
+
 ## 0.27.14 — 2026-11-30
 
 - Use skills you add and skills a project carries. SideKick finds Agent Skills folders, each with a
