@@ -44,6 +44,7 @@ import {
 } from '../../../shared/providerInstances'
 import { normalizeToolCallLimit } from '../../../shared/agentLimits'
 import { validateMcpServerConfig } from '../../../shared/mcp'
+import { shortcutLabel } from '../../../shared/keyboardShortcuts'
 import { ACCENT_PALETTES, DEFAULT_ACCENT_PALETTE } from '../../../shared/accentPalettes'
 import { DEFAULT_TEXT_SCALE, nearestTextScale, steppedTextScale } from '../../../shared/textScale'
 import { applyAccentPalette } from '../constants/accentPalettes'
@@ -717,7 +718,7 @@ function SettingsModal({
           <SettingsSection
             icon={Type}
             title="Text size"
-            description="Sizes everything in the window together. The zoom shortcuts, Ctrl + and Ctrl −, step through the same sizes."
+            description={`Sizes everything in the window together. The zoom shortcuts, ${shortcutLabel('zoom-in', window.api.app.platform)} and ${shortcutLabel('zoom-out', window.api.app.platform)}, step through the same sizes.`}
           >
             <SettingsRow
               label="Size"
