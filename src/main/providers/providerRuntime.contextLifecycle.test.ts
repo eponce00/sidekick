@@ -348,9 +348,14 @@ describe('workspace guard at run start', () => {
     expect(coordinator.workspaceOccupants('other-thread').map(({ title }) => title)).toEqual([
       'Fixture'
     ])
+    db.exec("UPDATE conversations SET sidebar_order = 5 WHERE id = 'other-thread'")
     await expect(coordinator.startConversation(other)).rejects.toThrow(
       'Another agent is already working in this folder (“Fixture”)'
     )
+    // A refused run never started, so its chat keeps its place in the sidebar.
+    expect(
+      db.prepare("SELECT sidebar_order FROM conversations WHERE id = 'other-thread'").get()
+    ).toEqual({ sidebar_order: 5 })
     const research = coordinator.startConversation({ ...other, id: 'research', mode: 'research' })
     const shared = coordinator.startConversation({
       ...other,
