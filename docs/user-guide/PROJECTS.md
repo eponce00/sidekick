@@ -196,9 +196,9 @@ shares it by design; see [Chats that work together](CHATS_THAT_WORK_TOGETHER.md)
 SideKick keeps the 15 most recently used worktrees on disk. When there are more, it sets the least
 recently used ones aside: it saves each one's commits and uncommitted files in a snapshot that Git
 keeps under `refs/sidekick/worktrees/`, then deletes the folder. A worktree whose chat is running
-or pinned is never set aside. Sending a message in the chat brings the worktree back as it was:
-the same folder, commit, branch and files, with its changes unstaged. Files Git ignores, such as
-installed dependencies, are not kept, so the agent may need to reinstall them.
+or pinned, or that has no chat left, is never set aside. Sending a message in the chat brings the
+worktree back as it was: the same folder, commit, branch and files, with its changes unstaged.
+Files Git ignores, such as installed dependencies, are not kept, so the agent may need to reinstall them.
 
 #### Managing worktrees
 
@@ -218,8 +218,9 @@ last used, marked **Working**, **Set aside**, or with its number of changed file
 Deleting a worktree's last chat removes the worktree too. When the worktree has uncommitted files,
 SideKick first asks, naming how many would be lost; cancelling keeps the chat. Deleting a chat
 from the phone leaves such a worktree in the list, with no chat, instead of discarding its
-changes. If a project or worktree folder has been moved or deleted, a message in that chat says
-which folder is missing instead of starting a run. SideKick never removes a worktree while an agent works in it, or one it
+changes. If the folder a chat works in has been moved or deleted, a message in that chat says
+which folder is missing instead of starting a run; a missing extra folder only fails the tools that
+use it. SideKick never removes a worktree while an agent works in it, or one it
 cannot prove it created: the folder must sit directly inside the repository's `.worktrees` folder or
 SideKick's storage, and be registered with Git. Removal goes through `git worktree remove`; there is no recursive-delete
 fallback. Links inside a worktree, such as a `node_modules` junction to a shared install, are

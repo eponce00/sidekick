@@ -365,6 +365,7 @@ describe('ManagedWorktreeService', () => {
     const status = await git(older.folderPath, ['status', '--porcelain', '--untracked-files=all'])
 
     const newer = await service.create(source.id, 'Newer')
+    addWorktreeChat(db, 'newer-chat', newer)
     await service.settled()
     await expect(access(older.folderPath)).rejects.toThrow()
     let rows = await service.list()
@@ -419,6 +420,7 @@ describe('ManagedWorktreeService', () => {
     const source = new ProjectStore(db).create(root, 'Example')
     const service = new ManagedWorktreeService(db, storage, { maxOnDisk: 1 })
     const older = await service.create(source.id, 'Older')
+    addWorktreeChat(db, 'older-chat', older)
     await writeFile(join(older.folderPath, 'draft.txt'), 'draft', 'utf8')
     await service.create(source.id, 'Newer')
     await service.settled()
@@ -427,6 +429,17 @@ describe('ManagedWorktreeService', () => {
     expect(await service.remove(row.id)).toEqual({ removed: true })
     expect(await git(root, ['for-each-ref', 'refs/sidekick/worktrees'])).toBe('')
     expect(await service.list()).toHaveLength(1)
+  })
+
+  it('keeps a worktree with no chat on disk, since only Worktrees can bring it back', async () => {
+    const source = new ProjectStore(db).create(root, 'Example')
+    const service = new ManagedWorktreeService(db, storage, { maxOnDisk: 1 })
+    const kept = await service.create(source.id, 'Kept')
+    await writeFile(join(kept.folderPath, 'draft.txt'), 'draft', 'utf8')
+    await service.create(source.id, 'Newer')
+    await service.settled()
+    await expect(access(join(kept.folderPath, 'draft.txt'))).resolves.toBeUndefined()
+    expect((await service.list()).every(({ setAsideAt }) => setAsideAt === null)).toBe(true)
   })
 
   it('gives a chat with no messages its own worktree, keeping it in its project', async () => {

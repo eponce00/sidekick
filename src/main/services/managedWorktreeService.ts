@@ -497,7 +497,8 @@ export class ManagedWorktreeService {
 
   /**
    * Keeps at most `maxOnDisk` folders, setting aside the least recently used first. A
-   * worktree with a running or pinned chat, or the one just used, stays.
+   * worktree with a running or pinned chat, or the one just used, stays, as does one with no chat,
+   * which only Worktrees can bring back.
    */
   private async setAsideBeyondLimit(keepId: string): Promise<void> {
     const onDisk = this.rowsOldestFirst().filter(({ set_aside_at }) => !set_aside_at)
@@ -505,6 +506,7 @@ export class ManagedWorktreeService {
     for (const row of onDisk) {
       if (excess <= 0) return
       if (row.id === keepId || this.pinned(row.id) || this.running(row.id)) continue
+      if (!this.owners(row.id).length) continue
       try {
         if (await this.serialized(row.id, () => this.setAsideNow(row.id))) excess--
       } catch (error) {
