@@ -287,6 +287,8 @@ export class WorkspaceReadService {
       glob?: string
       cursor?: number
       maxResults?: number
+      /** Raises the cap on maxResults, for a caller that searches the list instead of showing it. */
+      ceiling?: number
       signal?: AbortSignal
     } = {}
   ): Promise<WorkspaceListResult> {
@@ -299,7 +301,7 @@ export class WorkspaceReadService {
     const cursor = Math.max(0, Math.trunc(options.cursor ?? 0))
     const maxResults = Math.max(
       1,
-      Math.min(MAX_LIST_RESULTS, Math.trunc(options.maxResults ?? 1_000))
+      Math.min(options.ceiling ?? MAX_LIST_RESULTS, Math.trunc(options.maxResults ?? 1_000))
     )
     const collected: string[] = []
     const pending = [targetDir]

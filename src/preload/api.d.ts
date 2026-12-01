@@ -348,6 +348,14 @@ interface WorkspaceAPI {
     files: string[]
     error?: string
   }>
+  /**
+   * The project's files and folders that match what follows an @, best first; a folder ends in
+   * a slash. `limited` says the project was too large to search whole.
+   */
+  searchMentions: (
+    workspaceRoot: string,
+    query: string
+  ) => Promise<{ ok: boolean; paths: string[]; limited: boolean; error?: string }>
   /** Saved prompts from the project's and your own prompt folders, offered as `/` commands. */
   listPrompts: (workspaceRoot: string | null) => Promise<{
     ok: boolean

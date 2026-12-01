@@ -142,9 +142,11 @@ of its report.
   smaller copy, the image's tooltip says so. HEIC photos are not read yet; export them as JPEG.
 - **Files:** drop files on the message box, paste them, or choose them with **+** → **Files**, from
   anywhere on your computer, up to 100 MB each; an image goes as an image when the model can see
-  it. Type `@` to pick a project file, from any of the project's folders: its path goes into the
-  message and the file is attached; a file in another folder's path starts with that folder's
-  name. A project's own files and folders are read where they are. A file from elsewhere is
+  it. Type `@` to search the project's files and folders, from any of the project's folders: a
+  file's path goes into the message and the file is attached, and a folder's path (ending in
+  `/`) goes in for the agent to list. Files rank above folders; a file in another folder's path
+  starts with that folder's name. The whole project is searched, and the menu says when one is too
+  large to search in full. A project's own files and folders are read where they are. A file from elsewhere is
   copied, so the original is never changed: a project keeps the copy in `.sidekick/uploads`, which
   git ignores, and a chat without a project in the `uploads` folder of its own folder, where the
   copies go when the chat is deleted. Up to four attached files per message are read before the

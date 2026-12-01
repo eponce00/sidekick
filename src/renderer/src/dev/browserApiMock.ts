@@ -10,6 +10,7 @@ import {
   previewSessionWorktrees
 } from './sessionsPreview'
 import type { Project, ProjectConversation, WorkspaceFolder } from '../../../shared/projects'
+import { rankFileMentions } from '../../../shared/fileMentionRanking'
 import type { ProviderInstance, ProviderInstanceModel } from '../../../shared/settings'
 import type { CommandLineToolStatus } from '../../../shared/commandLineTool'
 import type { ManagedWorktreeSummary, WorktreesAPI } from '../../../shared/worktrees'
@@ -888,6 +889,28 @@ declare global {
   }
 }
 
+function previewProjectFolders(workspaceRoot: string): WorkspaceFolder[] {
+  return previewProjects.find(({ folder_path }) => folder_path === workspaceRoot)?.folders ?? []
+}
+
+function previewProjectFiles(folders: WorkspaceFolder[]): string[] {
+  return [
+    'README.md',
+    'package.json',
+    'src/',
+    'src/main/',
+    'src/main/index.ts',
+    'src/renderer/',
+    'src/renderer/App.tsx',
+    ...folders.flatMap(({ name }) => [
+      `${name}/README.md`,
+      `${name}/tokens.css`,
+      `${name}/src/`,
+      `${name}/src/Button.tsx`
+    ])
+  ]
+}
+
 export function installBrowserApiMock(): void {
   if (window.api || !import.meta.env.DEV) return
 
@@ -1577,28 +1600,14 @@ export function installBrowserApiMock(): void {
       clearRuleScope: async () => ({ ok: true }),
       setPath: async () => ({ success: true }),
       listProjectFiles: async (workspaceRoot) => {
-        const folders =
-          previewProjects.find(({ folder_path }) => folder_path === workspaceRoot)?.folders ?? []
-        return {
-          ok: true,
-          folders,
-          files: [
-            'README.md',
-            'package.json',
-            'src/',
-            'src/main/',
-            'src/main/index.ts',
-            'src/renderer/',
-            'src/renderer/App.tsx',
-            ...folders.flatMap(({ name }) => [
-              `${name}/README.md`,
-              `${name}/tokens.css`,
-              `${name}/src/`,
-              `${name}/src/Button.tsx`
-            ])
-          ]
-        }
+        const folders = previewProjectFolders(workspaceRoot)
+        return { ok: true, folders, files: previewProjectFiles(folders) }
       },
+      searchMentions: async (workspaceRoot, query) => ({
+        ok: true,
+        paths: rankFileMentions(previewProjectFiles(previewProjectFolders(workspaceRoot)), query),
+        limited: false
+      }),
       listPrompts: async () => ({
         ok: true,
         prompts: [
