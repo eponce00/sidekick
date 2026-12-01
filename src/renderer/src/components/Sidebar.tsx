@@ -11,6 +11,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Command,
+  FileDown,
   Folder,
   FolderGit2,
   FolderInput,
@@ -129,6 +130,7 @@ interface SidebarProps {
   onDeleteConversation: (id: string) => void
   onDeleteAllConversations: () => void
   onForkConversation: (id: string) => void
+  onExportConversation: (id: string) => void
   onRenameConversation: (id: string, title: string) => void
   onMoveConversation: (input: MoveConversationInput) => void
   onMoveProject: (input: MoveProjectInput) => void
@@ -188,6 +190,7 @@ function Sidebar({
   onDeleteConversation,
   onDeleteAllConversations,
   onForkConversation,
+  onExportConversation,
   onRenameConversation,
   onMoveConversation,
   onMoveProject,
@@ -912,6 +915,14 @@ function Sidebar({
                     onClick={() => {
                       setOpenActionsMenu(null)
                       onForkConversation(conversation.id)
+                    }}
+                  />
+                  <MenuItem
+                    icon={<FileDown size={14} />}
+                    label="Export as Markdown"
+                    onClick={() => {
+                      setOpenActionsMenu(null)
+                      onExportConversation(conversation.id)
                     }}
                   />
                   <MenuItem

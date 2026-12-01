@@ -344,7 +344,12 @@ export async function discoverOllamaModels(
       .sort((left, right) => left.id.localeCompare(right.id))
     return { ok: true, models }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Ollama discovery failed' }
+    return {
+      ok: false,
+      error:
+        providerConnectionFailureMessage(error, instance.baseUrl) ??
+        (error instanceof Error ? error.message : 'Ollama discovery failed')
+    }
   }
 }
 

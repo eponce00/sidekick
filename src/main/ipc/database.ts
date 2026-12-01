@@ -1,4 +1,5 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { open } from 'fs/promises'
 import { randomUUID } from 'crypto'
 import { getDb } from './state'
 import { resolveKnownWorkspace } from './workspaceUtils'
@@ -30,9 +31,35 @@ import {
 } from '../services/conversationActions'
 import { copyChatFolder, removeOrphanChatFolders } from '../services/chatFolders'
 import { parseHistoryPoints } from '../../shared/workspaceHistory'
+import {
+  conversationToMarkdown,
+  type ConversationExportMessage,
+  type ConversationExportResult
+} from '../../shared/conversationMarkdown'
 import { createDesktopEventPublisher } from './desktopEventPublisher'
 
 const publishDesktopEvent = createDesktopEventPublisher(() => BrowserWindow.getAllWindows())
+
+function parseStoredJson(value: unknown): unknown {
+  if (typeof value !== 'string') return undefined
+  try {
+    return JSON.parse(value)
+  } catch {
+    return undefined
+  }
+}
+
+/** A chat's title as a file name that is valid on every platform. */
+function exportFileName(title: string): string {
+  const name = title
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '')
+    .slice(0, 80)
+  return `${name || 'SideKick chat'}.md`
+}
 
 /** A message's History points as stored: only well-formed ones, or nothing. */
 function checkpointsJson(value: unknown): string | null {
@@ -496,6 +523,64 @@ export function registerDatabaseHandlers(): void {
       }
     })
   })
+
+  ipcMain.handle(
+    'conversations:exportMarkdown',
+    async (event, conversationId: unknown): Promise<ConversationExportResult> => {
+      const notFound = { success: false, error: 'That chat could not be found.' }
+      if (typeof conversationId !== 'string' || !conversationId) return notFound
+      const conversation = db
+        .prepare('SELECT title FROM conversations WHERE id = ?')
+        .get(conversationId) as { title: string } | undefined
+      if (!conversation) return notFound
+
+      const rows = db
+        .prepare(
+          `SELECT role, content, segments, images, attachments
+           FROM messages WHERE conversation_id = ? ORDER BY timestamp ASC`
+        )
+        .all(conversationId) as Array<Record<string, unknown>>
+      const messages: ConversationExportMessage[] = rows.map((row) => ({
+        role: String(row.role),
+        content: typeof row.content === 'string' ? row.content : '',
+        segments: parseStoredJson(row.segments),
+        images: parseStoredJson(row.images),
+        attachments: parseStoredJson(row.attachments)
+      }))
+
+      const parent = BrowserWindow.fromWebContents(event.sender)
+      const options = {
+        title: 'Export chat as Markdown',
+        defaultPath: exportFileName(conversation.title),
+        buttonLabel: 'Export',
+        filters: [{ name: 'Markdown', extensions: ['md'] }]
+      }
+      const selection = parent
+        ? await dialog.showSaveDialog(parent, options)
+        : await dialog.showSaveDialog(options)
+      if (selection.canceled || !selection.filePath) return { success: false, canceled: true }
+
+      try {
+        const output = await open(selection.filePath, 'w', 0o600)
+        try {
+          if (process.platform !== 'win32') await output.chmod(0o600)
+          await output.writeFile(
+            conversationToMarkdown(conversation.title, messages, new Date()),
+            'utf8'
+          )
+        } finally {
+          await output.close()
+        }
+        return { success: true }
+      } catch (error) {
+        console.error('[Conversations] Failed to export chat:', error)
+        return {
+          success: false,
+          error: 'SideKick could not save the chat. Choose another location and try again.'
+        }
+      }
+    }
+  )
 
   ipcMain.handle('conversations:getLatestCompaction', async (_, conversationId: string) => {
     if (typeof conversationId !== 'string' || !conversationId || conversationId.length > 100) {

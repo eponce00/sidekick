@@ -154,6 +154,8 @@ const api = {
     deleteAll: () => ipcRenderer.invoke('conversations:deleteAll'),
     getMessages: (conversationId: string) =>
       ipcRenderer.invoke('conversations:getMessages', conversationId),
+    exportMarkdown: (conversationId: string) =>
+      ipcRenderer.invoke('conversations:exportMarkdown', conversationId),
     getLatestCompaction: (conversationId: string) =>
       ipcRenderer.invoke('conversations:getLatestCompaction', conversationId),
     saveCompaction: (
@@ -219,6 +221,7 @@ const api = {
     startConversation: (input: import('../shared/agentRunApi').StartConversationAgentRunInput) =>
       ipcRenderer.invoke('agentRuns:startConversation', input),
     stop: (runId: string) => ipcRenderer.invoke('agentRuns:stop', runId),
+    compact: (conversationId: string) => ipcRenderer.invoke('agentRuns:compact', conversationId),
     workspaceOccupants: (conversationId: string) =>
       ipcRenderer.invoke('agentRuns:workspaceOccupants', conversationId),
     events: (runId: string, afterSequence?: number) =>
