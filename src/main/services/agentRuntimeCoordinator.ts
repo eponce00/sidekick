@@ -22,9 +22,9 @@ import type { ProviderChatMessage } from '../../shared/providerRuntime'
 import { editingDialectForTarget } from '../../shared/workspaceMutations'
 import { loadStoredSettings } from '../ipc/settings'
 import { RunSlots, type RunLease } from './runSlots'
-import { createCheckpoint, beginCheckpointCapture } from './checkpoints'
+import { createCheckpoint, beginCheckpointCapture, reclaimHistoryStorage } from './checkpoints'
 import { addMessageCheckpoints } from './messageCheckpoints'
-import type { HistoryPoint } from '../../shared/workspaceHistory'
+import { parseHistoryPoints, type HistoryPoint } from '../../shared/workspaceHistory'
 import { browserCertificateApprovals } from './browserCertificateApprovals'
 import { browserNetworkApprovals } from './browserNetworkApprovals'
 import {
@@ -92,6 +92,7 @@ interface PreparingRun {
 }
 
 // A sub-agent answers one bounded question; 80 rounds let one run for an hour.
+const HISTORY_RECLAIM_DELAY_MS = 2 * 60 * 1000
 const SUB_AGENT_TOOL_ROUNDS = 25
 // A run waiting on these gives its run slots back until its next model step.
 const SLOT_FREE_TOOLS: ReadonlySet<string> = new Set(['wait'])
@@ -133,6 +134,7 @@ export class AgentRuntimeCoordinator {
   private readonly preparations = new Map<string, PreparingRun>()
   private readonly idleCompactions = new Map<string, IdleCompaction>()
   private closing = false
+  private historyReclaimScheduled = false
   private readonly observers = new Map<string, Set<(event: AgentRunEvent) => void>>()
   private readonly publishExternal: (event: AgentRunEvent) => void
   private readonly settings: () => ProviderSettings
@@ -912,6 +914,40 @@ export class AgentRuntimeCoordinator {
     return row?.id ?? null
   }
 
+  /**
+   * Once per launch, a while after a reply ends and never at startup, tidies every folder's private
+   * History. A folder any chat still lists a point for is kept.
+   */
+  private scheduleHistoryReclaim(): void {
+    if (this.historyReclaimScheduled) return
+    this.historyReclaimScheduled = true
+    setTimeout(() => {
+      try {
+        const roots = new Set<string>()
+        const rows = this.db
+          .prepare('SELECT checkpoints FROM messages WHERE checkpoints IS NOT NULL')
+          .all() as Array<{ checkpoints: string }>
+        for (const row of rows) {
+          for (const point of parseHistoryPoints(row.checkpoints)) roots.add(point.workspaceRoot)
+        }
+        const others = [
+          ...this.db.prepare('SELECT workspace_root AS root FROM checkpoint_labels').all(),
+          ...this.db
+            .prepare(
+              'SELECT home_workspace_root AS root FROM conversations WHERE home_workspace_root IS NOT NULL'
+            )
+            .all()
+        ] as Array<{ root: string }>
+        for (const { root } of others) roots.add(root)
+        void reclaimHistoryStorage(roots).catch((error) =>
+          console.warn('[History] Could not reclaim storage:', error)
+        )
+      } catch (error) {
+        console.warn('[History] Could not reclaim storage:', error)
+      }
+    }, HISTORY_RECLAIM_DELAY_MS).unref()
+  }
+
   private async finalizeConversation(runId: string, result: AgentKernelRunResult): Promise<void> {
     const active = this.activeConversations.get(runId)
     if (!active) return
@@ -923,6 +959,7 @@ export class AgentRuntimeCoordinator {
           result.content ||
           (result.phase === 'failed' ? `Error: ${result.error || 'Agent run failed'}` : '')
       })
+      this.scheduleHistoryReclaim()
       this.db
         .prepare(
           'UPDATE conversations SET active_skills = ?, active_mcp_tools = ?, updated_at = ? WHERE id = ?'
