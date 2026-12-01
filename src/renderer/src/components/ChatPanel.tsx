@@ -116,6 +116,8 @@ import { dissolveMessages, easeInReply, liftSendArrow, riseIntoChat } from '../u
 
 export type { PinnedModel }
 
+const RESPONSE_COMPLETE_MESSAGE = 'Response complete. Ready for your next message.'
+
 interface ChatPanelProps {
   pinnedModels: PinnedModel[]
   onOpenModelSearch: () => void
@@ -284,6 +286,10 @@ function ChatPanel({
   // Where the chat works. A project chat chooses before its first message; afterwards a run that
   // would join a folder another agent is writing in asks first.
   const [workIn, setWorkIn] = useState<WorkInChoice>(storedWorkInChoice)
+  // Said once to screen readers when a reply starts and ends; streamed text is never put here.
+  const [runAnnouncement, setRunAnnouncement] = useState('')
+  const openConversationIdRef = useRef(conversationId)
+  openConversationIdRef.current = conversationId
   // A folder without Git keeps the remembered choice but works in the folder.
   const [worktreesAvailable, setWorktreesAvailable] = useState(true)
   const [worktreeBase, setWorktreeBase] = useState('')
@@ -1056,6 +1062,12 @@ function ChatPanel({
     let leftRunningReply = false
     const shareFolder = shareNextRunRef.current
     shareNextRunRef.current = false
+    // A chat the person has left has nothing to announce; a new chat has no id yet.
+    const announceRun = (text: string): void => {
+      const open = openConversationIdRef.current
+      setRunAnnouncement(open && open !== activeConversationId ? '' : text)
+    }
+    announceRun('SideKick is working.')
     try {
       const finalPhase = await startRun({
         id: crypto.randomUUID(),
@@ -1148,10 +1160,10 @@ function ChatPanel({
         }, 50)
       } else if (completed && !failed && !leftRunningReply) {
         // A failed run is announced by the attention alert, which says what went wrong.
-        onResponseComplete?.(
-          activeConversationId,
-          'Response complete. Ready for your next message.'
-        )
+        announceRun(RESPONSE_COMPLETE_MESSAGE)
+        onResponseComplete?.(activeConversationId, RESPONSE_COMPLETE_MESSAGE)
+      } else {
+        announceRun('')
       }
     }
   }
@@ -1936,6 +1948,9 @@ function ChatPanel({
           onClose={closeFind}
         />
       )}
+      <div className="chat-announcement" role="status" aria-live="polite">
+        {runAnnouncement}
+      </div>
       {familyRole === 'worker' && familySelf && chatFamily && (
         <div className="worker-top">
           <WorkerChatHeader
