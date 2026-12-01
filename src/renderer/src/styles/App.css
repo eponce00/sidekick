@@ -825,8 +825,8 @@ select {
     box-shadow: var(--shadow-panel);
   }
 
-  /* Settings keeps its crumb, which is all its title bar says. */
-  .app:not(.settings-open) .title-bar-crumb {
+  /* Settings keeps its crumb, which is all its title bar says; so does an open rename box. */
+  .app:not(.settings-open):not(.title-renaming) .title-bar-crumb {
     display: none;
   }
 }

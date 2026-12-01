@@ -221,6 +221,7 @@ function App(): React.JSX.Element {
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null)
   // The chat whose title the title bar is editing; showing another chat leaves it unedited.
   const [renamingTitleId, setRenamingTitleId] = useState<string | null>(null)
+  useEffect(() => setRenamingTitleId(null), [currentConversationId])
   const [focusChainTodosByConversation, setFocusChainTodosByConversation] = useState<
     Record<string, TodoItem[]>
   >({})
@@ -1235,7 +1236,12 @@ function App(): React.JSX.Element {
                     currentConversation.id,
                     !currentConversation.is_pinned
                   ),
-                archiveChat: () => void window.api.sessions.archive(currentConversation.id)
+                // An archived chat is restored from the sidebar, so it is not archived again.
+                ...(currentConversation.archived_at
+                  ? {}
+                  : {
+                      archiveChat: () => void window.api.sessions.archive(currentConversation.id)
+                    })
               }
             : {})
         }
@@ -1516,7 +1522,7 @@ function App(): React.JSX.Element {
 
   return (
     <div
-      className={`app platform-${platform}${isWindowFullScreen ? ' window-fullscreen' : ''}${isSettingsOpen ? ' settings-open' : ''}`}
+      className={`app platform-${platform}${isWindowFullScreen ? ' window-fullscreen' : ''}${isSettingsOpen ? ' settings-open' : ''}${renamingTitleId && renamingTitleId === currentConversationId ? ' title-renaming' : ''}`}
     >
       <div className="title-bar">
         <div className="title-bar-left">
