@@ -28,7 +28,7 @@ const MAX_SEARCH_FILE_BYTES = 2 * 1024 * 1024
  * are part of the work, and hiding every name beginning with a dot concealed
  * them from the file tree and from the agent alike.
  */
-const SKIPPED_DIRECTORIES = new Set([
+export const SKIPPED_DIRECTORIES = new Set([
   '.git',
   '.svn',
   '.hg',
