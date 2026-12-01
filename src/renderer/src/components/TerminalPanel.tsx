@@ -157,11 +157,21 @@ function openTerminal(
   }
 }
 
+/** What xterm sends back to a program's question: cursor position, device attributes or status. */
+const TERMINAL_REPORT =
+  // eslint-disable-next-line no-control-regex
+  /^(?:\x1b\[[?>=]?[\d;]*[Rcn]|\x1b\[\??[\d;]*\$y|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\)$/
+/** A question that ends the replayed output: the program may still be waiting for the answer. */
+// eslint-disable-next-line no-control-regex
+const TRAILING_QUERY = /\x1b\[[?>=]?[\d;]*[cn]$/
+
 /**
  * Replays output from the start and then follows it live: what arrives during the replay waits,
- * and nothing is written twice. Keystrokes go to `onInput`, except the replies xterm makes to
- * questions found in the replayed history (cursor position, device attributes): the program asked
- * those long ago, and now they would arrive at it as typed text.
+ * and nothing is written twice. Keystrokes go to `onInput`, in order, including any typed while the
+ * replay is parsed. The replies xterm makes to questions found in the replayed history (cursor
+ * position, device attributes) are dropped: the program asked those long ago, and now they would
+ * arrive at it as typed text. A question at the very end gets its answer, as the program may be
+ * waiting for it.
  */
 function followOutput(
   terminal: Terminal,
@@ -172,9 +182,16 @@ function followOutput(
   let offset = 0
   let replayed = false
   let replaying = true
+  const held: string[] = []
   const input = terminal.onData((data) => {
-    if (!replaying) onInput(data)
+    if (replaying) held.push(data)
+    else onInput(data)
   })
+  /** Ends the replay: what was typed meanwhile is sent, xterm's own replies are not. */
+  const endReplay = (): void => {
+    replaying = false
+    for (const data of held.splice(0)) if (!TERMINAL_REPORT.test(data)) onInput(data)
+  }
   const pending: Array<{ data: string; at: number }> = []
   const write = (data: string, at: number): void => {
     const end = at + data.length
@@ -191,13 +208,15 @@ function followOutput(
     .then((window_) => {
       if (window_) {
         if (window_.truncatedBefore) terminal.write('\x1b[2m[earlier output not kept]\x1b[0m\r\n')
-        // xterm parses a write later, so input stays off until it reports the replay parsed.
-        terminal.write(window_.data, () => {
-          replaying = false
-        })
+        // xterm parses a write later, so replies are held until it reports the replay parsed.
+        const query = TRAILING_QUERY.exec(window_.data)
+        const head = query ? window_.data.slice(0, query.index) : window_.data
+        if (head) terminal.write(head, endReplay)
+        else endReplay()
+        if (query) terminal.write(query[0])
         offset = window_.offset + window_.data.length
       } else {
-        replaying = false
+        endReplay()
       }
       replayed = true
       for (const chunk of pending.splice(0)) write(chunk.data, chunk.at)

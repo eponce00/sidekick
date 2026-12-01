@@ -95,9 +95,15 @@ export function WorkspaceFileViewer({
     return highlightLines(state.content, state.language)
   }, [state])
 
+  // Only the first showing of a reference scrolls to its line; a refresh keeps where the reader is.
+  const scrolledTo = useRef<string | null>(null)
   useEffect(() => {
-    targetLineRef.current?.scrollIntoView({ block: 'center' })
-  }, [highlighted, request.line])
+    const target = targetLineRef.current
+    const key = `${request.filePath}:${request.line ?? ''}`
+    if (!target || scrolledTo.current === key) return
+    scrolledTo.current = key
+    target.scrollIntoView({ block: 'center' })
+  }, [highlighted, request.filePath, request.line])
 
   const shownLines =
     state.kind === 'code' || state.kind === 'markdown'
