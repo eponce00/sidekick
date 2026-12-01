@@ -7,6 +7,7 @@ import {
   installArtifactProtocol
 } from './bootstrap/artifactProtocol'
 import { openApplicationDatabase } from './bootstrap/database'
+import { applyLoginShellPath } from './bootstrap/loginShellPath'
 import { addMessageCheckpoints } from './services/messageCheckpoints'
 import { ProjectStore } from './services/projectStore'
 import { setWorkspaceFolderLookup } from './utils/workspacePaths'
@@ -219,6 +220,8 @@ if (!ownsSingleInstance) {
 }
 
 async function bootstrapApplication(): Promise<void> {
+  // Runs alongside the rest of startup and is awaited before anything that runs git or another command.
+  const loginShellPath = applyLoginShellPath()
   configureBrowserArtifactRoot(join(app.getPath('userData'), 'browser-artifacts'))
   await installArtifactProtocol()
 
@@ -240,6 +243,8 @@ async function bootstrapApplication(): Promise<void> {
   setWorkspaceFolderLookup((root) => projects.foldersForRoot(root))
   // Chats deleted while SideKick was closed, or by a path that does not clean up, leave folders.
   setImmediate(() => removeOrphanChatFolders(appState.db!))
+  // Checkpoint recovery and the git check below both run git, so they need the repaired PATH.
+  await loginShellPath
   const recoveredCaptures = await recoverInterruptedCheckpointCaptures()
   if (recoveredCaptures.length) {
     for (const recovered of recoveredCaptures) {
