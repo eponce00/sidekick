@@ -1,3 +1,5 @@
+import { rmSync } from 'fs'
+import { join, resolve } from 'path'
 import type Database from 'better-sqlite3'
 import { conversationTitleVersionForSource } from '../../shared/conversationTitles'
 import type { RemoveManagedWorktreeResult } from '../../shared/worktrees'
@@ -39,25 +41,64 @@ export function renameConversation(
   )
 }
 
+let commandOutputRoot: string | null = null
+
+/** Where commands write their output files and scratch folders, so a deleted chat's go too. */
+export function configureCommandOutputRoot(root: string): void {
+  commandOutputRoot = resolve(root)
+}
+
+/** The output files and scratch folders a deleted chat's commands and runs left on disk. */
+export type RunHistoryFiles = { commandIds: string[]; runIds: string[] }
+
+const FILE_ID = /^[A-Za-z0-9_-]{1,128}$/
+
+/** Best effort and outside the transaction: a file in use stays until the next delete. */
+export function removeRunHistoryFiles({ commandIds, runIds }: RunHistoryFiles): void {
+  const root = commandOutputRoot
+  if (!root) return
+  const paths = [
+    ...commandIds.filter((id) => FILE_ID.test(id)).map((id) => join(root, `${id}.log`)),
+    ...runIds.filter((id) => FILE_ID.test(id)).map((id) => join(root, 'scratch', id))
+  ]
+  for (const path of paths) {
+    try {
+      rmSync(path, { recursive: true, force: true })
+    } catch (error) {
+      console.warn('[Conversations] Could not remove a command output file:', error)
+    }
+  }
+}
+
 /**
  * Removes the run journal of a deleted chat (one chat, or every chat when no id is given): its
  * runs with their events, todos, plans and prompts, and the command output, change and
  * verification rows keyed to those runs. A run still working keeps its rows, since the kernel is
- * writing to them. Call it inside the transaction that deletes the chat.
+ * writing to them. Call it inside the transaction that deletes the chat, and pass what it returns
+ * to removeRunHistoryFiles once that has committed.
  */
 export function removeConversationRunHistory(
   db: Database.Database,
   conversationId: string | null
-): void {
+): RunHistoryFiles {
   const finished = `SELECT id FROM agent_runs
     WHERE phase IN ${FINISHED_PHASES}
       AND ${conversationId === null ? 'thread_id IN (SELECT id FROM conversations)' : 'thread_id = @id'}`
-  deleteRunRows(db, finished, conversationId === null ? {} : { id: conversationId })
+  return deleteRunRows(db, finished, conversationId === null ? {} : { id: conversationId })
 }
 
 const FINISHED_PHASES = "('completed', 'failed', 'cancelled', 'interrupted')"
 
-function deleteRunRows(db: Database.Database, runIds: string, params: object): void {
+/** `runIds` is a subquery selecting the run ids as one column. */
+function deleteRunRows(db: Database.Database, runIds: string, params: object): RunHistoryFiles {
+  const runs = (db.prepare(runIds).all(params) as { id: string }[]).map((row) => row.id)
+  const commandIds = (
+    db
+      .prepare(
+        `SELECT id FROM background_tasks WHERE status != 'running' AND run_id IN (${runIds})`
+      )
+      .all(params) as { id: string }[]
+  ).map((row) => row.id)
   db.prepare(`DELETE FROM workspace_change_events WHERE run_id IN (${runIds})`).run(params)
   db.prepare(`DELETE FROM workspace_verification_events WHERE run_id IN (${runIds})`).run(params)
   db.prepare(
@@ -65,11 +106,12 @@ function deleteRunRows(db: Database.Database, runIds: string, params: object): v
   ).run(params)
   // Events, todos, plans and pending prompts go with their run.
   db.prepare(`DELETE FROM agent_runs WHERE id IN (${runIds})`).run(params)
+  return { commandIds, runIds: runs }
 }
 
 /**
  * Removes the run journal of up to `limit` finished runs whose chat is gone, left by chats deleted
- * before deleting a chat cleaned up after it. Runs that belong to no chat stay: a schedule's
+ * before deleting a chat cleaned up after it, with their command output files. Runs that belong to no chat stay: a schedule's
  * history still points at its runs, and a run with no chat is its own thread. Returns how many
  * runs went, so a caller can repeat in small batches until none are left.
  */
@@ -87,9 +129,10 @@ export function removeOrphanedRunHistory(db: Database.Database, limit: number): 
       .all(limit) as { id: string }[]
   ).map((row) => row.id)
   if (!ids.length) return 0
-  db.transaction(() =>
-    deleteRunRows(db, 'SELECT value FROM json_each(@ids)', { ids: JSON.stringify(ids) })
+  const files = db.transaction(() =>
+    deleteRunRows(db, 'SELECT value AS id FROM json_each(@ids)', { ids: JSON.stringify(ids) })
   )()
+  removeRunHistoryFiles(files)
   return ids.length
 }
 
@@ -127,11 +170,13 @@ export async function deleteConversation(
   conversationId: string
 ): Promise<{ worktreeCleanup?: RemoveManagedWorktreeResult }> {
   const worktreeId = worktrees.worktreeIdFor(conversationId)
-  db.transaction(() => {
-    removeConversationRunHistory(db, conversationId)
+  const files = db.transaction(() => {
+    const removed = removeConversationRunHistory(db, conversationId)
     db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(conversationId)
     db.prepare('DELETE FROM conversations WHERE id = ?').run(conversationId)
+    return removed
   })()
+  removeRunHistoryFiles(files)
   try {
     removeChatFolder(conversationId)
   } catch (error) {

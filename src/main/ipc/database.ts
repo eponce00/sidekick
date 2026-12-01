@@ -27,6 +27,7 @@ import { createConversation } from '../services/conversationCreation'
 import {
   deleteConversation,
   removeConversationRunHistory,
+  removeRunHistoryFiles,
   setConversationPinned
 } from '../services/conversationActions'
 import { copyChatFolder, removeOrphanChatFolders } from '../services/chatFolders'
@@ -462,11 +463,13 @@ export function registerDatabaseHandlers(): void {
   })
 
   ipcMain.handle('conversations:deleteAll', async () => {
-    db.transaction(() => {
-      removeConversationRunHistory(db, null)
+    const files = db.transaction(() => {
+      const removed = removeConversationRunHistory(db, null)
       db.prepare('DELETE FROM messages').run()
       db.prepare('DELETE FROM conversations').run()
+      return removed
     })()
+    removeRunHistoryFiles(files)
     removeOrphanChatFolders(db)
     refreshSessionStatuses(
       sessionStatusService()
