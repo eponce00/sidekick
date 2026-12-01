@@ -186,15 +186,19 @@ One-time setup, by the maintainer:
 3. Fill in the Store listing: description, screenshots, age rating, and the
    [privacy policy](../../PRIVACY.md) URL.
 
-Each release, the [Store workflow](../../.github/workflows/store.yml) builds
-`SideKick-<version>-windows-x64-store.appx` from the latest published release's tag, checks its identity, and uploads
-it as the `SideKick-Microsoft-Store` workflow artifact. `npm run build:store` builds the same
-package locally with those variables set in the environment.
+The [Store workflow](../../.github/workflows/store.yml) builds
+`SideKick-<version>-windows-x64-store.appx`, checks its identity, and uploads it as the
+`SideKick-Microsoft-Store` workflow artifact. A release does not start it, so the artifact exists
+only for a build the daily run submits and for a run started by hand. `npm run build:store` builds
+the same package locally with those variables set in the environment.
 
-Once Partner Center API access is set up, the workflow also submits that package for certification
-with the [Microsoft Store Developer CLI](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/overview),
-starting from the last published submission so the listing carries over. Until then, submit the
-artifact by hand in a new Partner Center submission.
+Once Partner Center API access is set up, the daily run submits the latest published release's
+package for certification with the
+[Microsoft Store Developer CLI](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/overview),
+starting from the last published submission so the listing carries over. Until then, or when the
+Partner Center API cannot be reached, build the package by running the workflow by hand from the
+release's tag (**Run workflow**, with the tag as the branch or tag) and submit the artifact in a new
+Partner Center submission.
 
 A new submission replaces the pending one, and certification takes days, longer than the time
 between releases. Through 0.24.0 every tag replaced the submission still in certification, so the

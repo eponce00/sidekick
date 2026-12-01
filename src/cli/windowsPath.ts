@@ -6,6 +6,8 @@
 import { execFile } from 'node:child_process'
 
 export type RegistryRunner = (args: string[]) => Promise<{ code: number; stdout: string }>
+/** Reads the PATH value exactly as stored, with no code page in between; null when it cannot. */
+export type ExactPathReader = (key: string) => Promise<string | null>
 
 interface UserPath {
   type: 'REG_SZ' | 'REG_EXPAND_SZ'
@@ -22,6 +24,26 @@ export const runRegistry: RegistryRunner = (args) =>
       const code = error ? (typeof error.code === 'number' ? error.code : 1) : 0
       resolve({ code, stdout: String(stdout) })
     })
+  })
+
+// reg.exe prints in the console code page, so a character it cannot show arrives as `?` or a
+// replacement, and writing that back would corrupt the entry. PowerShell hands the value over as
+// base64 of its UTF-16 bytes, which no code page touches. Only PATHs that need it pay its startup.
+export const readPathExact: ExactPathReader = (key) =>
+  new Promise((resolve) => {
+    const script =
+      `$v = (Get-Item -LiteralPath 'Registry::${key.replace(/'/g, "''")}').GetValue('Path', $null, 'DoNotExpandEnvironmentNames'); ` +
+      `if ($v -isnot [string]) { exit 3 }; [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($v))`
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      { windowsHide: true },
+      (error, stdout) => {
+        const encoded = String(stdout).trim()
+        if (error || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) return resolve(null)
+        resolve(Buffer.from(encoded, 'base64').toString('utf16le'))
+      }
+    )
   })
 
 function normalize(entry: string): string {
@@ -61,22 +83,30 @@ export function parseRegistryPath(stdout: string): UserPath | null {
   return null
 }
 
-async function readUserPath(run: RegistryRunner, key: string): Promise<UserPath | null | 'absent'> {
+async function readUserPath(
+  run: RegistryRunner,
+  key: string,
+  readExact: ExactPathReader
+): Promise<UserPath | null | 'absent'> {
   const result = await run(['query', key, '/v', 'Path'])
   if (result.code !== 0) {
     // `reg query` exits 1 when the value does not exist; anything else is not understood.
     const keyExists = await run(['query', key])
     return keyExists.code === 0 ? 'absent' : null
   }
-  return parseRegistryPath(result.stdout)
+  const parsed = parseRegistryPath(result.stdout)
+  if (!parsed || !/[^\x20-\x7E]|\?/.test(parsed.value)) return parsed
+  const exact = await readExact(key)
+  return exact === null ? null : { type: parsed.type, value: exact }
 }
 
 export async function userPathIncludes(
   directory: string,
   run: RegistryRunner = runRegistry,
-  key = USER_ENVIRONMENT
+  key = USER_ENVIRONMENT,
+  readExact: ExactPathReader = readPathExact
 ): Promise<boolean> {
-  const current = await readUserPath(run, key)
+  const current = await readUserPath(run, key, readExact)
   return current !== null && current !== 'absent' && pathIncludes(current.value, directory)
 }
 
@@ -88,13 +118,12 @@ export async function updateUserPath(
   action: 'add' | 'remove',
   directory: string,
   run: RegistryRunner = runRegistry,
-  key = USER_ENVIRONMENT
+  key = USER_ENVIRONMENT,
+  readExact: ExactPathReader = readPathExact
 ): Promise<number> {
   if (!directory || directory.includes(';') || directory.includes('"')) return 1
-  const current = await readUserPath(run, key)
+  const current = await readUserPath(run, key, readExact)
   if (current === null) return 1
-  // reg.exe prints in the console code page, so a non-ASCII value would be written back mangled.
-  if (current !== 'absent' && /[\u0080-\uFFFF]/.test(current.value)) return 1
   const before = current === 'absent' ? { type: 'REG_EXPAND_SZ' as const, value: '' } : current
   const value =
     action === 'add'

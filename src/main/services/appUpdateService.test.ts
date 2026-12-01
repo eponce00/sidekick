@@ -160,6 +160,19 @@ describe('AppUpdateService', () => {
     expect(await service.check(true)).toMatchObject({ status: 'error', message: 'fetch failed' })
   })
 
+  it('reports a failure to a user whose check joined a background check in flight', async () => {
+    const service = new AppUpdateService({
+      fetchLatestRelease: async () => {
+        await Promise.resolve()
+        throw new Error('fetch failed')
+      }
+    })
+    const background = service.check(false)
+    const requested = service.check(true)
+    expect(await requested).toMatchObject({ status: 'error', message: 'fetch failed' })
+    expect(await background).toMatchObject({ status: 'error' })
+  })
+
   it('does not initialize network checks for development builds', () => {
     mocks.app.isPackaged = false
     const service = new AppUpdateService()

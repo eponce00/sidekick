@@ -107,11 +107,22 @@ describe('updateUserPath', () => {
     expect(failing.mock.calls.some(([args]) => args[0] === 'add')).toBe(false)
   })
 
-  it('leaves a PATH with non-ASCII characters alone, since reg.exe would mangle them', async () => {
-    const reg = registry('C:\\Users\\Jos\u00e9\\bin;C:\\Users\\Jos\ufffd\\bin')
-    expect(await updateUserPath('add', BIN, reg.run)).toBe(1)
-    expect(await updateUserPath('remove', BIN, reg.run)).toBe(1)
-    expect(reg.run.mock.calls.some(([args]) => args[0] === 'add')).toBe(false)
+  it('edits a PATH with non-ASCII characters from the exact value, never reg.exe text', async () => {
+    const exact = 'C:\\Users\\Jos\u00e9\\bin;%USERPROFILE%\\tools'
+    // reg.exe shows what its code page can: the accented letter has already become `?`.
+    const reg = registry('C:\\Users\\Jos?\\bin;%USERPROFILE%\\tools')
+    const readExact = vi.fn(async () => exact)
+    expect(await updateUserPath('add', BIN, reg.run, undefined, readExact)).toBe(0)
+    expect(reg.value()).toBe(`${exact};${BIN}`)
+    const stored = registry(`C:\\Users\\Jos?\\bin;${BIN}`)
+    expect(await userPathIncludes(BIN, stored.run, undefined, async () => `${exact};${BIN}`)).toBe(
+      true
+    )
+
+    // When the exact value cannot be read, nothing is written.
+    const untouched = registry('C:\\Users\\Jos?\\bin')
+    expect(await updateUserPath('add', BIN, untouched.run, undefined, async () => null)).toBe(1)
+    expect(untouched.run.mock.calls.some(([args]) => args[0] === 'add')).toBe(false)
   })
 
   it.each(['', 'C:\\a;C:\\b', 'C:\\a" /f'])('refuses directory %j', async (directory) => {

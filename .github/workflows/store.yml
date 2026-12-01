@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       submit:
-        description: Submit this build for certification, as a version tag does
+        description: Submit this build for certification, as the daily run does
         type: boolean
         default: false
 
