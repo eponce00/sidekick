@@ -27,6 +27,7 @@ import {
   recoverInterruptedCheckpointCaptures
 } from './services/checkpoints'
 import { configureChatFoldersRoot, removeOrphanChatFolders } from './services/chatFolders'
+import { configureCommandOutputRoot } from './services/conversationActions'
 import { installApplicationMenu } from './bootstrap/applicationMenu'
 import appIcon from '../../resources/icon.png?asset'
 import trayIcon from '../../resources/tray.png?asset'
@@ -239,6 +240,7 @@ async function bootstrapApplication(): Promise<void> {
   appState.db = openApplicationDatabase(join(app.getPath('userData'), 'conversations.db'))
   configureCheckpointStorageRoot(join(app.getPath('userData'), 'history'))
   configureChatFoldersRoot(join(app.getPath('userData'), 'chat-folders'))
+  configureCommandOutputRoot(join(app.getPath('userData'), 'command-outputs'))
   const projects = new ProjectStore(appState.db)
   setWorkspaceFolderLookup((root) => projects.foldersForRoot(root))
   // Chats deleted while SideKick was closed, or by a path that does not clean up, leave folders.
