@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.27.16 — 2026-12-01
+
+- Redraw every icon in SideKick's own set, each drawn as what it does: forking a chat is a table
+  fork, a branch a leafy twig, a schedule an alarm clock and a muted chat a sleeping bell.
+- Show the agent's task list under its latest reply in every chat, not only in chats that manage
+  others. Done steps are checked, the current step turns while the reply runs, and steps not yet
+  started are dashed.
+- Fit narrow windows: the message box hides the model and effort names instead of running them
+  into the mic, starter prompts stack, and in the narrowest windows the sidebar folds to its rail
+  and opens over the chat.
+- Update cross-spawn, which starts MCP servers and the computer-use driver, for its security fix to
+  running batch files on Windows.
+
 ## 0.27.15 — 2026-11-30
 
 - Find text in the open chat with Ctrl+F (Command+F on a Mac), rename a chat from the title bar,
