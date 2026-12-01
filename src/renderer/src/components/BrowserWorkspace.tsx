@@ -340,7 +340,8 @@ export function BrowserWorkspace({
     else if (event.key === 'ArrowLeft') go(at - 1)
     else if (event.key === 'Home') go(0)
     else if (event.key === 'End') go(tabs.length - 1)
-    else if (event.key === 'Delete') {
+    else if (event.key === 'Delete' || event.key === 'Backspace') {
+      // Backspace too: the key labeled "delete" on Mac keyboards reports it.
       event.preventDefault()
       const id = current.dataset.tabId
       if (!id || pending || state.busy) return
@@ -435,6 +436,7 @@ export function BrowserWorkspace({
               <button
                 role="tab"
                 aria-selected={tab.active}
+                aria-keyshortcuts="Delete Backspace"
                 data-tab-id={tab.id}
                 // One Tab stop for the strip: the active tab, else the first.
                 tabIndex={
