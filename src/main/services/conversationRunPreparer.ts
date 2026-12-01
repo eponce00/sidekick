@@ -1087,7 +1087,9 @@ export class ConversationRunPreparer {
       ...(priorCompaction ? [compactionContext(priorCompaction.summary)] : [])
     ]
     // The part of a reply the latest summary already replaced is not sent again.
-    const blind = input.model.supportsVision === false || planningModel.supportsVision === false
+    // Only the model that takes the first request decides: a text-only planner set as the default
+    // must not strip the pictures a vision chat model is about to be sent.
+    const blind = (input.mode === 'plan' ? planningModel : input.model).supportsVision === false
     const historyRows = durableProviderHistoryByRow(
       this.db,
       input.conversationId,

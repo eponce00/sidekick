@@ -398,6 +398,30 @@ describe('summarizing a chat on demand', () => {
   })
 })
 
+describe('images in a conversation run', () => {
+  it('are still sent to a model that sees them when the default planner is text-only', async () => {
+    const png = 'data:image/png;base64,AA=='
+    const { db } = chat()
+    db.prepare("UPDATE messages SET images = ? WHERE id = 'request'").run(
+      JSON.stringify([{ id: 'shot', name: 'shot.png', mimeType: 'image/png', dataUrl: png }])
+    )
+    const input = runInput('with-picture')
+    const run = await preparerFor(db).prepare(
+      {
+        ...input,
+        model: { ...input.model, supportsVision: true },
+        plannerModel: { ...input.model, id: 'planner', supportsVision: false }
+      },
+      async () => undefined
+    )
+
+    const request = run.kernelInput.messages.find((message) =>
+      message.content?.startsWith('REQUEST:')
+    )
+    expect(request?.images).toEqual([png])
+  })
+})
+
 describe('initialEstimationBias', () => {
   const rows = [
     { id: 'old', role: 'agent' },
