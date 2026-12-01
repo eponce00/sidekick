@@ -32,6 +32,7 @@ import { SessionTodoList } from './SessionTodoList'
 import { AgentTaskMessage } from './AgentTaskMessage'
 import { SessionMessageRow, WorkerChatHeader } from './WorkerChatParts'
 import { SidekickPeek } from './SidekickPeek'
+import { decideSend } from './sendDecision'
 import { workerWorkplace } from '../utils/sessionLabels'
 import { WorkerChatContext } from './sessionChatContext'
 import {
@@ -1314,14 +1315,14 @@ function ChatPanel({
       !browserMarks.length
     )
       return
-    if (unavailableModelName) {
-      setIsModelMenuOpen(true)
+    // No model yet (a first launch, before any provider): keep the draft and show where to get one.
+    const decision = decideSend(selectedPinnedModel, pinnedModels.length, unavailableModelName)
+    if (decision === 'open-providers') {
+      onOpenModelSearch()
       return
     }
-    // No model yet (a first launch, before any provider): keep the draft and show where to get one.
-    if (!selectedPinnedModel) {
-      if (pinnedModels.length === 0) onOpenModelSearch()
-      else setIsModelMenuOpen(true)
+    if (decision === 'open-model-menu') {
+      setIsModelMenuOpen(true)
       return
     }
     if (!isLoading && conversationId && projectId) {
