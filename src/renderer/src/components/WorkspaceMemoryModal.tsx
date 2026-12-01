@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import { X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { useModalDialog } from '../hooks/useModalDialog'
@@ -63,7 +64,7 @@ function WorkspaceMemoryForm({
       onSaved(result.content)
       onClose()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not save project notes')
+      setError(ipcErrorMessage(reason, 'Could not save project notes'))
     } finally {
       setSaving(false)
     }

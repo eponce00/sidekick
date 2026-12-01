@@ -1,4 +1,5 @@
 import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ArrowUpRight } from 'lucide-react'
 import GitInstallNotice from './GitInstallNotice'
@@ -338,6 +339,27 @@ function ChatPanel({
     attachments: attachedContext
   })
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  // `/compact`: summarizing this chat now, then what came of it for a few seconds.
+  const [compaction, setCompaction] = useState<{
+    conversationId: string
+    busy: boolean
+    message: string
+  } | null>(null)
+  useEffect(() => {
+    if (!compaction || compaction.busy) return
+    const timer = setTimeout(() => setCompaction(null), 8000)
+    return () => clearTimeout(timer)
+  }, [compaction])
+  const compactChat = (): void => {
+    if (!conversationId || compaction?.busy) return
+    const target = conversationId
+    setCompaction({ conversationId: target, busy: true, message: 'Summarizing the chat…' })
+    window.api.agentRuns
+      .compact(target)
+      .then((result) => result.message)
+      .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
+      .then((message) => setCompaction({ conversationId: target, busy: false, message }))
+  }
   // Places marked on this chat's browser pages. The main process holds them until a message
   // takes them, so the chips follow its list.
   const [browserMarks, setBrowserMarks] = useState<BrowserAnnotationAttachment[]>([])
@@ -679,7 +701,7 @@ function ChatPanel({
             content: '',
             sources: [],
             truncated: false,
-            error: error instanceof Error ? error.message : String(error)
+            error: ipcErrorMessage(error)
           })
         }
       })
@@ -713,7 +735,7 @@ function ChatPanel({
       .catch((error) => {
         if (cancelled) return
         console.warn('[WorkspaceMemory] Failed to load:', error)
-        setWorkspaceMemoryError(error instanceof Error ? error.message : String(error))
+        setWorkspaceMemoryError(ipcErrorMessage(error))
       })
 
     return () => {
@@ -1085,9 +1107,7 @@ function ChatPanel({
         leftRunningReply = true
         setMessages((previous) => previous.filter((item) => item.id !== assistantMessageId))
       } else {
-        const message = workspaceBusyDisplayMessage(
-          error instanceof Error ? error.message : 'Agent run failed'
-        )
+        const message = workspaceBusyDisplayMessage(ipcErrorMessage(error, 'Agent run failed'))
         setMessages((previous) =>
           previous.map((item) =>
             item.id === assistantMessageId ? { ...item, content: `Error: ${message}` } : item
@@ -1227,7 +1247,7 @@ function ChatPanel({
         rememberWorkInChoice('worktree')
         return true
       } catch (error) {
-        setWorkspaceError(error instanceof Error ? error.message : String(error))
+        setWorkspaceError(ipcErrorMessage(error))
         return false
       }
     }
@@ -1280,7 +1300,7 @@ function ChatPanel({
     try {
       if (await busyPrompt.resolve(choice)) setBusyPrompt(null)
     } catch (error) {
-      setBusyPromptError(error instanceof Error ? error.message : String(error))
+      setBusyPromptError(ipcErrorMessage(error))
     } finally {
       setBusyPromptWorking(false)
     }
@@ -1360,9 +1380,7 @@ function ChatPanel({
             visionAvailable ? marks : marks.map((mark) => ({ ...mark, image: undefined }))
           )
         )
-        .catch((error) =>
-          setAttachmentError(error instanceof Error ? error.message : String(error))
-        )
+        .catch((error) => setAttachmentError(ipcErrorMessage(error)))
       return
     }
     submitMessageWith([])
@@ -1457,7 +1475,7 @@ function ChatPanel({
         files.length > available ? `Only ${MAX_MESSAGE_IMAGES} images can be attached` : null
       )
     } catch (error) {
-      setAttachmentError(error instanceof Error ? error.message : 'Could not attach image')
+      setAttachmentError(ipcErrorMessage(error, 'Could not attach image'))
     }
   }
 
@@ -1919,7 +1937,18 @@ function ChatPanel({
         {isEmptyChat ? (
           <div className="empty-state">
             <h2>{workspaceFolder ? projectName || 'Your project' : 'What’s next?'}</h2>
-            {pinnedModels.length === 0 && <p className="hint">Choose a model below to start</p>}
+            {pinnedModels.length === 0 && (
+              <div className="empty-state-connect">
+                <p className="hint">Connect a model provider to start</p>
+                <button
+                  type="button"
+                  className="settings-primary-action"
+                  onClick={onOpenModelSearch}
+                >
+                  Add a provider
+                </button>
+              </div>
+            )}
             {pinnedModels.length > 0 && (
               <div className="starter-prompts" aria-label="Suggested prompts">
                 {welcomeSuggestions.map((suggestion) => {
@@ -2050,11 +2079,12 @@ function ChatPanel({
           if (!conversationId) return
           void window.api.agentRuns
             .browserWorkspace({ conversationId, action: 'annotationRemove', annotationId })
-            .catch((error) =>
-              setAttachmentError(error instanceof Error ? error.message : String(error))
-            )
+            .catch((error) => setAttachmentError(ipcErrorMessage(error)))
         }}
         attachmentError={attachmentError}
+        compaction={compaction?.conversationId === conversationId ? compaction : null}
+        compactAvailable={Boolean(conversationId) && !isLoading && !compaction?.busy}
+        onCompact={compactChat}
         visionAvailable={visionAvailable}
         visionUnavailableReason={visionUnavailableReason}
         isLoading={isLoading}
@@ -2164,7 +2194,7 @@ function ChatPanel({
               onChooseProject={(id) => {
                 setWorkspaceError(null)
                 onChooseProject(id).catch((error: unknown) =>
-                  setWorkspaceError(error instanceof Error ? error.message : String(error))
+                  setWorkspaceError(ipcErrorMessage(error))
                 )
               }}
             />
