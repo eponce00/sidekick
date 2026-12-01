@@ -328,8 +328,9 @@ palette's **Keyboard shortcuts** open a sheet listing every shortcut below with 
 | Esc (reply running)        | Stop the reply, when no menu is open           |
 | Ctrl + / - / 0             | Larger text, smaller text, or actual size      |
 
-The Larger Text, Smaller Text and Actual Size shortcuts (also in the View menu) and **Settings → Appearance → Text size** are one setting. Each step sizes
-the whole window, text and interface together, through 80, 90, 100, 110, 120, 135, and 150%.
+The Larger Text, Smaller Text and Actual Size shortcuts (also in the View menu on macOS) and
+**Settings → Appearance → Text size** are one setting. Each step sizes the whole window, text and
+interface together, through 80, 90, 100, 110, 120, 135, and 150%.
 
 **Ctrl+F** (**⌘F** on macOS), or **Find in chat** in the command palette, opens a small find bar over
 the open chat. Typing marks every match in the messages and shows which one you are on ("2 of 9");
