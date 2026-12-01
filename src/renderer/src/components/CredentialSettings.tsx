@@ -38,6 +38,8 @@ interface Draft {
   username: string
   /** Websites as typed, separated by commas or spaces. */
   sites: string
+  /** An unreadable sign-in: it asks for its username again instead of turning into a key. */
+  signIn?: boolean
   /** A new password or key; absent keeps the stored one. */
   secret?: string
   /** The description the agent suggested when it asked for this credential. */
@@ -46,9 +48,12 @@ interface Draft {
   suggestedSites?: string
 }
 
-/** With a username it is a sign-in; without one, a secret such as an API key. */
+/**
+ * With a username it is a sign-in; without one, a secret such as an API key. A sign-in this
+ * computer cannot open has no username to show, but stays a sign-in until it is entered again.
+ */
 function draftKind(draft: Draft): CredentialKind {
-  return draft.username.trim() ? 'sign_in' : 'secret'
+  return draft.username.trim() || draft.signIn ? 'sign_in' : 'secret'
 }
 
 /** A name the agent can use, typed as words: lowercase, with spaces as hyphens. */
@@ -73,7 +78,8 @@ function draftFrom(credential: CredentialSummary): Draft {
     alias: credential.alias,
     description: credential.description,
     username: credential.username ?? '',
-    sites: (credential.sites ?? []).join(', ')
+    sites: (credential.sites ?? []).join(', '),
+    ...(credential.needsValue && credential.kind === 'sign_in' ? { signIn: true } : {})
   }
 }
 
@@ -302,6 +308,10 @@ export function CredentialSettings({
 
   const save = async (): Promise<void> => {
     if (!draft) return
+    if (draft.signIn && !draft.username.trim()) {
+      setError('Enter the username')
+      return
+    }
     setSaving(true)
     setError(null)
     try {
@@ -399,12 +409,12 @@ export function CredentialSettings({
           </label>
           <label className="modern-field" htmlFor={`${controlId}-username`}>
             <span>
-              Username <em>optional</em>
+              Username <em>{draft.signIn ? 'required' : 'optional'}</em>
             </span>
             <input
               id={`${controlId}-username`}
               value={draft.username}
-              placeholder="Leave empty for a key"
+              placeholder={draft.signIn ? 'Enter the username' : 'Leave empty for a key'}
               autoComplete="off"
               spellCheck={false}
               onChange={(event) => update({ username: event.target.value })}
@@ -437,7 +447,11 @@ export function CredentialSettings({
           {editing?.needsValue && (
             <p className="credential-callout is-warning is-wide">
               <ShieldAlert size={15} aria-hidden="true" />
-              <span>Enter the value again; this computer can’t read it.</span>
+              <span>
+                Enter the value again; this computer can’t read it. Its websites
+                {editing.kind === 'sign_in' ? ' and username were' : ' were'} not kept, so set them
+                again.
+              </span>
             </p>
           )}
         </div>

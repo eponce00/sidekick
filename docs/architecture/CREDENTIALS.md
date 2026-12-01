@@ -53,8 +53,9 @@ description, an optional username and a password or key; a username makes the en
 line, and trims a secret or username, since a copied token often carries a space; a password is
 kept as typed, and the redactor also hides its trimmed form. A secret or password under 4
 characters is refused. Replacing any value, including through a changed kind, retires the old ones
-and records `value_replaced`. An entry has no scope to widen, so a save needs no confirmation;
-delete confirms in a trusted dialog. Both broadcast `credentials:changed`.
+and records `value_replaced`. A save that clears an entry's
+websites, or adds one its stored websites do not cover, and a delete, confirm in a main-process
+dialog (`showTrustedDialog`); other saves need no confirmation. Both broadcast `credentials:changed`.
 
 ## The agent's tools
 
@@ -81,12 +82,13 @@ approval cards, chat grants and the tool's title, which is recomputed from the a
 authorization), hold only the alias.
 
 `CredentialUses` checks the rules no approval can stand in for, each time: the entry exists and
-this computer can open it, a web request goes over HTTPS (or plain HTTP to a loopback address), a
+this computer can open it, a web request goes over HTTPS and not to a loopback address (the web tools never reach this computer), a
 command's variable cannot change how commands run, and a sign-in is a sign-in filled on a secure
 page. An entry with websites (`sites`, sealed with the values) goes only to those hosts and their
 subdomains (`credentialSiteMatches`), in web requests and sign-ins; the save handler refuses a public
-suffix such as `com` or `github.io`, checked with `tldts`. Tokens a request returned are not bound to
-the entry's websites, since a sign-in endpoint often issues them for another service's API. `take` returns the values and records `used`, or records `refused` with the reason the tool
+suffix such as `com` or `github.io`, checked with `tldts`. Tokens a request returned follow the entry's
+websites too, so an entry that exchanges a secret for a token lists both the token host and the API
+host. `take` returns the values and records `used`, or records `refused` with the reason the tool
 returns to the model. `http_request` defers the `used` event until the request goes out: a request
 it refuses after taking the values, such as a body that sets the credential's place itself or an
 address the network policy blocks, is recorded as `refused`. Its audit target is the URL without its query string, so a value sent as a
@@ -155,7 +157,8 @@ request that used a credential whatever its content type. Every string under a t
 (`access_token`, `accessToken`, `client_token`, `sessionToken`, `SecretAccessKey`, `password` and
 the like, in any case and at any depth, but not paging cursors such as `nextPageToken`) in a JSON
 body, a form-encoded body, or a redirect's `Location` query and fragment, where an authorization
-`code` counts too, is replaced by an alias such as `partner-center~1`. It fails closed: a body it
+`code` counts too, is replaced by an alias such as `partner-center~1`, and so is a body that is only one run of 20 or
+more token characters, as text or as a JSON string. It fails closed: a body it
 cannot parse, text in an encoding it cannot read, more than 32 tokens, or a token-like name left
 beside a value that is not an alias (in XML, HTML, a script or any other text) withholds the body
 and the `Location` header. `CredentialUses` keeps the tokens in memory for the run that received
