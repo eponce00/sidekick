@@ -12,7 +12,8 @@ edit the text or type between phrases.
 Click the mic or press the shortcut again to stop; what was heard stays in the box. Sending the
 message stops it too, and so does switching to another chat. Replies are never read aloud on
 their own: only when you click **Read aloud**. If no sound reaches SideKick for three seconds,
-it says which microphone it is hearing.
+it says which microphone it is hearing. If the speech model cannot transcribe, dictation stops and
+says so.
 
 Dictation understands English, Spanish, and 23 other European languages, detects which one you
 are speaking, and adds punctuation and capitals.

@@ -5,7 +5,8 @@ import {
   previousReplyMadeArtifact,
   providerMessage,
   RUN_CONTINUATION_PROMPT,
-  type MessageRow
+  type MessageRow,
+  withoutHistoryImages
 } from './conversationRunPreparer'
 
 function row(overrides: Partial<MessageRow> = {}): MessageRow {
@@ -245,6 +246,28 @@ describe('conversation provider history', () => {
     expect(content).toContain('<annotation number="2" target="element">')
     expect(content).toContain('picture: none was sent')
     expect(content).toContain('selector: "#save-1"')
+  })
+
+  it('replaces history images with a note for a model that cannot see them', () => {
+    const [user, tool, text] = withoutHistoryImages([
+      { role: 'user', content: 'Look.', images: ['data:image/png;base64,AA=='] },
+      {
+        role: 'tool',
+        content: 'Captured.',
+        media: [
+          { type: 'image', mimeType: 'image/png', source: { type: 'file', path: '/shot.png' } }
+        ]
+      },
+      { role: 'assistant', content: 'Fine.' }
+    ])
+
+    expect(user).toEqual({
+      role: 'user',
+      content: 'Look.\n[image omitted: this model cannot see images]'
+    })
+    expect(tool.media).toBeUndefined()
+    expect(tool.content).toContain('omitted')
+    expect(text.content).toBe('Fine.')
   })
 
   it('sends comments on changed lines after the typed message', () => {

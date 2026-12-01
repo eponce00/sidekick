@@ -12,15 +12,22 @@ export interface NoteDictation {
  * of text as it is heard. Rejects with a message the user can act on.
  */
 export async function startNoteDictation(
-  onText: (text: string, final: boolean) => void
+  onText: (text: string, final: boolean) => void,
+  onError: (message: string) => void = () => undefined
 ): Promise<NoteDictation> {
   const api = window.api.voice
   const id = crypto.randomUUID().replaceAll('-', '')
   const result = await api.startDictation(id)
   if (!result.ok) throw new Error(result.message)
-  const stopText = api.onDictationText((event) => {
-    if (event.sessionId === id) onText(event.text, event.final)
-  })
+  const stopHearing = [
+    api.onDictationText((event) => {
+      if (event.sessionId === id) onText(event.text, event.final)
+    }),
+    api.onDictationError((event) => {
+      if (event.sessionId === id) onError(event.message)
+    })
+  ]
+  const stopText = (): void => stopHearing.forEach((off) => off())
   try {
     const capture = await captureMicrophone(
       (samples) => api.pushDictationAudio(id, samples),

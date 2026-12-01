@@ -30,6 +30,11 @@ export interface VoiceDictationText {
   final: boolean
 }
 
+export interface VoiceDictationError {
+  sessionId: string
+  message: string
+}
+
 export interface VoiceSpeechAudio {
   speechId: string
   sampleRate: number
@@ -116,6 +121,8 @@ export interface VoiceAPI {
   stopDictation: (sessionId: string) => Promise<void>
   cancelDictation: (sessionId: string) => Promise<void>
   onDictationText: (callback: (event: VoiceDictationText) => void) => () => void
+  /** Speech could not be transcribed; sent once for a dictation. */
+  onDictationError: (callback: (event: VoiceDictationError) => void) => () => void
   speak: (speechId: string, text: string, options?: SpeechOptions) => Promise<VoiceStartResult>
   stopSpeech: (speechId: string) => Promise<void>
   onSpeechAudio: (callback: (event: VoiceSpeechAudio) => void) => () => void

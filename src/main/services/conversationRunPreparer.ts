@@ -123,6 +123,21 @@ export function providerMessage(row: MessageRow): ProviderChatMessage {
 }
 
 /**
+ * History for a model that cannot see images, such as a chat switched to a text-only model after a
+ * screenshot was sent. Providers answer an image they cannot take with an error on every turn, or
+ * ignore it without saying so, so each picture becomes a note.
+ */
+export function withoutHistoryImages(messages: ProviderChatMessage[]): ProviderChatMessage[] {
+  return messages.map((message) => {
+    const count = (message.images?.length ?? 0) + (message.media?.length ?? 0)
+    if (!count) return message
+    const { images: _images, media: _media, ...rest } = message
+    const note = `[${count === 1 ? 'image' : `${count} images`} omitted: this model cannot see images]`
+    return { ...rest, content: `${message.content || ''}${message.content ? '\n' : ''}${note}` }
+  })
+}
+
+/**
  * The model-facing form of a message the user steered into a running run, rebuilt
  * from its `run.steered` payload so later runs see it where it was sent.
  */
@@ -1078,16 +1093,24 @@ export class ConversationRunPreparer {
       ...(priorCompaction ? [compactionContext(priorCompaction.summary)] : [])
     ]
     // The part of a reply the latest summary already replaced is not sent again.
+    // Only the model that takes the first request decides: a text-only planner set as the default
+    // must not strip the pictures a vision chat model is about to be sent.
+    const blind = (input.mode === 'plan' ? planningModel : input.model).supportsVision === false
     const historyRows = durableProviderHistoryByRow(
       this.db,
       input.conversationId,
       projected.filter((row) => row.role !== 'system'),
       executionTarget
-    ).map((entry) =>
-      entry.row.id === priorCompaction?.replyMessageId
-        ? { ...entry, messages: entry.messages.slice(priorCompaction.replyMessagesCovered) }
-        : entry
     )
+      .map((entry) =>
+        entry.row.id === priorCompaction?.replyMessageId
+          ? { ...entry, messages: entry.messages.slice(priorCompaction.replyMessagesCovered) }
+          : entry
+      )
+      // In the rows themselves, so the compaction check still matches what the model was sent.
+      .map((entry) =>
+        blind ? { ...entry, messages: withoutHistoryImages(entry.messages) } : entry
+      )
     const messages: ProviderChatMessage[] = [
       ...promptPrefix,
       ...historyRows.flatMap((entry) => entry.messages)

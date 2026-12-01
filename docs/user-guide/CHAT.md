@@ -145,7 +145,10 @@ of its report.
   100 MB each and four per message. Size is not something to manage: the chat keeps the image as
   you attached it, and each model receives a copy made to fit what it takes, shrunk to its size
   and byte limits and converted when it cannot read the format. When the selected model will get a
-  smaller copy, the image's tooltip says so. HEIC photos are not read yet; export them as JPEG.
+  smaller copy, the image's tooltip says so. When a model takes fewer images than a message
+  holds, the model is told how many were left out. After you switch a chat to a model that cannot
+  see images, earlier pictures are replaced by a note that they were omitted. HEIC photos are not
+  read yet; export them as JPEG.
 - **Files:** drop files on the message box, paste them, or choose them with **+** → **Files**, from
   anywhere on your computer, up to 100 MB each; an image goes as an image when the model can see
   it. Type `@` to search the project's files and folders, from any of the project's folders: a

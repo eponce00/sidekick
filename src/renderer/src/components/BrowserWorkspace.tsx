@@ -301,8 +301,13 @@ export function BrowserWorkspace({
     const stop = window.api.agentRuns.onBrowserAnnotationsChanged((change) => {
       if (change.conversationId !== conversationId) return
       if (change.dictate === true && !dictation) {
-        dictation = startNoteDictation((text, final) =>
-          report({ listening: true, text, final })
+        dictation = startNoteDictation(
+          (text, final) => report({ listening: true, text, final }),
+          (message) => {
+            // The model cannot transcribe, so end the capture rather than leave the microphone open.
+            setError(message)
+            stopListening()
+          }
         ).catch((e: unknown) => {
           dictation = null
           setError(ipcErrorMessage(e))
