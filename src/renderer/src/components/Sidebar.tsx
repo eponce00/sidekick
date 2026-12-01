@@ -69,6 +69,7 @@ import PhoneCompanionPanel from './PhoneCompanionPanel'
 import { usePhoneCompanionStatus } from '../hooks/usePhoneCompanionStatus'
 import ScheduledRunGroupRow from './ScheduledRunGroupRow'
 import { groupScheduledConversations } from '../utils/scheduledRunGroups'
+import { useRefocusAfterMove } from '../hooks/useRefocusAfterMove'
 import { KeyboardMenu } from './KeyboardMenu'
 import { Reveal } from './Reveal'
 import { WrittenTitle } from './WrittenTitle'
@@ -598,33 +599,25 @@ function Sidebar({
     const neighbor = index < 0 ? undefined : list[index + direction]
     return neighbor && !!neighbor.is_pinned === !!item.is_pinned ? neighbor : undefined
   }
+  // The runs of a schedule show as one row, so a neighbor is the next shown row. A group counts
+  // as its first run, where it sits in the list.
   const conversationNeighbor = (
     conversation: Conversation,
     direction: -1 | 1
-  ): Conversation | undefined =>
-    neighborOf(
-      conversation.project_id
-        ? (conversationsByProject.get(conversation.project_id) ?? [])
-        : standaloneConversations,
-      conversation,
-      direction
+  ): Conversation | undefined => {
+    const list = conversation.project_id
+      ? (conversationsByProject.get(conversation.project_id) ?? [])
+      : standaloneConversations
+    const shown = groupScheduledConversations(list, scheduleNames).map((entry) =>
+      entry.kind === 'conversation'
+        ? entry.conversation
+        : (list.find((run) => run.schedule_id === entry.group.scheduleId && !run.is_pinned) ??
+          entry.group.conversations[0])
     )
-
-  // A move can unmount the row's menu button as the list reorders; focus goes back to it. The
-  // request lapses if the move never arrives.
-  const refocusAfterMove = useRef<string | null>(null)
-  const requestRefocus = (key: string): void => {
-    refocusAfterMove.current = key
-    window.setTimeout(() => {
-      if (refocusAfterMove.current === key) refocusAfterMove.current = null
-    }, 3000)
+    return neighborOf(shown, conversation, direction)
   }
-  useEffect(() => {
-    const key = refocusAfterMove.current
-    if (!key || (document.activeElement && document.activeElement !== document.body)) return
-    refocusAfterMove.current = null
-    document.querySelector<HTMLElement>(`[data-actions-trigger="${CSS.escape(key)}"]`)?.focus()
-  }, [conversations, projects])
+
+  const requestRefocus = useRefocusAfterMove(conversations, projects)
 
   const finishDrop = (target: NonNullable<typeof dropTarget>): void => {
     if (!draggingConversationId || !target.allowed) return
@@ -688,8 +681,13 @@ function Sidebar({
   ): React.JSX.Element => {
     const isConversationBusy = busyConversationIds.has(conversation.id)
     const actionsMenuKey = `conversation:${conversation.id}`
-    // The same rows a drag can reorder.
-    const canReorder = view === 'folders' && !filtering && !options.worker && !isConversationBusy
+    // The same rows a drag can reorder. A schedule's runs sit in one group, ordered by run number.
+    const canReorder =
+      view === 'folders' &&
+      !filtering &&
+      !options.worker &&
+      !isConversationBusy &&
+      !(conversation.schedule_id && !conversation.is_pinned)
     const workers = familyWorkers(families, conversation.id)
     const descendants = workers.length ? familyDescendants(families, conversation.id) : []
     const familyCollapsed = workers.length > 0 && isFamilyCollapsed(conversation.id)

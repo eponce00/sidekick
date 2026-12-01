@@ -200,6 +200,41 @@ describe('Sidebar chat section', () => {
     })
   })
 
+  it('moves a chat past a schedule group as one row', async () => {
+    const onMoveConversation = vi.fn()
+    const run = (id: string, number: number): Conversation => ({
+      ...chat(id),
+      schedule_id: 'schedule-1',
+      schedule_run_number: number
+    })
+    // Shown as [schedule group, a, b].
+    await renderSidebar({
+      conversations: [run('run-3', 3), chat('a'), chat('b'), run('run-2', 2)],
+      onMoveConversation
+    })
+    const openMenu = async (name: string): Promise<HTMLElement> => {
+      await click(`button[aria-label="Actions for ${name}"]`)
+      return container.querySelector<HTMLElement>('[role="menu"]')!
+    }
+    const item = (menu: HTMLElement, label: string): HTMLButtonElement =>
+      Array.from(menu.querySelectorAll('button')).find(
+        (button) => button.textContent === label
+      ) as HTMLButtonElement
+
+    let menu = await openMenu('b')
+    expect(item(menu, 'Move down').disabled).toBe(true)
+
+    menu = await openMenu('a')
+    await act(async () => item(menu, 'Move up').click())
+    expect(onMoveConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'a',
+        anchorConversationId: 'run-3',
+        placement: 'before'
+      })
+    )
+  })
+
   it('marks a chat waiting on the user above working, and working above unread', async () => {
     await renderSidebar({
       conversations: [chat('waiting-chat'), chat('working-chat'), chat('unread-chat')],
