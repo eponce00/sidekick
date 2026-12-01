@@ -1010,17 +1010,17 @@ export class SessionService {
       }
       // A chat with something to act on continues instead of reporting, unless the user stopped
       // it or no turn could start; its waiting messages then wait for its next run.
-      const woke =
-        run.phase !== 'interrupted' &&
-        run.phase !== 'cancelled' &&
-        this.shouldWake(conversation.id) &&
-        (await this.wake(conversation.id))
+      const wanted =
+        run.phase !== 'interrupted' && run.phase !== 'cancelled' && this.shouldWake(conversation.id)
+      const woke = wanted && (await this.wake(conversation.id))
       if (!woke && conversation.report_to_conversation_id && run.phase !== 'interrupted') {
+        // A refused wake leaves messages waiting; the report must not read as if they arrived.
+        const notDelivered = wanted ? this.store.undeliveredCount(conversation.id) : 0
         this.store.insertMessage({
           fromConversationId: conversation.id,
           toConversationId: conversation.report_to_conversation_id,
           intent: 'report',
-          body: await this.reportBody(conversation, run)
+          body: await this.reportBody(conversation, run, notDelivered)
         })
         this.userSteppedIn.delete(conversation.id)
         notified.add(conversation.report_to_conversation_id)
@@ -1039,7 +1039,8 @@ export class SessionService {
 
   private async reportBody(
     conversation: ProjectConversation,
-    run: AgentRunSnapshot
+    run: AgentRunSnapshot,
+    notDelivered = 0
   ): Promise<string> {
     const verdict =
       run.phase === 'completed'
@@ -1061,6 +1062,10 @@ export class SessionService {
     const branch = worktree?.set_aside_branch ?? worktree?.branch
     if (branch) facts.push(`Branch ${branch}`)
     if (this.userSteppedIn.has(conversation.id)) facts.push('The user stepped in')
+    if (notDelivered)
+      facts.push(
+        `Not delivered: ${notDelivered} waiting message${notDelivered === 1 ? '' : 's'} to this chat, which could not start another turn`
+      )
     const reply = final?.content?.trim() ?? ''
     return [verdict, await this.reportText(reply), facts.join(' · ')].filter(Boolean).join('\n\n')
   }

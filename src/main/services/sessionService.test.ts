@@ -445,9 +445,9 @@ describe('reports and wakes', () => {
     runtime.finish(runId, 'completed', 'Done.')
     await service.idle()
     expect(runsOf(worker.conversationId)).toHaveLength(1)
-    expect(service.messages(MANAGER).find(({ intent }) => intent === 'report')?.body).toContain(
-      'Done.'
-    )
+    const report = service.messages(MANAGER).find(({ intent }) => intent === 'report')?.body
+    expect(report).toContain('Done.')
+    expect(report).toContain('Not delivered: 1 waiting message')
     expect(
       db
         .prepare("SELECT content FROM messages WHERE conversation_id = ? AND role = 'system'")
