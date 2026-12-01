@@ -10,6 +10,7 @@ import type { ProviderInstance, ProviderInstanceModel } from '../../shared/setti
 import { cancelProviderStreamReader, releaseProviderStreamReader } from './providerStreamReader'
 import { nearestEffort, requestReasoningLevel, type ReasoningLevel } from '../../shared/reasoning'
 import { providerConnectionFailureMessage } from '../../shared/providerErrors'
+import { OLLAMA_DEFAULT_CONTEXT } from '../../shared/providerInstances'
 import { applyProviderModelOverrides, hasReportedMetadata, positiveInteger } from './modelCatalog'
 import { ollamaReasoning } from './reasoningCapabilities'
 
@@ -358,5 +359,8 @@ export async function resolveOllamaContext(
   model: string,
   fetchImpl: FetchImplementation = fetch
 ): Promise<number | undefined> {
-  return contextFromModelInfo((await showOllamaModel(instance, model, fetchImpl))?.model_info)
+  const trained = contextFromModelInfo(
+    (await showOllamaModel(instance, model, fetchImpl))?.model_info
+  )
+  return trained && Math.min(trained, OLLAMA_DEFAULT_CONTEXT)
 }

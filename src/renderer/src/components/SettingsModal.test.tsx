@@ -22,6 +22,9 @@ beforeEach(() => {
       },
       mcp: { listTools: async () => ({ ok: true, tools: [], statuses: [] }) },
       skills: { list: async () => [] },
+      workspace: {
+        getGlobalInstructions: async () => ({ text: '', displayPath: '', maxChars: 32_000 })
+      },
       commandLine: {
         status: async () => ({
           mode: 'development',

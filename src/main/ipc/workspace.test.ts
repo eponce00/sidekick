@@ -311,14 +311,39 @@ describe('workspace file IPC', () => {
 
   it('opens a unique nested file when a message only references its basename', async () => {
     await mkdir(join(workspaceState.root, 'src', 'components'), { recursive: true })
-    const target = join(workspaceState.root, 'src', 'components', 'lightbox.js')
+    const target = join(workspaceState.root, 'src', 'components', 'lightbox.ts')
     await writeFile(target, 'export {}', 'utf8')
     const handler = handlers.get('workspace:openFileReference') as RegisteredHandler
 
-    const result = await handler({ sender: {} }, 'lightbox.js', workspaceState.root)
+    const result = await handler({ sender: {} }, 'lightbox.ts', workspaceState.root)
 
     expect(result).toMatchObject({ ok: true, status: 'opened', path: target })
     expect(openPath).toHaveBeenCalledWith(target)
+  })
+
+  it('opens a document but shows a program file in its folder', async () => {
+    // Each platform's own script that runs when opened; macOS opens a .sh file in an editor.
+    const program = join(
+      workspaceState.root,
+      process.platform === 'win32'
+        ? 'run.cmd'
+        : process.platform === 'darwin'
+          ? 'run.command'
+          : 'run.sh'
+    )
+    const document = join(workspaceState.root, 'notes.txt')
+    await writeFile(program, 'echo', 'utf8')
+    await writeFile(document, 'notes', 'utf8')
+    const openFile = handlers.get('workspace:openFile') as RegisteredHandler
+
+    await openFile({}, document, workspaceState.root)
+    expect(openPath).toHaveBeenCalledWith(document)
+    expect(showItemInFolder).not.toHaveBeenCalled()
+
+    openPath.mockClear()
+    await openFile({}, program, workspaceState.root)
+    expect(openPath).not.toHaveBeenCalled()
+    expect(showItemInFolder).toHaveBeenCalledWith(program)
   })
 
   it('shows a path chooser when a basename matches multiple workspace files', async () => {

@@ -1,5 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, type WebContents } from 'electron'
-import { normalizePermissionMode } from '../../shared/permissions'
+import {
+  normalizePermissionMode,
+  permissionModeWithin,
+  PERMISSION_MODE_LABELS
+} from '../../shared/permissions'
 import type { McpServerConfig } from '../../shared/types'
 import type { PinnedModel } from '../../shared/models'
 import type { ProviderSettings } from '../../shared/settings'
@@ -392,9 +396,9 @@ export async function confirmSensitiveSettingsChange(
   sender: WebContents | null,
   requester?: string
 ): Promise<boolean> {
-  const enablingFullAccess =
-    normalizePermissionMode(previous.commandPermissionMode) !== 'full-access' &&
-    normalizePermissionMode(next.commandPermissionMode) === 'full-access'
+  const previousMode = normalizePermissionMode(previous.commandPermissionMode)
+  const nextMode = normalizePermissionMode(next.commandPermissionMode)
+  const loosenedPermissions = !permissionModeWithin(nextMode, previousMode)
   const mcpServers = mcpServersNeedingApproval(previous, next)
   const mcpChanged = mcpServers.length > 0
   const disablingShellIsolation =
@@ -406,7 +410,7 @@ export async function confirmSensitiveSettingsChange(
     next.computerUseEnabled === true && previous.computerUseEnabled !== true
   const enablingChromeUse = next.chromeUseEnabled === true && previous.chromeUseEnabled !== true
   if (
-    !enablingFullAccess &&
+    !loosenedPermissions &&
     !mcpChanged &&
     !disablingShellIsolation &&
     !officeInterpreterChanged &&
@@ -418,13 +422,15 @@ export async function confirmSensitiveSettingsChange(
   const reasons = [
     requester ? `Requested by ${requester}, not from the Settings window.` : null,
     officeInterpreterChanged
-      ? 'The selected Office Python executable will run trusted bundled read-only helpers with your account permissions in host mode. Only choose an interpreter you trust. No dependencies will be installed.'
+      ? `The selected Office Python executable will run trusted bundled read-only helpers with your account permissions in host mode. Only choose an interpreter you trust. No dependencies will be installed.\n\nExecutable: ${String(next.officeHelperInterpreter)}`
       : null,
     disablingShellIsolation
       ? 'Shell commands will leave container isolation and run directly on this computer with your account permissions.'
       : null,
-    enablingFullAccess
-      ? 'Full access lets in-scope agent operations run without approval prompts.'
+    loosenedPermissions
+      ? nextMode === 'full-access'
+        ? 'Full access lets in-scope agent operations run without approval prompts.'
+        : `Command permissions change to "${PERMISSION_MODE_LABELS[nextMode]}", which asks for less than before.`
       : null,
     enablingComputerUse
       ? 'The agent will be able to ask to operate apps on this computer, each only after you allow it.'

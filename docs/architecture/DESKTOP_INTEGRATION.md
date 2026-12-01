@@ -135,6 +135,18 @@ remain keyboard-visible, and global reduced-motion media queries collapse noness
 Platform terms are localized at the product level: Finder versus File Explorer, and Trash versus
 Recycle Bin.
 
+## Launch environment
+
+An app started from the Dock, Finder or a desktop entry gets a bare `PATH`. On macOS and Linux,
+startup reads the user's login-shell `PATH` once (a login shell with a four-second limit) and puts
+it ahead of the inherited one, so agent commands, MCP servers, language servers and editor
+discovery find Homebrew, nvm and `~/.local/bin` tools. If the shell is missing, slow or failing,
+startup continues and the usual tool folders are appended instead. Windows is unchanged.
+
+The agent's shell drops secret-looking variables but keeps `SSH_AUTH_SOCK`,
+`DBUS_SESSION_BUS_ADDRESS`, `SESSION_MANAGER` and `XDG_SESSION_*`: they are socket and bus
+addresses, and without them git over SSH and keyring credential helpers fail.
+
 ## Release smoke matrix
 
 Automated tests cover menu structure, spellchecker language resolution, native context-menu

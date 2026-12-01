@@ -6,10 +6,12 @@ import {
   FolderGit2,
   FolderPlus,
   Globe,
+  Keyboard,
   Mic,
   Moon,
   PanelLeft,
   RefreshCw,
+  Search,
   Settings,
   Square,
   SquarePen,
@@ -30,10 +32,12 @@ export interface CommandPaletteActions {
   openSchedules: () => void
   openProject: () => void
   openSettings: () => void
+  showShortcuts: () => void
   toggleSidebar: () => void
   toggleBrowserPanel: () => void
   toggleVoice: () => void
   focusComposer: () => void
+  findInChat: () => void
   stopReply: () => void
   toggleTheme: () => void
   checkForUpdates: () => void
@@ -153,6 +157,15 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       keywords: 'focus composer input type write message',
       shortcut: label('focus-composer'),
       run: actions.focusComposer
+    },
+    {
+      id: 'action:find-in-chat',
+      group: 'actions',
+      title: 'Find in chat',
+      icon: Search,
+      keywords: 'search text messages page',
+      shortcut: label('find-in-chat'),
+      run: actions.findInChat
     }
   ]
   if (context.replyRunning) {
@@ -213,6 +226,15 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       shortcut: label('next-conversation'),
       disabled: context.sidebarOrder.length < 2,
       run: actions.nextConversation
+    },
+    {
+      id: 'action:show-shortcuts',
+      group: 'actions',
+      title: 'Keyboard shortcuts',
+      icon: Keyboard,
+      keywords: 'keys hotkeys cheat sheet help',
+      shortcut: label('show-shortcuts'),
+      run: actions.showShortcuts
     },
     {
       id: 'action:check-for-updates',

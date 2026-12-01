@@ -92,6 +92,8 @@ describe('MessageItem', () => {
       }
     })
 
+    // The slim notice styling hangs off these classes, so they must stay separate tokens.
+    expect(container.querySelector('.message.message-system.message-notice')).not.toBeNull()
     const notice = container.querySelector('.message-notice-success [role="status"]')!
     // The objective is the message above; the notice does not say it again.
     expect(notice.querySelector('strong')?.textContent).toBe('Goal complete')

@@ -373,15 +373,20 @@ export class ScheduleStore {
           input.agentRunId ?? null,
           now
         )
+      // The last started run stays however many skipped ones follow it: overlap checks and
+      // continuing its chat rely on it.
       this.db
         .prepare(
           `DELETE FROM schedule_runs
            WHERE schedule_id = ? AND id NOT IN (
              SELECT id FROM schedule_runs WHERE schedule_id = ?
              ORDER BY created_at DESC, rowid DESC LIMIT ?
+           ) AND id IS NOT (
+             SELECT id FROM schedule_runs WHERE schedule_id = ? AND outcome = 'started'
+             ORDER BY created_at DESC, rowid DESC LIMIT 1
            )`
         )
-        .run(input.scheduleId, input.scheduleId, RUN_HISTORY_LIMIT)
+        .run(input.scheduleId, input.scheduleId, RUN_HISTORY_LIMIT, input.scheduleId)
     })()
     return this.getRun(id)!
   }

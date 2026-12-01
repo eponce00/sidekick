@@ -22,6 +22,8 @@ import { useConversationActions } from '../hooks/useConversationActions'
 import { loadTerminalSessions } from '../utils/terminalSessionStore'
 import { useConversationGoal } from '../hooks/useConversationGoal'
 import { MessageItem } from './MessageItem'
+import { ChatFindBar } from './ChatFindBar'
+import { CHAT_FIND_EVENT } from '../utils/composerControls'
 import { RenderErrorBoundary } from './RenderErrorBoundary'
 import { CommandConversationContext } from './commandConversation'
 import { memberName, memberState, useSessionFamily } from '../hooks/useSessionFamily'
@@ -113,6 +115,8 @@ import { flyIntoComposer } from '../utils/flyIntoComposer'
 import { dissolveMessages, easeInReply, liftSendArrow, riseIntoChat } from '../utils/messageMotion'
 
 export type { PinnedModel }
+
+const RESPONSE_COMPLETE_MESSAGE = 'Response complete. Ready for your next message.'
 
 interface ChatPanelProps {
   pinnedModels: PinnedModel[]
@@ -282,6 +286,10 @@ function ChatPanel({
   // Where the chat works. A project chat chooses before its first message; afterwards a run that
   // would join a folder another agent is writing in asks first.
   const [workIn, setWorkIn] = useState<WorkInChoice>(storedWorkInChoice)
+  // Said once to screen readers when a reply starts and ends; streamed text is never put here.
+  const [runAnnouncement, setRunAnnouncement] = useState('')
+  const openConversationIdRef = useRef(conversationId)
+  openConversationIdRef.current = conversationId
   // A folder without Git keeps the remembered choice but works in the folder.
   const [worktreesAvailable, setWorktreesAvailable] = useState(true)
   const [worktreeBase, setWorktreeBase] = useState('')
@@ -406,6 +414,23 @@ function ChatPanel({
   const [goalArmed, setGoalArmed] = useState(false)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [finding, setFinding] = useState(false)
+  const [findFocusSignal, setFindFocusSignal] = useState(0)
+  const closeFind = useCallback((): void => {
+    // Back to the message box when the bar had the keyboard; a hidden chat's bar just goes.
+    if (panelRef.current?.contains(document.activeElement)) inputRef.current?.focus()
+    setFinding(false)
+  }, [])
+  useEffect(() => {
+    const panel = panelRef.current
+    const open = (): void => {
+      setFinding(true)
+      setFindFocusSignal((signal) => signal + 1)
+    }
+    panel?.addEventListener(CHAT_FIND_EVENT, open)
+    return () => panel?.removeEventListener(CHAT_FIND_EVENT, open)
+  }, [])
   // The message box's contents while a message is being edited in it, put back on Cancel.
   const sentAtRef = useRef(0)
   const riseMessageIdRef = useRef<string | null>(null)
@@ -1037,6 +1062,12 @@ function ChatPanel({
     let leftRunningReply = false
     const shareFolder = shareNextRunRef.current
     shareNextRunRef.current = false
+    // A chat the person has left has nothing to announce; a new chat has no id yet.
+    const announceRun = (text: string): void => {
+      const open = openConversationIdRef.current
+      setRunAnnouncement(open && open !== activeConversationId ? '' : text)
+    }
+    announceRun('SideKick is working.')
     try {
       const finalPhase = await startRun({
         id: crypto.randomUUID(),
@@ -1129,10 +1160,10 @@ function ChatPanel({
         }, 50)
       } else if (completed && !failed && !leftRunningReply) {
         // A failed run is announced by the attention alert, which says what went wrong.
-        onResponseComplete?.(
-          activeConversationId,
-          'Response complete. Ready for your next message.'
-        )
+        announceRun(RESPONSE_COMPLETE_MESSAGE)
+        onResponseComplete?.(activeConversationId, RESPONSE_COMPLETE_MESSAGE)
+      } else {
+        announceRun('')
       }
     }
   }
@@ -1793,7 +1824,8 @@ function ChatPanel({
     () => buildPromptHistoryEntries(messagesRef.current),
     [messagesRef]
   )
-  const virtualizeMessages = visibleMessages.length >= 40
+  // Off-screen messages are not in the page, so find needs every one of them drawn.
+  const virtualizeMessages = visibleMessages.length >= 40 && !finding
   const messageVirtualizer = useVirtualizer({
     count: visibleMessages.length,
     getScrollElement: () => messagesContainerRef.current,
@@ -1908,7 +1940,17 @@ function ChatPanel({
   const canChooseWorkspace =
     (Boolean(conversationId) || !projectId) && messagesLoaded && messages.length === 0 && !isLoading
   const panel = (
-    <div className="chat-panel">
+    <div className="chat-panel" ref={panelRef}>
+      {finding && (
+        <ChatFindBar
+          containerRef={messagesContainerRef}
+          focusSignal={findFocusSignal}
+          onClose={closeFind}
+        />
+      )}
+      <div className="chat-announcement" role="status" aria-live="polite">
+        {runAnnouncement}
+      </div>
       {familyRole === 'worker' && familySelf && chatFamily && (
         <div className="worker-top">
           <WorkerChatHeader

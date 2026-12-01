@@ -21,6 +21,7 @@ import { AppMenuHost } from './components/AppMenuHost'
 import { useManagedWorktrees } from './hooks/useManagedWorktrees'
 import { useChatFolder } from './hooks/useChatFolder'
 import CommandPalette from './components/CommandPalette'
+import { ShortcutsDialog } from './components/ShortcutsDialog'
 import type { TodoItem } from '../../shared/types'
 import type { MoveConversationInput, MoveProjectInput } from '../../shared/projects'
 import type { ManagedWorktreeSummary } from '../../shared/worktrees'
@@ -65,7 +66,7 @@ import { attentionNotificationBody, shouldNotifyAttention } from './utils/conver
 import type { ConversationAttentionAlert } from '../../shared/conversationAttention'
 import { conversationJumpIndex, matchesShortcut } from '../../shared/keyboardShortcuts'
 import { buildCommandPaletteItems, latestProjectConversationId } from './utils/commandPaletteItems'
-import { focusComposer, stopRunningReply } from './utils/composerControls'
+import { focusComposer, openChatFind, stopRunningReply } from './utils/composerControls'
 import { adjacentConversationId } from './utils/sidebarConversationOrder'
 import { useVoiceState } from './hooks/useVoice'
 import { toggleDictation, useDictating } from './services/voice/dictationControl'
@@ -235,6 +236,7 @@ function App(): React.JSX.Element {
   )
   const [isCompactActivityOpen, setIsCompactActivityOpen] = useState(false)
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false)
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false)
   // Reported by the sidebar and the activity panel, for keyboard navigation and the command
   // palette. They change only when what those show changes.
   const [sidebarOrder, setSidebarOrder] = useState<string[]>([])
@@ -1002,6 +1004,8 @@ function App(): React.JSX.Element {
         void handleNewConversation(null)
       } else if (command === 'open-project') {
         void handleOpenProject(false)
+      } else if (command === 'show-shortcuts') {
+        setIsShortcutsOpen(true)
       }
     }
   })
@@ -1059,6 +1063,12 @@ function App(): React.JSX.Element {
         } else if (matchesShortcut(event, 'focus-composer', platform)) {
           event.preventDefault()
           focusComposer()
+        } else if (
+          matchesShortcut(event, 'find-in-chat', platform) &&
+          // The browser panel's toolbar has its own find.
+          !(event.target instanceof Element && event.target.closest('.browser-workspace'))
+        ) {
+          if (openChatFind()) event.preventDefault()
         }
       }
     }
@@ -1195,11 +1205,13 @@ function App(): React.JSX.Element {
           openSchedules: () => setIsSchedulesOpen(true),
           openProject: () => void handleOpenProject(false),
           openSettings,
+          showShortcuts: () => setIsShortcutsOpen(true),
           toggleSidebar,
           toggleBrowserPanel,
           toggleVoice: () => void toggleDictation(),
           // The palette closes and hands focus back after this runs, so the box is focused after.
           focusComposer: () => window.requestAnimationFrame(focusComposer),
+          findInChat: () => window.requestAnimationFrame(openChatFind),
           stopReply: stopRunningReply,
           toggleTheme: () =>
             switchThemeFrom(document.querySelector('.theme-toggle-button'), () =>
@@ -1763,6 +1775,12 @@ function App(): React.JSX.Element {
         isOpen={isCommandPaletteOpen}
         items={commandPaletteItems}
         onClose={() => setIsCommandPaletteOpen(false)}
+      />
+
+      <ShortcutsDialog
+        isOpen={isShortcutsOpen}
+        platform={platform}
+        onClose={() => setIsShortcutsOpen(false)}
       />
 
       {isSettingsOpen && (

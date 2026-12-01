@@ -295,7 +295,8 @@ lost.
 ## Keyboard
 
 **Ctrl+K** (**⌘K** on macOS) opens the command palette: search conversations, projects, and actions,
-each shown with its shortcut.
+each shown with its shortcut. **Ctrl+/** (**⌘/**), the Help menu's **Keyboard Shortcuts…**, and the
+palette's **Keyboard shortcuts** open a sheet listing every shortcut below with this platform's keys.
 
 | Keys (macOS: ⌘ for Ctrl)   | Action                                         |
 | -------------------------- | ---------------------------------------------- |
@@ -303,10 +304,12 @@ each shown with its shortcut.
 | Ctrl+N                     | New chat                                       |
 | Ctrl+O                     | Open a project folder                          |
 | Ctrl+,                     | Settings                                       |
+| Ctrl+/                     | Keyboard shortcuts                             |
 | Ctrl+1 … Ctrl+9            | Go to a conversation by its place in the list  |
 | Ctrl+Shift+[ / ]           | Previous or next conversation                  |
 | Ctrl+B                     | Show or hide the sidebar                       |
 | Ctrl+L                     | Go to the message box                          |
+| Ctrl+F                     | Find in the open chat                          |
 | Ctrl+Space (macOS: ⌥Space) | Turn [voice](VOICE.md) on or off               |
 | Ctrl+Shift+V               | Paste long text inline instead of attaching it |
 | Enter / Shift+Enter        | Send / new line                                |
@@ -316,3 +319,8 @@ each shown with its shortcut.
 
 The text-size shortcuts and **Settings → Appearance → Text size** are one setting. Each step sizes
 the whole window, text and interface together, through 80, 90, 100, 110, 120, 135, and 150%.
+
+**Ctrl+F** (**⌘F** on macOS), or **Find in chat** in the command palette, opens a small find bar over
+the open chat. Typing marks every match in the messages and shows which one you are on ("2 of 9");
+Enter and Shift+Enter move to the next and previous match, scrolling to it, and Esc closes the bar
+and clears the marks. In the terminal panel and the browser panel, Ctrl+F stays with them.
