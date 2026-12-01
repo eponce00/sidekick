@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import { Folder, FolderPlus, Star, X } from 'lucide-react'
 import type { Project } from '../../../shared/projects'
 import { useModalDialog } from '../hooks/useModalDialog'
@@ -99,12 +100,7 @@ export function EditProjectDialog({
       onSaved(saved)
       onClose()
     } catch (cause) {
-      setError(
-        (cause instanceof Error ? cause.message : String(cause)).replace(
-          /^Error invoking remote method '[^']+': (?:Error: )?/,
-          ''
-        )
-      )
+      setError(ipcErrorMessage(cause))
     } finally {
       setSaving(false)
     }

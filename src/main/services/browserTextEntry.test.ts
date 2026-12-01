@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { enterBrowserText, type BrowserTextEntryDriver } from './browserTextEntry'
+import {
+  enterBrowserText,
+  parseBrowserKeyChord,
+  type BrowserTextEntryDriver
+} from './browserTextEntry'
 
 function fixture(failAtValidation = 0, verificationError = false) {
   const events: string[] = []
@@ -115,6 +119,16 @@ it('reports value-free insertion acknowledgement without implying page receipt',
     }
   ])
   expect(JSON.stringify(traces)).not.toContain('private-value')
+})
+
+it('turns a Control editing chord into Command on macOS only', () => {
+  expect(parseBrowserKeyChord('Control+A', 'darwin')).toEqual({ keyCode: 'A', modifiers: ['meta'] })
+  expect(parseBrowserKeyChord('Ctrl+Y', 'darwin')).toEqual({
+    keyCode: 'Z',
+    modifiers: ['shift', 'meta']
+  })
+  expect(parseBrowserKeyChord('Control+L', 'darwin').modifiers).toEqual(['control'])
+  expect(parseBrowserKeyChord('Control+A', 'win32').modifiers).toEqual(['control'])
 })
 
 it('preserves the original insertion failure even if diagnostics fail', async () => {

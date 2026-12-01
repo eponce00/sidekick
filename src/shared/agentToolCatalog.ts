@@ -1390,7 +1390,7 @@ const browserHover = definition(
 
 const browserWait = definition(
   'browser_wait',
-  'Wait for text, a selector, a URL fragment, or a short bounded delay. Returns a fresh observation when the condition is met.',
+  'Wait for text, selector or URL part (milliseconds: max wait, default 10000), or just delay. Returns a fresh observation.',
   {
     type: 'object',
     properties: {

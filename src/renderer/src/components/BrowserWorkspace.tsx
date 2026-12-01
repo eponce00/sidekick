@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import {
   ArrowLeft,
   ArrowRight,
@@ -28,6 +29,7 @@ import { BrowserImportDialog, BrowserSuggestions } from './BrowserLibrary'
 import { BrowserMenu, type BrowserMenuCommand } from './BrowserMenu'
 import { browserAddress } from '../../../shared/browserAddress'
 import { DEFAULT_BROWSER_ZOOM } from '../../../shared/browserZoom'
+import { shortcutLabel } from '../../../shared/keyboardShortcuts'
 import { BROWSER_RESPONSIVE_DEVICE } from '../../../shared/browserDevices'
 import { useVoiceState } from '../hooks/useVoice'
 import { startNoteDictation, type NoteDictation } from '../services/voice/noteDictation'
@@ -303,7 +305,7 @@ export function BrowserWorkspace({
           report({ listening: true, text, final })
         ).catch((e: unknown) => {
           dictation = null
-          setError(e instanceof Error ? e.message : String(e))
+          setError(ipcErrorMessage(e))
           report({ listening: false })
           return null
         })
@@ -357,9 +359,7 @@ export function BrowserWorkspace({
       setState(await window.api.agentRuns.browserWorkspace({ conversationId, action, ...extra }))
       await refresh().catch((e) => setLayoutError(String(e)))
     } catch (e) {
-      // The main process's own message, without Electron's prefix.
-      const message = e instanceof Error ? e.message : String(e)
-      setError(message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''))
+      setError(ipcErrorMessage(e))
     } finally {
       setPending(false)
     }
@@ -571,7 +571,7 @@ export function BrowserWorkspace({
               type="button"
               className="browser-workspace-chip"
               aria-label={`Page zoom ${zoomed}%. Reset to 100%`}
-              title={`Zoomed to ${zoomed}%. Click for 100%; Ctrl + and Ctrl − on the page zoom it.`}
+              title={`Zoomed to ${zoomed}%. Click for 100%; ${shortcutLabel('zoom-in', window.api.app.platform)} and ${shortcutLabel('zoom-out', window.api.app.platform)} on the page zoom it.`}
               onClick={() => void act('zoom', { zoomStep: 'reset' })}
             >
               {zoomed < DEFAULT_BROWSER_ZOOM ? (
