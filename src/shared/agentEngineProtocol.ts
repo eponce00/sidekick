@@ -1,5 +1,6 @@
 import type {
   AgentRunEventsResult,
+  CompactConversationResult,
   ResolveAgentInteractionInput,
   StartConversationAgentRunInput,
   SteerConversationRunInput,
@@ -30,6 +31,7 @@ export type AgentEngineCommand =
   | { type: 'goal.clear'; goalId: string }
   | { type: 'run.startConversationInBackground'; input: StartConversationAgentRunInput }
   | { type: 'workspace.occupants'; conversationId: string }
+  | { type: 'conversation.compact'; conversationId: string }
   | { type: 'engine.hasActiveRuns' }
   | { type: 'engine.close' }
 
@@ -49,6 +51,7 @@ export type AgentEngineResult =
   | SteerConversationRunResult
   | WorkspaceOccupant[]
   | { queued: boolean }
+  | CompactConversationResult
 
 export type AgentEngineResponse =
   | {
@@ -91,6 +94,7 @@ export function assertAgentEngineRequest(value: unknown): asserts value is Agent
     'goal.clear',
     'run.startConversationInBackground',
     'workspace.occupants',
+    'conversation.compact',
     'engine.hasActiveRuns',
     'engine.close'
   ])

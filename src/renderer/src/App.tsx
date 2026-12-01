@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { ipcErrorMessage } from './utils/ipcError'
 import { Copy, Minus, Moon, Settings, Square, Sun, X } from 'lucide-react'
 import Sidebar from './components/Sidebar'
 import ChatPanel from './components/ChatPanel'
@@ -875,7 +876,7 @@ function App(): React.JSX.Element {
       setPendingFork(null)
       if (forked.worktree_id) void refreshWorktrees()
     } catch (error) {
-      setForkError(error instanceof Error ? error.message : String(error))
+      setForkError(ipcErrorMessage(error))
     } finally {
       setForkBusy(false)
     }
