@@ -3064,13 +3064,35 @@ body.is-resizing-table {
   font-weight: 600;
 }
 
-.goal-mode-copy > span {
+.goal-mode-copy > span,
+.goal-mode-line > span {
   min-width: 0;
   overflow: hidden;
   color: var(--text-muted);
   font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* With a reason the copy is two lines: the status and objective, then why it stopped. */
+.goal-mode-copy.has-reason {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.goal-mode-copy > .goal-mode-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.goal-mode-copy > .goal-mode-reason {
+  display: -webkit-box;
+  color: var(--text-secondary);
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .goal-mode-actions {

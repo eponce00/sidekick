@@ -94,7 +94,10 @@ describe('AgentPlanService', () => {
       })
     ).toMatchObject({
       accepted: false,
-      errors: ['1 approved plan step(s) are missing from the durable todo list']
+      // The executor is told which step to restore, not only how many are missing.
+      errors: [
+        '1 approved plan step(s) are missing from the durable todo list. Keep a todo with each id and exact title: 1. Update status'
+      ]
     })
 
     db.prepare('UPDATE agent_run_todos SET todo_json = ? WHERE run_id = ?').run(
@@ -130,7 +133,7 @@ describe('AgentPlanService', () => {
     expect(service.afterTerminalTurn()).toEqual({ continue: false })
   })
 
-  it('fails closed when completion reports a failed, inapplicable, or unknown requirement status', () => {
+  it('fails closed when completion reports a failed or unknown requirement status', () => {
     const review = service.prepareReview(contract)
     service.approve(review.revision)
     db.prepare('UPDATE agent_run_todos SET todo_json = ? WHERE run_id = ?').run(
@@ -145,7 +148,7 @@ describe('AgentPlanService', () => {
       'run-1'
     )
 
-    for (const status of ['failed', 'not_applicable', 'definitely'] as const) {
+    for (const status of ['failed', 'definitely'] as const) {
       expect(
         service.complete({
           revision: review.revision,
@@ -155,6 +158,15 @@ describe('AgentPlanService', () => {
       ).toMatchObject({ accepted: false, errors: expect.any(Array) })
     }
     expect(service.get()?.completion).toBeUndefined()
+
+    const notApplicable = (evidence: string): unknown =>
+      service.complete({
+        revision: review.revision,
+        summary: 'One check cannot run here.',
+        requirements: [{ id: 'status-updated', status: 'not_applicable', evidence }]
+      })
+    expect(notApplicable('  ')).toMatchObject({ accepted: false })
+    expect(notApplicable('This project has no test runner.')).toMatchObject({ accepted: true })
   })
 
   it('keeps unfinished Plan and Act runs alive for two bounded reminders', () => {

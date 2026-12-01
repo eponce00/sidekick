@@ -140,7 +140,8 @@ export class ConversationGoalStore {
     return this.changed(goal.id, 'edited')
   }
 
-  pause(id: string, reason = 'Paused by user'): ConversationGoal {
+  /** A pause the user chose needs no reason; every other pause says why on the goal bar. */
+  pause(id: string, reason: string | null = null): ConversationGoal {
     const goal = this.require(id)
     if (goal.status === 'completed' || goal.status === 'cleared') return goal
     this.db
@@ -279,6 +280,20 @@ export class ConversationGoalStore {
     return this.changed(id, status === 'blocked' ? 'blocked' : 'blocker_reported')
   }
 
+  /**
+   * Work done after a blocker report ends that streak: "the same blocker three goal turns in a
+   * row" means no progress between reports, not three reports hours apart.
+   */
+  noteProgress(id: string): void {
+    const { changes } = this.db
+      .prepare(
+        `UPDATE conversation_goals SET blocked_streak = 0, blocked_key = NULL, updated_at = ?
+         WHERE id = ? AND status = 'active' AND blocked_streak > 0`
+      )
+      .run(Date.now(), id)
+    if (changes) this.changed(id, 'blocker_cleared')
+  }
+
   pauseActiveAfterRestart(): ConversationGoal[] {
     const ids = this.db
       .prepare("SELECT id FROM conversation_goals WHERE status = 'active'")
@@ -303,6 +318,33 @@ export class ConversationGoalStore {
     this.publish(goal)
     return goal
   }
+}
+
+const GOAL_IDLE_REPLY_LIMIT = 3
+
+export const GOAL_IDLE_REPLY_PAUSE_REASON = `SideKick stopped after ${GOAL_IDLE_REPLY_LIMIT} replies in a row that did no work. Resume it, or tell the agent what it needs.`
+
+/**
+ * Counts the consecutive goal replies that ran no tool since the one before. A model that only
+ * answers in prose never calls `update_goal`, so without a limit each reply is met by the same
+ * "continue" message forever. Returns true once the goal should stop instead of continuing.
+ * `reset` starts the count over when the user's message joins the run.
+ */
+export function createIdleReplyGuard(): ((toolRounds: number) => boolean) & { reset: () => void } {
+  let idle = 0
+  let lastRounds = 0
+  return Object.assign(
+    (toolRounds: number) => {
+      idle = toolRounds > lastRounds ? 0 : idle + 1
+      lastRounds = toolRounds
+      return idle >= GOAL_IDLE_REPLY_LIMIT
+    },
+    {
+      reset: () => {
+        idle = 0
+      }
+    }
+  )
 }
 
 /**
@@ -348,6 +390,6 @@ export function executeGoalUpdate(
     message:
       blocked.status === 'blocked'
         ? 'Goal blocked after the same impasse was confirmed three consecutive times.'
-        : `Blocker recorded ${blocked.blockedStreak}/3. Keep trying materially different approaches or ask the user for the needed decision.`
+        : `Blocker recorded ${blocked.blockedStreak}/3 in a row; a later turn of real work (not reading or checking) before the next report starts the count again. Keep trying materially different approaches or ask the user for the needed decision.`
   }
 }
