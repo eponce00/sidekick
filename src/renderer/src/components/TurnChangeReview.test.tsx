@@ -84,6 +84,10 @@ describe('TurnChangeReview interactions', () => {
   })
 
   it('turns a comment on selected diff lines into a message attachment', async () => {
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { app: { platform: 'windows' } }
+    })
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)

@@ -51,7 +51,8 @@ Suggestions expire after a week.
   manager's replies. Its task list stays under the latest reply, with each step's chat and state.
   A strip above the composer counts the workers by state and offers **Stop all**.
 - **Chats tab.** The inspector lists every worker with its state, branch, commits ahead and changed
-  files, and buttons to open, message or stop it.
+  files, and buttons to open, message or stop it. A worker that was interrupted also has
+  **Resume**, and one that is not working has **Archive**.
 - **Worker chat.** One line at the top leads back to the manager and shows the worker's name,
   state and branch, with **Stop** while it works; pointing at the way back says where its reports
   go. The brief opens the chat as a card from the manager. The **Details** tab shows the whole
@@ -95,10 +96,12 @@ in a notice, and a worker still sends its report.
 ## Limits
 
 - Four chats, scheduled runs and sub-agents work at once by default; more wait in a queue and show
-  as queued. Change the limit, from 1 to 8, with `sidekick config set maxConcurrentRuns <n>` (see
+  as queued. Change the limit, from 1 to 8, in **Settings → Agent → Permissions → Chats working at
+  once**, or with `sidekick config set maxConcurrentRuns <n>` (see
   [Command line](COMMAND_LINE.md)). A model server on this computer also takes one request at a
   time by default, and a hosted one four.
-- A manager can have eight workers that are not archived.
+- A manager can have eight workers that are not archived. Archiving a worker, from the Chats tab
+  or its menu in the sidebar, frees its slot; putting one back needs a free slot.
 - Workers cannot start chats of their own.
 
 ## After a restart

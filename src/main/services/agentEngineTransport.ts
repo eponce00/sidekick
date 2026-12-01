@@ -71,6 +71,8 @@ export class LocalAgentEngineTransport implements AgentEngineTransport {
         return this.runtime.startConversationInBackground(command.input)
       case 'workspace.occupants':
         return this.runtime.workspaceOccupants(command.conversationId)
+      case 'conversation.compact':
+        return this.runtime.compactConversation(command.conversationId)
       case 'engine.hasActiveRuns':
         return this.runtime.hasActiveRuns()
       case 'engine.close':
