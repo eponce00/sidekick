@@ -694,8 +694,9 @@ one level deep. The user-facing behavior is in
 - **Tools.** `ConversationRunPreparer` asks the sessions tool factory for each conversation run's
   role and capabilities. A manager receives `start_session`, `send_message`, `list_sessions`,
   `stop_session` and `import_attachment`; a worker only the last three. A worker's capabilities never
-  exceed a conversation's ordinary set, and a read-only worker loses every capability that edits or
-  executes. Planning removes the chat tools with every other side effect.
+  exceed a conversation's ordinary set, and a read-only worker loses every capability that edits files, runs
+  programs, operates the desktop or sends web requests; `import_attachment` is offered under
+  `workspace.write`, so it goes with them. Planning removes the chat tools with every other side effect.
 - **Start card.** `start_session` computes the rows first. In full access, and when every project
   is already allowed, it starts at once; otherwise it pauses the run on a durable `question`
   interaction (`intent: 'start_sessions'`) through `AgentRunKernel.requestUserDecision`, and applies

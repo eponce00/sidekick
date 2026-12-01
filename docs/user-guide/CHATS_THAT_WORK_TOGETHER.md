@@ -35,7 +35,7 @@ Where a worker works:
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **New worktree** (default) | Its own managed worktree, starting from the base without a branch of its own, so its edits never mix with other chats' edits. It creates a branch when its work needs one. |
 | **This folder, shared**    | The manager's folder. Choosing it is the decision to share the folder with the other writers.                                                                              |
-| **This folder, read-only** | The manager's folder, without tools that edit files, run commands, or use the browser.                                                                                     |
+| **This folder, read-only** | The manager's folder, without tools that edit files, run commands, use the browser, or act on the desktop.                                                                 |
 
 Worktrees are managed as described in [Projects](PROJECTS.md). For work you did not ask for, the
 agent suggests a chat instead of starting it: a dashed card with **Start** and **Dismiss**.
@@ -76,7 +76,9 @@ Chats in a family can attach text files of up to 1 MB to a message. The receivin
 an attachment into its own project as a new file; it never overwrites an existing one.
 
 If chats keep waking each other, a chat that has been started 20 times in a row by other chats,
-with no message from you in between, pauses with a notice. Send it a message to continue.
+with no message from you in between, pauses with a notice. Send it a message to continue. A chat
+that cannot start a turn for waiting messages, for example because its folder is in use, says so
+in a notice, and a worker still sends its report.
 
 ## Stepping in
 
@@ -85,7 +87,9 @@ with no message from you in between, pauses with a notice. Send it a message to 
 - Approvals and questions from a worker appear in that worker's chat, naming the worker, its
   manager and its worktree. Only you can answer them; a message from another chat cannot approve
   anything.
-- **Stop** a worker from its chat, its row in the Chats tab, or **Stop all** in the manager.
+- **Stop** a worker from its chat, its row in the Chats tab, or **Stop all** in the manager. This
+  works on a worker that waits in the queue too. Messages still waiting for a stopped chat are
+  delivered on its next run; it does not start again on its own.
 - **Detach** a worker from its Details tab or the manager's Chats tab to turn it into an ordinary
   chat that no longer reports. Deleting a manager detaches its workers; it never deletes them.
 
@@ -111,7 +115,7 @@ had not been delivered are kept and delivered on the chat's next reply.
 ## Safety
 
 - A worker gets no tool its manager could not have, and a read-only worker loses every tool that
-  edits or executes. Every worker follows your permission mode. An **Allow for this chat** answer
+  edits, executes, acts on the desktop or sends web requests. Every worker follows your permission mode. An **Allow for this chat** answer
   in the manager does not carry over to its workers.
 - Each worker works in exactly one place: its own worktree, or its project's folders. It cannot
   read the manager's folder or another worker's worktree unless that is its own folder;

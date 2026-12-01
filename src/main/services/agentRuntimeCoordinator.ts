@@ -1365,6 +1365,14 @@ export class AgentRuntimeCoordinator {
     return stopped
   }
 
+  /** Cancels the conversation's runs that are waiting for a slot or being prepared. */
+  stopPreparing(threadId: string): boolean {
+    let stopped = false
+    for (const { identity } of [...this.preparations.values()])
+      if (identity.threadId === threadId) stopped = this.stop(identity.id) || stopped
+    return stopped
+  }
+
   currentGoal(conversationId: string): ConversationGoal | null {
     return this.goals.current(conversationId)
   }

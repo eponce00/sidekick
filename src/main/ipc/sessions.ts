@@ -113,6 +113,7 @@ export function registerSessionHandlers(): void {
         coordinator.queuedRuns().some((run) => run.conversationId === conversationId),
       isPreparing: (conversationId) => coordinator.isPreparing(conversationId),
       stopRun: (runId) => coordinator.stop(runId),
+      stopPreparing: (conversationId) => coordinator.stopPreparing(conversationId),
       steer: (conversationId, steer) => coordinator.steerConversation(conversationId, steer),
       latestRun: (conversationId) => coordinator.store.latest(conversationId),
       run: (runId) => coordinator.store.get(runId)
