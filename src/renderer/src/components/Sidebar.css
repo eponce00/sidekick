@@ -771,7 +771,8 @@
   white-space: nowrap;
 }
 
-.sidebar-pin-indicator {
+.sidebar-pin-indicator,
+.sidebar-mute-indicator {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;

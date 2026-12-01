@@ -835,6 +835,16 @@ function Sidebar({
                       <Pin size={12} aria-hidden="true" />
                     </span>
                   )}
+                  {!!conversation.notifications_muted && (
+                    <span
+                      className="sidebar-mute-indicator"
+                      role="img"
+                      aria-label="Notifications muted"
+                      title="Notifications muted"
+                    >
+                      <BellOff size={12} aria-hidden="true" />
+                    </span>
+                  )}
                 </span>
                 {rollUp && (
                   // Whole items drop off the end when the row is narrow, rather than a cut word.
