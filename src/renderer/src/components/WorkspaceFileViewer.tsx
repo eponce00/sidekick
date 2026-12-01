@@ -22,14 +22,32 @@ type ViewerState =
   | { kind: 'markdown'; content: string; totalLines: number }
   | { kind: 'code'; content: string; language: string | null; totalLines: number }
 
+/** The same file as before keeps its state object, so a refresh does not redo highlighting or scroll. */
+function sameView(a: ViewerState, b: ViewerState): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'image' && b.kind === 'image') return a.dataUrl === b.dataUrl
+  if (a.kind === 'error' && b.kind === 'error') return a.message === b.message
+  return (
+    (a.kind === 'code' || a.kind === 'markdown') &&
+    (b.kind === 'code' || b.kind === 'markdown') &&
+    a.content === b.content &&
+    a.totalLines === b.totalLines
+  )
+}
+
 export function WorkspaceFileViewer({
   request,
+  refreshKey = 0,
   onBack
 }: {
   request: WorkspaceFileViewRequest
+  /** Changes when files on disk changed; the open file is read again and shown in place. */
+  refreshKey?: number
   onBack: () => void
 }): React.JSX.Element {
-  const [state, setState] = useState<ViewerState>({ kind: 'loading' })
+  const [state, setViewState] = useState<ViewerState>({ kind: 'loading' })
+  const setState = (next: ViewerState): void =>
+    setViewState((previous) => (sameView(previous, next) ? previous : next))
   const targetLineRef = useRef<HTMLElement | null>(null)
   const extension = extensionOf(request.filePath)
   const fileName = request.filePath.split(/[\\/]/).pop() ?? request.filePath
@@ -68,7 +86,7 @@ export function WorkspaceFileViewer({
     return () => {
       cancelled = true
     }
-  }, [extension, request.filePath, request.workspaceRoot])
+  }, [extension, refreshKey, request.filePath, request.workspaceRoot])
 
   // Highlight once per content change; the result is an escaped HTML string
   // produced by highlight.js, so it is safe to inject.
@@ -77,9 +95,15 @@ export function WorkspaceFileViewer({
     return highlightLines(state.content, state.language)
   }, [state])
 
+  // Only the first showing of a reference scrolls to its line; a refresh keeps where the reader is.
+  const scrolledTo = useRef<string | null>(null)
   useEffect(() => {
-    targetLineRef.current?.scrollIntoView({ block: 'center' })
-  }, [highlighted, request.line])
+    const target = targetLineRef.current
+    const key = `${request.filePath}:${request.line ?? ''}`
+    if (!target || scrolledTo.current === key) return
+    scrolledTo.current = key
+    target.scrollIntoView({ block: 'center' })
+  }, [highlighted, request.filePath, request.line])
 
   const shownLines =
     state.kind === 'code' || state.kind === 'markdown'

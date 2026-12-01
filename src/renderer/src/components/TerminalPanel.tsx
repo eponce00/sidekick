@@ -157,17 +157,41 @@ function openTerminal(
   }
 }
 
+/** What xterm sends back to a program's question: cursor position, device attributes or status. */
+const TERMINAL_REPORT =
+  // eslint-disable-next-line no-control-regex
+  /^(?:\x1b\[[?>=]?[\d;]*[Rcn]|\x1b\[\??[\d;]*\$y|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\)$/
+/** A question that ends the replayed output: the program may still be waiting for the answer. */
+// eslint-disable-next-line no-control-regex
+const TRAILING_QUERY = /\x1b\[[?>=]?[\d;]*[cn]$/
+
 /**
  * Replays output from the start and then follows it live: what arrives during the replay waits,
- * and nothing is written twice.
+ * and nothing is written twice. Keystrokes go to `onInput`, in order, including any typed while the
+ * replay is parsed. The replies xterm makes to questions found in the replayed history (cursor
+ * position, device attributes) are dropped: the program asked those long ago, and now they would
+ * arrive at it as typed text. A question at the very end gets its answer, as the program may be
+ * waiting for it.
  */
 function followOutput(
   terminal: Terminal,
   subscribe: (listener: (data: string, at: number) => void) => () => void,
-  read: () => Promise<{ offset: number; data: string; truncatedBefore: boolean } | null>
+  read: () => Promise<{ offset: number; data: string; truncatedBefore: boolean } | null>,
+  onInput: (data: string) => void
 ): () => void {
   let offset = 0
   let replayed = false
+  let replaying = true
+  const held: string[] = []
+  const input = terminal.onData((data) => {
+    if (replaying) held.push(data)
+    else onInput(data)
+  })
+  /** Ends the replay: what was typed meanwhile is sent, xterm's own replies are not. */
+  const endReplay = (): void => {
+    replaying = false
+    for (const data of held.splice(0)) if (!TERMINAL_REPORT.test(data)) onInput(data)
+  }
   const pending: Array<{ data: string; at: number }> = []
   const write = (data: string, at: number): void => {
     const end = at + data.length
@@ -179,16 +203,28 @@ function followOutput(
     if (replayed) write(data, at)
     else pending.push({ data, at })
   })
-  void read().then((window_) => {
-    if (window_) {
-      if (window_.truncatedBefore) terminal.write('\x1b[2m[earlier output not kept]\x1b[0m\r\n')
-      terminal.write(window_.data)
-      offset = window_.offset + window_.data.length
-    }
-    replayed = true
-    for (const chunk of pending.splice(0)) write(chunk.data, chunk.at)
-  })
-  return unsubscribe
+  void read()
+    .catch(() => null)
+    .then((window_) => {
+      if (window_) {
+        if (window_.truncatedBefore) terminal.write('\x1b[2m[earlier output not kept]\x1b[0m\r\n')
+        // xterm parses a write later, so replies are held until it reports the replay parsed.
+        const query = TRAILING_QUERY.exec(window_.data)
+        const head = query ? window_.data.slice(0, query.index) : window_.data
+        if (head) terminal.write(head, endReplay)
+        else endReplay()
+        if (query) terminal.write(query[0])
+        offset = window_.offset + window_.data.length
+      } else {
+        endReplay()
+      }
+      replayed = true
+      for (const chunk of pending.splice(0)) write(chunk.data, chunk.at)
+    })
+  return () => {
+    unsubscribe()
+    input.dispose()
+  }
 }
 
 /**
@@ -223,15 +259,14 @@ function CommandTerminal({
     const unsubscribe = followOutput(
       terminal,
       (listener) => subscribeTerminalOutput(session.id, listener),
-      () => window.api.terminal.read(session.id, 0)
+      () => window.api.terminal.read(session.id, 0),
+      (data) => {
+        if (terminal.options.disableStdin) return
+        void window.api.terminal.write(session.id, data)
+      }
     )
-    const input = terminal.onData((data) => {
-      if (terminal.options.disableStdin) return
-      void window.api.terminal.write(session.id, data)
-    })
     return () => {
       unsubscribe()
-      input.dispose()
       dispose()
       terminalRef.current = null
       copyTextRef.current = null
@@ -272,7 +307,10 @@ function ShellTerminal({ terminal: shell }: { terminal: UserTerminalSummary }): 
     const unsubscribe = followOutput(
       terminal,
       (listener) => subscribeUserTerminalOutput(shell.id, listener),
-      () => window.api.userTerminal.read(shell.id, 0)
+      () => window.api.userTerminal.read(shell.id, 0),
+      (data) => {
+        if (!terminal.options.disableStdin) void window.api.userTerminal.write(shell.id, data)
+      }
     )
     const isMac = window.api.app?.platform === 'macos'
     terminal.attachCustomKeyEventHandler((event) => {
@@ -286,9 +324,6 @@ function ShellTerminal({ terminal: shell }: { terminal: UserTerminalSummary }): 
       // Paste is the browser's: xterm then receives it as typed text.
       return key !== 'v'
     })
-    const input = terminal.onData((data) => {
-      if (!terminal.options.disableStdin) void window.api.userTerminal.write(shell.id, data)
-    })
     // The shell lays out its lines for the size it is told, so it follows the view's size.
     const resize = terminal.onResize(({ cols, rows }) => {
       void window.api.userTerminal.resize(shell.id, cols, rows)
@@ -296,7 +331,6 @@ function ShellTerminal({ terminal: shell }: { terminal: UserTerminalSummary }): 
     terminal.focus()
     return () => {
       unsubscribe()
-      input.dispose()
       resize.dispose()
       dispose()
       terminalRef.current = null

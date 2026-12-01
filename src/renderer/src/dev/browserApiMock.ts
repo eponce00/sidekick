@@ -1601,7 +1601,7 @@ export function installBrowserApiMock(): void {
       setPath: async () => ({ success: true }),
       listProjectFiles: async (workspaceRoot) => {
         const folders = previewProjectFolders(workspaceRoot)
-        return { ok: true, folders, files: previewProjectFiles(folders) }
+        return { ok: true, folders, files: previewProjectFiles(folders), truncated: false }
       },
       searchMentions: async (workspaceRoot, query) => ({
         ok: true,

@@ -145,6 +145,23 @@ describe('WorkspaceWatchers', () => {
     expect(watchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps a long-lived watch alive across many drops and tells panels to list again', async () => {
+    const created = captureWatchers()
+    const window = fakeWindow()
+    watchers.subscribe('C:\\project', window)
+
+    // Each watch runs for a while before it drops, so the retry budget is not used up over a session.
+    for (let drop = 0; drop < 7; drop++) {
+      await vi.advanceTimersByTimeAsync(60_000)
+      created[drop].fail(new Error('EPERM'))
+      await vi.advanceTimersByTimeAsync(2_000)
+    }
+
+    expect(watchMock).toHaveBeenCalledTimes(8)
+    // Changes made while a watch was down are never reported, so each re-attach says to look again.
+    expect(window.send).toHaveBeenCalledTimes(7)
+  })
+
   it('stops retrying a folder that never comes back', async () => {
     watchMock.mockImplementation(() => {
       const watcher = fakeWatcher()

@@ -343,14 +343,19 @@ export function registerWorkspaceHandlers(): void {
       const listed = await Promise.all(
         ['', ...folders.map(({ name }) => name)].map((subPath) =>
           workspaceReads
-            .listFiles(workspaceRoot, { subPath })
-            .then((result) => result.files)
-            .catch(() => [] as string[])
+            .listFiles(workspaceRoot, { subPath, maxResults: 2_000 })
+            .catch(() => ({ files: [] as string[], truncated: false }))
         )
       )
-      return { ok: true, folders, files: listed.flat() }
+      return {
+        ok: true,
+        folders,
+        files: listed.flatMap(({ files }) => files),
+        // A folder cut off at the cap shows its late entries as empty folders, so the tree says so.
+        truncated: listed.some(({ truncated }) => truncated)
+      }
     } catch (err) {
-      return { ok: false, error: (err as Error).message, folders: [], files: [] }
+      return { ok: false, error: (err as Error).message, folders: [], files: [], truncated: false }
     }
   })
 
