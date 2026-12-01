@@ -148,6 +148,11 @@ describe('agent web page fetches', () => {
     expect(
       pageFetchFailure('Fetch: gone', page({ error: 'Request failed with status code 404' }))?.error
     ).toMatchObject({ code: 'not_found', retryable: false })
+    // A lookup that fails while the network is down is not a page that is gone.
+    expect(
+      pageFetchFailure('Fetch: offline', page({ error: 'getaddrinfo ENOTFOUND example.com' }))
+        ?.error
+    ).toMatchObject({ code: 'transient', retryable: true })
     expect(
       pageFetchFailure(
         'Fetch: pdf',

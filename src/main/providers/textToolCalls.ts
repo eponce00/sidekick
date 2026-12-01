@@ -9,6 +9,8 @@ const CLOSE = '</tool_call>'
 export interface TextToolCall {
   name: string
   arguments: Record<string, unknown>
+  /** The text the model wrote, kept so a reply that is not turned into a call can show it. */
+  source?: string
 }
 
 function parameterTypes(tools: unknown, name: string): Record<string, unknown> {
@@ -92,19 +94,29 @@ export function suffixPrefixLength(value: string, marker: string): number {
 /**
  * Passes streamed reply text through to `emit`, holding back each `<tool_call>` block until it
  * closes. A block that parses and names an offered tool goes into `calls`; any other is emitted as
- * the text it was, so a reply that quotes the format keeps its example.
+ * the text it was, so a reply that quotes the format keeps its example. Once a call has been taken,
+ * the rest of the reply waits for `finish`, which knows whether the written calls stay as text
+ * (`keepWrittenCalls`, when the stream also made native calls) and so keeps the reply in order.
  */
 export function createTextToolCallRouter(
   tools: unknown,
   emit: (content: string) => void,
   calls: TextToolCall[]
-): { push: (content: string) => void; finish: () => void } {
+): { push: (content: string) => void; finish: (keepWrittenCalls?: boolean) => void } {
   let buffer = ''
   let inCall = false
+  const deferred: Array<{ text: string; call: boolean }> = []
+  const out = (text: string): void => {
+    if (calls.length) deferred.push({ text, call: false })
+    else emit(text)
+  }
   const settle = (body: string, closed: boolean): void => {
+    const source = `${OPEN}${body}${closed ? CLOSE : ''}`
     const call = parseTextToolCall(body, tools)
-    if (call && isOfferedTool(tools, call.name)) calls.push(call)
-    else emit(`${OPEN}${body}${closed ? CLOSE : ''}`)
+    if (call && isOfferedTool(tools, call.name)) {
+      calls.push({ ...call, source })
+      deferred.push({ text: source, call: true })
+    } else out(source)
   }
   const route = (final: boolean): void => {
     while (buffer) {
@@ -125,14 +137,14 @@ export function createTextToolCallRouter(
       }
       const index = buffer.indexOf(OPEN)
       if (index >= 0) {
-        if (index) emit(buffer.slice(0, index))
+        if (index) out(buffer.slice(0, index))
         buffer = buffer.slice(index + OPEN.length)
         inCall = true
         continue
       }
       const retained = final ? 0 : suffixPrefixLength(buffer, OPEN)
       const content = retained ? buffer.slice(0, -retained) : buffer
-      if (content) emit(content)
+      if (content) out(content)
       buffer = retained ? buffer.slice(-retained) : ''
       return
     }
@@ -143,8 +155,10 @@ export function createTextToolCallRouter(
       buffer += content
       route(false)
     },
-    finish() {
+    finish(keepWrittenCalls = false) {
       route(true)
+      for (const piece of deferred) if (keepWrittenCalls || !piece.call) emit(piece.text)
+      deferred.length = 0
     }
   }
 }

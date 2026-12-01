@@ -384,7 +384,7 @@ export async function streamOpenAICompatibleChat(
     }
     signal?.throwIfAborted()
     thinkRouter.finish()
-    writtenCallRouter?.finish()
+    writtenCallRouter?.finish(toolCalls.size > 0)
     signal?.throwIfAborted()
 
     // EOF alone is not a completed generation. Do not promote partial previews
@@ -462,6 +462,9 @@ export async function streamOpenAICompatibleChat(
         finishReason = fallback.data.finishReason || finishReason
       }
     }
+    // As the non-streaming client does, a reply that also made native calls keeps its written ones
+    // as text, in place, so one call never runs twice.
+    const nativeCalls = toolCalls.size > 0
     const next = toolCalls.size ? Math.max(...toolCalls.keys()) + 1 : 0
     const calls = [
       ...[...toolCalls.entries()]
@@ -474,7 +477,7 @@ export async function streamOpenAICompatibleChat(
             arguments: normalizeCompletedToolInput(call.function.arguments).arguments
           }
         })),
-      ...writtenCalls.map((call, offset) => ({
+      ...(nativeCalls ? [] : writtenCalls).map((call, offset) => ({
         id: `call_${Date.now()}_${next + offset}`,
         index: next + offset,
         type: 'function',
