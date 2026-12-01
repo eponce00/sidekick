@@ -65,7 +65,7 @@ import { attentionNotificationBody, shouldNotifyAttention } from './utils/conver
 import type { ConversationAttentionAlert } from '../../shared/conversationAttention'
 import { conversationJumpIndex, matchesShortcut } from '../../shared/keyboardShortcuts'
 import { buildCommandPaletteItems, latestProjectConversationId } from './utils/commandPaletteItems'
-import { focusComposer, stopRunningReply } from './utils/composerControls'
+import { focusComposer, openChatFind, stopRunningReply } from './utils/composerControls'
 import { adjacentConversationId } from './utils/sidebarConversationOrder'
 import { useVoiceState } from './hooks/useVoice'
 import { toggleDictation, useDictating } from './services/voice/dictationControl'
@@ -1059,6 +1059,12 @@ function App(): React.JSX.Element {
         } else if (matchesShortcut(event, 'focus-composer', platform)) {
           event.preventDefault()
           focusComposer()
+        } else if (
+          matchesShortcut(event, 'find-in-chat', platform) &&
+          // The browser panel's toolbar has its own find.
+          !(event.target instanceof Element && event.target.closest('.browser-workspace'))
+        ) {
+          if (openChatFind()) event.preventDefault()
         }
       }
     }
@@ -1200,6 +1206,7 @@ function App(): React.JSX.Element {
           toggleVoice: () => void toggleDictation(),
           // The palette closes and hands focus back after this runs, so the box is focused after.
           focusComposer: () => window.requestAnimationFrame(focusComposer),
+          findInChat: () => window.requestAnimationFrame(openChatFind),
           stopReply: stopRunningReply,
           toggleTheme: () =>
             switchThemeFrom(document.querySelector('.theme-toggle-button'), () =>

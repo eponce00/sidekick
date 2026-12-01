@@ -38,6 +38,7 @@ export type ShortcutId =
   | 'toggle-voice'
   | 'toggle-sidebar'
   | 'focus-composer'
+  | 'find-in-chat'
   | 'stop-reply'
   | 'paste-plain-text'
   | 'send-message'
@@ -129,6 +130,12 @@ export const KEYBOARD_SHORTCUTS: readonly KeyboardShortcut[] = [
     description: 'Go to the message box',
     scope: 'app',
     keys: { mod: true, code: 'KeyL' }
+  },
+  {
+    id: 'find-in-chat',
+    description: 'Find in the open chat',
+    scope: 'app',
+    keys: { mod: true, code: 'KeyF' }
   },
   {
     id: 'stop-reply',

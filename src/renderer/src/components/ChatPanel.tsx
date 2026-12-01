@@ -22,6 +22,8 @@ import { useConversationActions } from '../hooks/useConversationActions'
 import { loadTerminalSessions } from '../utils/terminalSessionStore'
 import { useConversationGoal } from '../hooks/useConversationGoal'
 import { MessageItem } from './MessageItem'
+import { ChatFindBar } from './ChatFindBar'
+import { CHAT_FIND_EVENT } from '../utils/composerControls'
 import { RenderErrorBoundary } from './RenderErrorBoundary'
 import { CommandConversationContext } from './commandConversation'
 import { memberName, memberState, useSessionFamily } from '../hooks/useSessionFamily'
@@ -406,6 +408,23 @@ function ChatPanel({
   const [goalArmed, setGoalArmed] = useState(false)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [finding, setFinding] = useState(false)
+  const [findFocusSignal, setFindFocusSignal] = useState(0)
+  const closeFind = useCallback((): void => {
+    // Back to the message box when the bar had the keyboard; a hidden chat's bar just goes.
+    if (panelRef.current?.contains(document.activeElement)) inputRef.current?.focus()
+    setFinding(false)
+  }, [])
+  useEffect(() => {
+    const panel = panelRef.current
+    const open = (): void => {
+      setFinding(true)
+      setFindFocusSignal((signal) => signal + 1)
+    }
+    panel?.addEventListener(CHAT_FIND_EVENT, open)
+    return () => panel?.removeEventListener(CHAT_FIND_EVENT, open)
+  }, [])
   // The message box's contents while a message is being edited in it, put back on Cancel.
   const sentAtRef = useRef(0)
   const riseMessageIdRef = useRef<string | null>(null)
@@ -1793,7 +1812,8 @@ function ChatPanel({
     () => buildPromptHistoryEntries(messagesRef.current),
     [messagesRef]
   )
-  const virtualizeMessages = visibleMessages.length >= 40
+  // Off-screen messages are not in the page, so find needs every one of them drawn.
+  const virtualizeMessages = visibleMessages.length >= 40 && !finding
   const messageVirtualizer = useVirtualizer({
     count: visibleMessages.length,
     getScrollElement: () => messagesContainerRef.current,
@@ -1908,7 +1928,14 @@ function ChatPanel({
   const canChooseWorkspace =
     (Boolean(conversationId) || !projectId) && messagesLoaded && messages.length === 0 && !isLoading
   const panel = (
-    <div className="chat-panel">
+    <div className="chat-panel" ref={panelRef}>
+      {finding && (
+        <ChatFindBar
+          containerRef={messagesContainerRef}
+          focusSignal={findFocusSignal}
+          onClose={closeFind}
+        />
+      )}
       {familyRole === 'worker' && familySelf && chatFamily && (
         <div className="worker-top">
           <WorkerChatHeader
