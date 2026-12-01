@@ -249,8 +249,14 @@ async function writeManagedExcludes(
  */
 async function writeManagedAttributes(dir: string): Promise<void> {
   const file = join(dir, 'info', 'attributes')
+  const rules = '* -text -eol -filter -ident -working-tree-encoding\n'
+  const current = await fs.readFile(file, 'utf8').catch(() => null)
+  if (current === rules) return
   await fs.mkdir(dirname(file), { recursive: true })
-  await fs.writeFile(file, '* -text -eol -filter -ident -working-tree-encoding\n', 'utf8')
+  await fs.writeFile(file, rules, 'utf8')
+  // Git keeps an unchanged file's stored copy when attributes change, so History made under the old
+  // rules would keep its line-ending-converted copies. Dropping the index hashes every file again.
+  await fs.rm(join(dir, 'index'), { force: true })
 }
 
 /** Where Git's installer puts it on Windows, for all users and then for this one. */
@@ -369,6 +375,7 @@ async function writeWorkspaceTree(workspaceRoot: string): Promise<string> {
       '--literal-pathspecs',
       'rm',
       '--cached',
+      '-f',
       '-q',
       '--ignore-unmatch',
       '--',
