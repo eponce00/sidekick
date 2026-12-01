@@ -291,10 +291,10 @@ describe('AgentRunKernel', () => {
     )
   })
 
-  it('tells the goal about work that succeeded, but not about its own blocker report', async () => {
-    // Work between two reports of one blocker starts its streak over. Three reports with the same
-    // key, hours of work apart, stopped a goal as blocked; the report itself must not count.
-    catalog = { ...catalog, goalEnabled: true }
+  it('tells the goal only about work that changed something, not reads or its own report', async () => {
+    // Work between two reports of one blocker starts its streak over, but a read, a wait or work
+    // in the turn of the report itself is not that: a stuck goal re-reads before each report.
+    catalog = { ...catalog, goalEnabled: true, workspaceRoot: '/workspace' }
     const router = { execute: vi.fn(async () => ({ waitedSeconds: 1 })) }
     const report = {
       id: 'report-1',
@@ -306,6 +306,19 @@ describe('AgentRunKernel', () => {
     const sampler = sequence(
       sampledTurn({
         toolCalls: [waitCall('work-1'), report],
+        usage: { promptTokens: 10, completionTokens: 2, doneReason: 'tool_calls' }
+      }),
+      sampledTurn({
+        toolCalls: [
+          { id: 'build-1', function: { name: 'shell', arguments: { command: 'npm run build' } } },
+          { ...report, id: 'report-2' }
+        ],
+        usage: { promptTokens: 10, completionTokens: 2, doneReason: 'tool_calls' }
+      }),
+      sampledTurn({
+        toolCalls: [
+          { id: 'build-2', function: { name: 'shell', arguments: { command: 'npm run build' } } }
+        ],
         usage: { promptTokens: 10, completionTokens: 2, doneReason: 'tool_calls' }
       }),
       sampledTurn({ content: 'Still blocked.' })
@@ -320,8 +333,40 @@ describe('AgentRunKernel', () => {
       }
     })
 
-    expect(router.execute).toHaveBeenCalledTimes(2)
+    expect(router.execute).toHaveBeenCalledTimes(5)
     expect(onProgress).toHaveBeenCalledTimes(1)
+  })
+
+  it("tells the goal when the user's message joins the run", async () => {
+    const kernel = new AgentRunKernel(
+      store,
+      undefined,
+      sequence(
+        sampledTurn({ toolCalls: [waitCall('wait-1')] }),
+        sampledTurn({ content: 'Using tabs now.' })
+      )
+    )
+    const router = {
+      execute: vi.fn(async () => {
+        kernel.steer('run-1', {
+          id: 'steer-1',
+          message: { role: 'user', content: 'Use tabs.' },
+          payload: { messageId: 'steer-1', content: 'Use tabs.' }
+        })
+        return { ok: true }
+      })
+    }
+    const onUserInput = vi.fn()
+
+    await kernel.start({
+      ...input(router),
+      goalController: {
+        onUserInput,
+        afterTerminalTurn: vi.fn().mockResolvedValue({ continue: false })
+      }
+    })
+
+    expect(onUserInput).toHaveBeenCalledTimes(1)
   })
 
   it('keeps an unverified completion provisional and exposes durable verification state', async () => {

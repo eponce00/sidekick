@@ -295,8 +295,13 @@ export interface StartAgentKernelRunInput extends StartAgentRunInput {
      * turn it needs to answer the completing tool call, but no further tool work.
      */
     isComplete?: () => boolean
-    /** A tool other than `update_goal` succeeded: the goal made progress since any blocker report. */
+    /**
+     * A turn did real work: a call succeeded that is not a read, a todo update or the goal report,
+     * and the turn made no goal report itself. A blocker streak starts over.
+     */
     onProgress?: () => void
+    /** The user's message joined the run, which starts the count of replies that did no work over. */
+    onUserInput?: () => void
     afterTerminalTurn: (input: {
       finalResponse: string
       messages: ProviderChatMessage[]
@@ -1556,6 +1561,7 @@ The user approved this exact plan revision. Act capabilities are now available a
         const steered = this.applySteers(input.id)
         if (steered.length) {
           messages = [...messages, ...steered]
+          input.goalController?.onUserInput?.()
           if (finalContent) separateNextTurn = true
         }
         if (input.beforeModelStep) {
@@ -2136,6 +2142,8 @@ The user approved this exact plan revision. Act capabilities are now available a
 
         let turnSuccessCount = 0
         let turnFailureCount = 0
+        let turnMadeProgress = false
+        let turnReportedGoal = false
         let lastToolMessage: ProviderChatMessage | undefined
         let callStopReason: string | undefined
         let planKeepRequested = false
@@ -2426,7 +2434,10 @@ The user approved this exact plan revision. Act capabilities are now available a
           }
           if (result.status === 'success') {
             turnSuccessCount++
-            if (call.name !== 'update_goal') input.goalController?.onProgress?.()
+            if (call.name === 'update_goal') turnReportedGoal = true
+            else if (entry && entry.risk !== 'read' && call.name !== 'manage_todo_list') {
+              turnMadeProgress = true
+            }
           } else if (result.status === 'error') turnFailureCount++
           if (
             call.name === 'present_plan' &&
@@ -2495,6 +2506,7 @@ The user approved this exact plan revision. Act capabilities are now available a
             toolRounds
           }
         }
+        if (turnMadeProgress && !turnReportedGoal) input.goalController?.onProgress?.()
         const turnGuard = toolRecovery.observeTurn(turnSuccessCount, turnFailureCount)
         if (turnGuard.warning && lastToolMessage) {
           lastToolMessage.content = `${lastToolMessage.content || ''}\n${turnGuard.warning}`

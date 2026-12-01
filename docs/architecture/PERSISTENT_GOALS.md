@@ -46,12 +46,12 @@ clears it, the same real blocker is confirmed repeatedly, or the agent's replies
   further tool calls are refused without executing, and a second refused round ends the run on the
   work already reported. A repeated completion is answered as already done, not as an error.
 - `blocked` is terminal only after the same normalized blocker is reported on three consecutive
-  goal turns. A different blocker, or any successful tool call other than `update_goal` between
-  reports, resets the streak, so a condition that recurs after real work is not taken for an
-  impasse. A specific user decision uses `ask_user` instead of abusing blocked status.
+  goal turns. A different blocker, or a turn between reports with a successful call that is not a
+  read, a todo update or `update_goal`, resets the streak, so a condition that recurs after real
+  work is not taken for an impasse. Reads, waits and work in the turn of the report itself do not. A specific user decision uses `ask_user` instead of abusing blocked status.
 - Three replies in a row that run no tool pause the goal, with that as the reason, instead of
-  continuing it without limit. The count starts over in each run, so resuming or sending a message
-  gives the agent three more.
+  continuing it without limit. The count starts over in each run, and when a message
+  from the user joins the running goal, so resuming or sending a message gives the agent three more.
 
 ## Architecture
 

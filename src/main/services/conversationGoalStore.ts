@@ -328,15 +328,23 @@ export const GOAL_IDLE_REPLY_PAUSE_REASON = `SideKick stopped after ${GOAL_IDLE_
  * Counts the consecutive goal replies that ran no tool since the one before. A model that only
  * answers in prose never calls `update_goal`, so without a limit each reply is met by the same
  * "continue" message forever. Returns true once the goal should stop instead of continuing.
+ * `reset` starts the count over when the user's message joins the run.
  */
-export function createIdleReplyGuard(): (toolRounds: number) => boolean {
+export function createIdleReplyGuard(): ((toolRounds: number) => boolean) & { reset: () => void } {
   let idle = 0
   let lastRounds = 0
-  return (toolRounds) => {
-    idle = toolRounds > lastRounds ? 0 : idle + 1
-    lastRounds = toolRounds
-    return idle >= GOAL_IDLE_REPLY_LIMIT
-  }
+  return Object.assign(
+    (toolRounds: number) => {
+      idle = toolRounds > lastRounds ? 0 : idle + 1
+      lastRounds = toolRounds
+      return idle >= GOAL_IDLE_REPLY_LIMIT
+    },
+    {
+      reset: () => {
+        idle = 0
+      }
+    }
+  )
 }
 
 /**
@@ -382,6 +390,6 @@ export function executeGoalUpdate(
     message:
       blocked.status === 'blocked'
         ? 'Goal blocked after the same impasse was confirmed three consecutive times.'
-        : `Blocker recorded ${blocked.blockedStreak}/3 in a row; any other tool call that succeeds before the next report starts the count again. Keep trying materially different approaches or ask the user for the needed decision.`
+        : `Blocker recorded ${blocked.blockedStreak}/3 in a row; a later turn of real work (not reading or checking) before the next report starts the count again. Keep trying materially different approaches or ask the user for the needed decision.`
   }
 }

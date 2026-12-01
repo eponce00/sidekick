@@ -74,6 +74,14 @@ describe('ConversationGoalStore', () => {
     expect([0, 0, 1, 1, 1, 1].map(idleReply)).toEqual([false, false, false, false, false, true])
   })
 
+  it('starts the idle reply count over when the user sends a message', () => {
+    const idleReply = createIdleReplyGuard()
+
+    expect([idleReply(0), idleReply(0)]).toEqual([false, false])
+    idleReply.reset()
+    expect([idleReply(0), idleReply(0), idleReply(0)]).toEqual([false, false, true])
+  })
+
   it('rejects premature completion and records verification after the plan is done', () => {
     const goal = store.create({ conversationId: 'conversation-1', objective: 'Fix and test' })
     store.updatePlan(goal.id, [

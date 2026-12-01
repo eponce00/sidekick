@@ -1330,6 +1330,7 @@ ${JSON.stringify(approved.contract)}
               },
               isComplete: () => this.goals.get(goal.id)?.status === 'completed',
               onProgress: () => this.goals.noteProgress(goal.id),
+              onUserInput: () => goalRepliedIdle.reset(),
               afterTerminalTurn: async ({ toolRounds }) => {
                 const latest = this.goals.get(goal.id)
                 if (!latest || latest.status !== 'active') return { continue: false }
