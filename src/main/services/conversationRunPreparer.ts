@@ -44,7 +44,12 @@ import type {
   AgentToolRuntimeSession
 } from './agentToolRuntime'
 import type { StartAgentKernelRunInput } from './agentRunKernel'
-import { ConversationGoalStore, executeGoalUpdate } from './conversationGoalStore'
+import {
+  ConversationGoalStore,
+  GOAL_IDLE_REPLY_PAUSE_REASON,
+  createIdleReplyGuard,
+  executeGoalUpdate
+} from './conversationGoalStore'
 import type { ConversationGoal } from '../../shared/conversationGoals'
 import { loadContextUsageByOutputMessage } from './agentRunContextUsage'
 import { AgentPlanService } from './agentPlanService'
@@ -861,6 +866,7 @@ export class ConversationRunPreparer {
       surface === 'conversation' && input.mode !== 'plan'
         ? this.goals.runnable(input.conversationId)
         : null
+    const goalRepliedIdle = createIdleReplyGuard()
     if (goal && input.model.supportsTools === false) {
       throw new Error('Persistent goals require a tool-capable model so completion can be verified')
     }
@@ -1111,9 +1117,17 @@ export class ConversationRunPreparer {
       .map((entry) =>
         blind ? { ...entry, messages: withoutHistoryImages(entry.messages) } : entry
       )
+    // The request this run answers marks where its own work begins, so a summary brings back only
+    // this run's todo list: never one an earlier run wrote, even a run stopped or failed partway.
+    // A message steered in while the run works, or a note SideKick adds, is not marked.
+    const latestUserMessage = [...rows].reverse().find((row) => row.role === 'user') ?? null
     const messages: ProviderChatMessage[] = [
       ...promptPrefix,
-      ...historyRows.flatMap((entry) => entry.messages)
+      ...historyRows.flatMap((entry) =>
+        entry.row.id === latestUserMessage?.id
+          ? entry.messages.map((message) => ({ ...message, startsRun: true }))
+          : entry.messages
+      )
     ]
     if (goal && projected.at(-1)?.role === 'agent') {
       messages.push({ role: 'user', content: goalContinuation(goal) })
@@ -1255,7 +1269,6 @@ export class ConversationRunPreparer {
       systemPrompt,
       ...(revision ? { revision } : {})
     })
-    const latestUserMessage = [...rows].reverse().find((row) => row.role === 'user') ?? null
     return {
       workspaceRoot,
       latestUserMessage,
@@ -1346,9 +1359,15 @@ ${JSON.stringify(approved.contract)}
                 this.goals.addUsage(goal.id, usage.promptTokens, usage.completionTokens)
               },
               isComplete: () => this.goals.get(goal.id)?.status === 'completed',
-              afterTerminalTurn: async () => {
+              onProgress: () => this.goals.noteProgress(goal.id),
+              onUserInput: () => goalRepliedIdle.reset(),
+              afterTerminalTurn: async ({ toolRounds }) => {
                 const latest = this.goals.get(goal.id)
                 if (!latest || latest.status !== 'active') return { continue: false }
+                if (goalRepliedIdle(toolRounds)) {
+                  this.goals.pause(goal.id, GOAL_IDLE_REPLY_PAUSE_REASON)
+                  return { continue: false }
+                }
                 const continued = this.goals.continue(goal.id)
                 return { continue: true, prompt: goalContinuation(continued) }
               }

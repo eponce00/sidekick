@@ -24,6 +24,10 @@ The planner presents one recommended contract in the chat. The user can:
 - request changes and keep planning; or
 - keep the plan without changing project files.
 
+The review card lists the contract's requirements, its steps with the files each names, its
+verification checks with their commands, and its risks. Stopping the run while a plan or a switch
+to Plan mode awaits review cancels that review, and the card says so.
+
 ## Contract
 
 `AgentPlanContract` is structured and revisioned. It contains:
@@ -37,7 +41,8 @@ The revision is derived from the normalized contract. Approval binds that exact 
 run and seeds the existing durable todo list from its steps. The executor cannot complete the plan
 until every seeded todo is complete and `complete_plan` supplies evidence for every requirement
 against the current revision. This is intentionally strict for substantive work while allowing a
-check to be marked not applicable with an explanation.
+requirement to be reported not applicable, with evidence saying why. A refused completion names,
+by id and title, each approved step the todo list no longer matches.
 
 ## Enforcement boundary
 

@@ -202,10 +202,10 @@ export class AgentPlanService {
     const results = new Map(completion.requirements.map((item) => [item.id, item]))
     for (const requirement of record.contract.requirements) {
       const result = results.get(requirement.id)
+      // Passed and not_applicable, the only statuses normalization lets through, both close a
+      // requirement; either needs evidence saying why.
       if (!result) errors.push(`Missing completion evidence for ${requirement.id}`)
-      else if (result.status !== 'passed') {
-        errors.push(`Approved requirement ${requirement.id} did not pass`)
-      } else if (!result.evidence.trim())
+      else if (!result.evidence.trim())
         errors.push(`Completion evidence is empty for ${requirement.id}`)
     }
     for (const result of completion.requirements) {
@@ -217,13 +217,14 @@ export class AgentPlanService {
       .prepare('SELECT todo_json FROM agent_run_todos WHERE run_id = ?')
       .get(this.runId) as { todo_json: string } | undefined
     const todos = parseJson<TodoItem[]>(todoRow?.todo_json ?? null) ?? []
-    const missingPlanSteps = record.contract.steps.filter(
-      (step, index) =>
-        !todos.some((todo) => todo.id === index + 1 && todo.title.trim() === step.title.trim())
+    const missingPlanSteps = record.contract.steps.flatMap((step, index) =>
+      todos.some((todo) => todo.id === index + 1 && todo.title.trim() === step.title.trim())
+        ? []
+        : [`${index + 1}. ${step.title}`]
     )
     if (missingPlanSteps.length) {
       errors.push(
-        `${missingPlanSteps.length} approved plan step(s) are missing from the durable todo list`
+        `${missingPlanSteps.length} approved plan step(s) are missing from the durable todo list. Keep a todo with each id and exact title: ${missingPlanSteps.join('; ')}`
       )
     }
     const unfinished = todos.filter((todo) => todo.status !== 'completed')

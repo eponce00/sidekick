@@ -81,7 +81,7 @@ export function toOllamaMessages(messages: ProviderChatMessage[]): Array<Record<
   for (const message of messages) {
     if (message.role !== 'tool') flushToolImages()
     const images = messageImages(message)
-    const { images: _legacyImages, media: _media, ...base } = message
+    const { images: _legacyImages, media: _media, startsRun: _startsRun, ...base } = message
     if (message.role === 'tool') {
       converted.push(base)
       pendingToolImages.push(

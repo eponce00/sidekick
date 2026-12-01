@@ -1,7 +1,11 @@
 import Database from 'better-sqlite3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDatabaseSchema } from '../bootstrap/database'
-import { ConversationGoalStore, executeGoalUpdate } from './conversationGoalStore'
+import {
+  ConversationGoalStore,
+  createIdleReplyGuard,
+  executeGoalUpdate
+} from './conversationGoalStore'
 import type { ConversationGoal } from '../../shared/conversationGoals'
 
 describe('ConversationGoalStore', () => {
@@ -48,6 +52,34 @@ describe('ConversationGoalStore', () => {
     expect(
       store.reportBlocked(goal.id, 'different-blocker', 'Network is unavailable')
     ).toMatchObject({ status: 'blocked', blockedStreak: 3 })
+  })
+
+  it('starts the blocker streak over once work happens between reports', () => {
+    const goal = store.create({ conversationId: 'conversation-1', objective: 'Ship it' })
+
+    store.reportBlocked(goal.id, 'tests-failing', 'The tests fail')
+    store.reportBlocked(goal.id, 'tests-failing', 'The tests fail')
+    store.noteProgress(goal.id)
+    expect(store.reportBlocked(goal.id, 'tests-failing', 'The tests fail')).toMatchObject({
+      status: 'active',
+      blockedStreak: 1
+    })
+  })
+
+  it('stops a goal whose replies keep doing no work', () => {
+    // A model that only answered in prose was told to continue after every reply, forever.
+    const idleReply = createIdleReplyGuard()
+
+    // Each call is one reply, given the run's tool rounds so far; a round in between resets.
+    expect([0, 0, 1, 1, 1, 1].map(idleReply)).toEqual([false, false, false, false, false, true])
+  })
+
+  it('starts the idle reply count over when the user sends a message', () => {
+    const idleReply = createIdleReplyGuard()
+
+    expect([idleReply(0), idleReply(0)]).toEqual([false, false])
+    idleReply.reset()
+    expect([idleReply(0), idleReply(0), idleReply(0)]).toEqual([false, false, true])
   })
 
   it('rejects premature completion and records verification after the plan is done', () => {
