@@ -2162,7 +2162,8 @@ class ElectronNativeBrowserRuntime implements NativeBrowserRuntime {
     const surface = new ElectronNativeBrowserSurface(view.webContents, window, false, view)
     const contentsId = view.webContents.id
     this.surfaces.set(contentsId, surface)
-    surface.onDestroyed(() => this.surfaces.delete(contentsId))
+    // Not through the surface's own listeners: close() clears those before the contents go.
+    view.webContents.once('destroyed', () => this.surfaces.delete(contentsId))
     return surface
   }
 
@@ -3209,6 +3210,9 @@ export class NativeBrowserSessionService {
       await this.ensureBaselineHash(session, tab, signal)
       tab.lastPointer = undefined
       tab.certificate = undefined
+      // Notes from earlier actions, or a download between actions, are not about this one.
+      tab.actionNote = undefined
+      tab.blockedDownload = undefined
       let navigationQuiescence: BrowserQuiescenceResult
       if (navigationAction === 'url') {
         navigationQuiescence = await this.navigateUnlocked(session, tab, url!, signal)
@@ -7495,6 +7499,8 @@ export class NativeBrowserSessionService {
       await this.ensureBaselineHash(session, tab, signal)
       const startedAt = this.now()
       tab.lastPointer = undefined
+      tab.actionNote = undefined
+      tab.blockedDownload = undefined
       tab.surface.resizeViewport(viewport)
       const mobile = input.emulation?.mobile === true
       await abortable(
@@ -7547,6 +7553,8 @@ export class NativeBrowserSessionService {
       await this.ensureBaselineHash(session, tab, signal)
       const startedAt = this.now()
       tab.lastPointer = undefined
+      tab.actionNote = undefined
+      tab.blockedDownload = undefined
       await abortable(
         tab.surface.clearAgentViewport
           ? tab.surface.clearAgentViewport()
