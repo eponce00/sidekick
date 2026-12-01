@@ -1,12 +1,18 @@
-import { watch as fsWatch, type FSWatcher } from 'fs'
+import { watch as fsWatch, type FSWatcher, type WatchOptions } from 'fs'
 import { randomUUID } from 'crypto'
 import type { WebContents } from 'electron'
+import { SKIPPED_DIRECTORIES } from './workspaceReadService'
 
 const DEBOUNCE_MS = 400
 const RETRY_BASE_DELAY_MS = 2_000
 const MAX_RETRIES = 5
 /** A watch that ran this long before dropping was healthy, so its failures start counting afresh. */
 const STABLE_MS = 60_000
+
+/** Changes under generated or enormous folders never show in the file tree. */
+function isSkippedPath(relativePath: string): boolean {
+  return relativePath.split(/[\\/]/).some((segment) => SKIPPED_DIRECTORIES.has(segment))
+}
 
 interface Subscription {
   folder: string
@@ -93,9 +99,15 @@ export class WorkspaceWatchers {
   private attach(folder: string, watch: FolderWatch): void {
     try {
       const attachedAt = Date.now()
-      watch.watcher = fsWatch(folder, { recursive: true }, (_eventType, filename) => {
-        const name = filename ? filename.toString() : ''
-        if (name === '.git' || name.startsWith('.git\\') || name.startsWith('.git/')) return
+      // Node's Linux recursive watch walks the tree itself and keeps an inotify watch per
+      // directory, so `ignore` (Node 24, missing from @types/node) keeps it out of node_modules
+      // and the like. Windows and macOS watch natively; the callback drops those events too.
+      const options: WatchOptions & { ignore: (path: string) => boolean } = {
+        recursive: true,
+        ignore: isSkippedPath
+      }
+      watch.watcher = fsWatch(folder, options, (_eventType, filename) => {
+        if (filename && isSkippedPath(filename.toString())) return
         if (watch.debounce) clearTimeout(watch.debounce)
         watch.debounce = setTimeout(() => {
           watch.debounce = null

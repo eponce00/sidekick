@@ -95,8 +95,14 @@ describe('WorkspaceWatchers', () => {
     watchers.subscribe('C:\\project', window)
 
     created[0].change('.git\\index')
+    created[0].change('packages/app/node_modules/left-pad/index.js')
     await vi.advanceTimersByTimeAsync(400)
     expect(window.send).not.toHaveBeenCalled()
+
+    // Linux walks the tree itself, so the same rule must reach it as an `ignore` option.
+    const options = watchMock.mock.calls[0][1] as { ignore: (path: string) => boolean }
+    expect(options.ignore('node_modules')).toBe(true)
+    expect(options.ignore('src/index.ts')).toBe(false)
 
     created[0].change('.gitignore')
     await vi.advanceTimersByTimeAsync(400)

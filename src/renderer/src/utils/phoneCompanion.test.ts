@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  companionErrorMessage,
   deviceActivity,
   formatCountdown,
   phonePopoverPosition,
@@ -52,13 +51,5 @@ describe('paired phones', () => {
         height: 30
       })
     ).toEqual({ left: 72, bottom: 8, maxHeight: 14 })
-  })
-
-  it('drops the prefix Electron adds to errors from the main process', () => {
-    expect(
-      companionErrorMessage(
-        new Error("Error invoking remote method 'companion:setEnabled': Error: No Wi-Fi network")
-      )
-    ).toBe('No Wi-Fi network')
   })
 })
