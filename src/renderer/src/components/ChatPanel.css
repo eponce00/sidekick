@@ -294,6 +294,13 @@
   font-size: var(--text-sm);
 }
 
+.empty-state-connect {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 /* ---- Messages ---- */
 .message {
   max-width: 100%;

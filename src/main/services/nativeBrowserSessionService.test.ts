@@ -1676,6 +1676,74 @@ describe('NativeBrowserSessionService', () => {
     expect(looks.slice(2).every((look) => look.throwOnSideEffect === true)).toBe(true)
   })
 
+  it('asks before Enter or Space presses a button that a click would ask about', async () => {
+    const asked: string[] = []
+    const { service, runtime } = await testService({
+      policy: {
+        beforeStep: async () => undefined,
+        beforeNavigate: async () => undefined,
+        beforePress: async (name) => {
+          asked.push(name)
+        },
+        beforeTyping: () => undefined,
+        mayRunScript: () => true,
+        scriptRefusal: 'Not run',
+        beforeDownload: async () => undefined,
+        beforeUpload: async () => undefined
+      }
+    })
+    const { sessionId } = await service.open({ runId: 'keys', url: 'https://example.com/' })
+    const surface = runtime.surfaces[0]
+    const send = surface.sendDebuggerCommand.bind(surface)
+    let focused: { name: string; submit: string; pressed: string | null; secret: boolean }
+    surface.sendDebuggerCommand = (async (method: string, params?: Record<string, unknown>) => {
+      if (method === 'Runtime.evaluate' && String(params?.expression).includes('activeElement')) {
+        return { result: { objectId: 'focused' } }
+      }
+      if (method === 'Runtime.callFunctionOn' && params?.objectId === 'focused') {
+        return { result: { value: focused } }
+      }
+      return send(method, params)
+    }) as typeof surface.sendDebuggerCommand
+
+    focused = { name: 'Delete account', submit: '', pressed: 'Delete account', secret: false }
+    await service.press({ sessionId, key: 'Enter' })
+    await service.press({ sessionId, key: 'Space' })
+    expect(asked).toEqual(['Delete account', 'Delete account'])
+
+    // In a text field Enter still presses the form's button, and Space is only a space.
+    asked.length = 0
+    focused = { name: 'Email', submit: 'Place order', pressed: null, secret: false }
+    await service.press({ sessionId, key: 'Enter' })
+    await service.press({ sessionId, key: 'Space' })
+    expect(asked).toEqual(['Place order'])
+  })
+
+  it('waits as long as milliseconds says for text, up to a most', async () => {
+    let skew = 0
+    const { service, runtime } = await testService({ now: () => Date.now() + skew })
+    const { sessionId } = await service.open({ runId: 'wait', url: 'https://example.com/' })
+    const surface = runtime.surfaces[0]
+    const run = surface.executeJavaScript.bind(surface)
+    let polls = 0
+    surface.executeJavaScript = (async (source: string) => {
+      if (!source.includes('innerText.includes')) return run(source)
+      polls += 1
+      skew += 5_000
+      return false
+    }) as typeof surface.executeJavaScript
+    const waitFor = async (timeoutMs?: number): Promise<number> => {
+      polls = 0
+      await expect(
+        service.wait({ sessionId, condition: { type: 'text', text: 'Done', timeoutMs } })
+      ).rejects.toThrow('not met')
+      return polls
+    }
+    expect(await waitFor()).toBe(2)
+    expect(await waitFor(12_000)).toBe(3)
+    expect(await waitFor(600_000)).toBe(6)
+  })
+
   it('keeps local-network HTTP closed without a network policy', async () => {
     const { service } = await testService()
     await expect(service.open({ runId: 'no-policy', url: 'http://192.168.1.10/' })).rejects.toThrow(
