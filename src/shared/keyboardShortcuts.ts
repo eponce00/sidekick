@@ -32,6 +32,7 @@ export type ShortcutId =
   | 'new-chat'
   | 'open-project'
   | 'open-settings'
+  | 'show-shortcuts'
   | ConversationJumpId
   | 'previous-conversation'
   | 'next-conversation'
@@ -96,6 +97,13 @@ export const KEYBOARD_SHORTCUTS: readonly KeyboardShortcut[] = [
     description: 'Open settings',
     scope: 'app',
     keys: { mod: true, code: 'Comma' },
+    handledBy: 'menu'
+  },
+  {
+    id: 'show-shortcuts',
+    description: 'Show the keyboard shortcuts',
+    scope: 'app',
+    keys: { mod: true, code: 'Slash' },
     handledBy: 'menu'
   },
   ...jumpShortcuts,
@@ -246,6 +254,7 @@ export function conversationJumpIndex(
 
 const KEY_LABELS: Record<string, string> = {
   Comma: ',',
+  Slash: '/',
   Equal: '=',
   Minus: '-',
   BracketLeft: '[',

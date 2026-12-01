@@ -439,6 +439,17 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+/* The custom instructions box fills its card and grows taller, not wider. */
+.settings-card textarea.settings-instructions-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 120px;
+  margin-block: var(--settings-row-gap);
+  padding-block: 6px;
+  resize: vertical;
+}
+
 .settings-card-content > .field-error {
   display: block;
   padding-block: 10px;

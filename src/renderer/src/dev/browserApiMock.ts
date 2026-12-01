@@ -1548,6 +1548,16 @@ export function installBrowserApiMock(): void {
         sourceDetails: [],
         truncated: false
       }),
+      getGlobalInstructions: async () => ({
+        text: '',
+        displayPath: '~/.sidekick/AGENTS.md',
+        maxChars: 32_000
+      }),
+      setGlobalInstructions: async (text: string) => ({
+        text,
+        displayPath: '~/.sidekick/AGENTS.md',
+        maxChars: 32_000
+      }),
       resolveRulesForPath: async () => ({
         ok: true,
         content: '',

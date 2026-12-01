@@ -315,6 +315,12 @@ interface WorkspaceAPI {
     truncated: boolean
     error?: string
   }>
+  /** The user-wide instructions every chat gets, as the Settings box shows them. */
+  getGlobalInstructions: () => Promise<import('../shared/workspaceInstructions').GlobalInstructions>
+  /** Saves them; blank text removes the file. Rejects text over the size the agent loads. */
+  setGlobalInstructions: (
+    text: string
+  ) => Promise<import('../shared/workspaceInstructions').GlobalInstructions>
   resolveRulesForPath: (
     workspaceRoot: string,
     targetPath: string,

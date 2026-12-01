@@ -328,6 +328,7 @@ async function bootstrapApplication(): Promise<void> {
     'open-settings': () => dispatchAppCommand('open-settings'),
     'new-chat': () => dispatchAppCommand('new-chat'),
     'open-project': () => dispatchAppCommand('open-project'),
+    'show-shortcuts': () => dispatchAppCommand('show-shortcuts'),
     'check-for-updates': () => void appUpdateService?.check(),
     'text-larger': () => stepTextScale(textScaleSetting, 'in'),
     'text-smaller': () => stepTextScale(textScaleSetting, 'out'),

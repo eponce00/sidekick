@@ -6,6 +6,7 @@ import {
   FolderGit2,
   FolderPlus,
   Globe,
+  Keyboard,
   Mic,
   Moon,
   PanelLeft,
@@ -31,6 +32,7 @@ export interface CommandPaletteActions {
   openSchedules: () => void
   openProject: () => void
   openSettings: () => void
+  showShortcuts: () => void
   toggleSidebar: () => void
   toggleBrowserPanel: () => void
   toggleVoice: () => void
@@ -224,6 +226,15 @@ export function buildCommandPaletteItems(context: CommandPaletteContext): Comman
       shortcut: label('next-conversation'),
       disabled: context.sidebarOrder.length < 2,
       run: actions.nextConversation
+    },
+    {
+      id: 'action:show-shortcuts',
+      group: 'actions',
+      title: 'Keyboard shortcuts',
+      icon: Keyboard,
+      keywords: 'keys hotkeys cheat sheet help',
+      shortcut: label('show-shortcuts'),
+      run: actions.showShortcuts
     },
     {
       id: 'action:check-for-updates',
