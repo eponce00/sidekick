@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import {
   CalendarClock,
   ChevronDown,
@@ -115,12 +116,6 @@ const CHAT_MODE_HINTS: Record<ScheduleChatMode, string> = {
     'Each run sees what earlier runs said and did, so it can build on them. Long chats are condensed to fit the model.'
 }
 
-function errorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  // Electron prefixes errors thrown by a main-process handler with the channel name.
-  return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-}
-
 export default function SchedulesDialog({
   isOpen,
   schedules,
@@ -174,7 +169,7 @@ export default function SchedulesDialog({
       await action()
       return true
     } catch (reason) {
-      setError(errorMessage(reason))
+      setError(ipcErrorMessage(reason))
       return false
     }
   }
