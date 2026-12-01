@@ -86,6 +86,7 @@ describe('Sidebar chat families', () => {
       busy?: Set<string>
       unread?: Set<string>
       onOrder?: (ids: string[]) => void
+      onMoveProject?: (input: unknown) => void
       sessionStatuses?: ReadonlyMap<string, SessionStatus>
       projects?: Project[]
     } = {}
@@ -113,7 +114,7 @@ describe('Sidebar chat families', () => {
           onExportConversation={vi.fn()}
           onRenameConversation={vi.fn()}
           onMoveConversation={vi.fn()}
-          onMoveProject={vi.fn()}
+          onMoveProject={props.onMoveProject ?? vi.fn()}
           onRenameProject={vi.fn()}
           onToggleConversationPin={vi.fn()}
           onToggleProjectPin={vi.fn()}
@@ -224,5 +225,29 @@ describe('Sidebar chat families', () => {
     )
     expect(row('cards').querySelector('.conversation-run-indicator')?.className).toContain('queued')
     expect(titles()).not.toContain('old')
+  })
+
+  it('moves a dragged project when it is dropped on a chat row of another project', async () => {
+    const onMoveProject = vi.fn()
+    await render({ onMoveProject })
+    const projectRow = (name: string): HTMLElement =>
+      [...container.querySelectorAll<HTMLElement>('.project-row')].find((item) =>
+        item.textContent?.includes(name)
+      )!
+    const drag = (target: HTMLElement, type: string): void => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'dataTransfer', {
+        value: { effectAllowed: '', setData: vi.fn() }
+      })
+      target.dispatchEvent(event)
+    }
+
+    await act(async () => drag(projectRow('beta'), 'dragstart'))
+    await act(async () => drag(row('Other chat'), 'dragover'))
+    await act(async () => drag(row('Other chat'), 'drop'))
+
+    expect(onMoveProject).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: 'p2', anchorProjectId: 'p1' })
+    )
   })
 })

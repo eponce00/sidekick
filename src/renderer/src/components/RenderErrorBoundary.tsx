@@ -8,7 +8,7 @@ interface RenderErrorBoundaryProps {
   /** Show a window-wide notice with a reload button instead of an inline one. */
   root?: boolean
   /** Try the children again when this changes, so a failed part can recover once its data does. */
-  resetKey?: string
+  resetKey?: unknown
 }
 
 /** Keeps one component that throws while rendering from unmounting the whole window. */

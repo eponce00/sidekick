@@ -380,6 +380,11 @@ function App(): React.JSX.Element {
     setIsSidebarHeldOpen(opening)
     setIsSidebarCollapsed(!opening)
   }
+  // The full panel hides the chat, so the message box is brought back before it takes focus.
+  const showComposer = (): void => {
+    if (panelIsFull) setActivityPanelSize('wide')
+    window.requestAnimationFrame(focusComposer)
+  }
   const toggleActivityPanel = (): void => {
     if (isCompactLayout) {
       setIsCompactActivityOpen((prev) => {
@@ -1058,7 +1063,7 @@ function App(): React.JSX.Element {
           toggleSidebar()
         } else if (matchesShortcut(event, 'focus-composer', platform)) {
           event.preventDefault()
-          focusComposer()
+          showComposer()
         }
       }
     }
@@ -1199,7 +1204,7 @@ function App(): React.JSX.Element {
           toggleBrowserPanel,
           toggleVoice: () => void toggleDictation(),
           // The palette closes and hands focus back after this runs, so the box is focused after.
-          focusComposer: () => window.requestAnimationFrame(focusComposer),
+          focusComposer: showComposer,
           stopReply: stopRunningReply,
           toggleTheme: () =>
             switchThemeFrom(document.querySelector('.theme-toggle-button'), () =>
