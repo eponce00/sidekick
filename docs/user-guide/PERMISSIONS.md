@@ -64,6 +64,10 @@ other conversations, and are recorded in the audit, including the requests they 
 conversation waiting on an approval is marked in the sidebar, counted on the taskbar or dock icon,
 and announced by a notification when SideKick is not in front.
 
+The card for a file edit, write or patch shows the change as a diff against the file as it is now,
+shortened when it is long; a delete shows the file and its size. The exact arguments stay under
+**Review action details**.
+
 ## Stored credentials
 
 A call that uses a [stored credential](CREDENTIALS.md) is a sensitive action: Full access runs it,

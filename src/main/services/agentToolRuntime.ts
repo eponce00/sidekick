@@ -96,6 +96,7 @@ import {
   registerSettingsToolHandlers,
   type AppSettingsToolAccess
 } from './agentSettingsToolHandlers'
+import { fileChangeApprovalPreview } from './agentFileChangePreview'
 import { registerScheduleToolHandlers, type ScheduleToolAccess } from './agentScheduleToolHandlers'
 import { scheduleToolTitle } from '../../shared/scheduleTools'
 import {
@@ -807,12 +808,25 @@ export class AgentToolRuntime {
         'list_background_tasks',
         'cancel_background_task',
         'read_command_output',
-        'send_command_input',
-        ...WORKSPACE_MUTATION_TOOL_NAMES
+        'send_command_input'
       ],
       ({ name, arguments: args, context }) =>
         this.execute(input, readReceipts, sessionState, name, args, context)
     )
+    for (const mutation of WORKSPACE_MUTATION_TOOL_NAMES) {
+      handlers.register(
+        mutation,
+        ({ name, arguments: args, context }) =>
+          this.execute(input, readReceipts, sessionState, name, args, context),
+        {
+          // The card shows the change against the files as they are when it is asked.
+          preview: async (args) =>
+            input.workspaceRoot
+              ? fileChangeApprovalPreview(input.workspaceRoot, mutation, args)
+              : undefined
+        }
+      )
+    }
     if (input.sessions) {
       handlers.register([...SESSION_TOOL_NAMES], ({ name, arguments: args, context }) =>
         this.execute(input, readReceipts, sessionState, name, args, context)

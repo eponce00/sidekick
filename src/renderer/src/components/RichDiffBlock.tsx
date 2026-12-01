@@ -13,7 +13,10 @@ import { CommandCopyButton } from './CommandResultOutput'
 import { DiffCounts } from './DiffCounts'
 import './ToolExecutionCard.css'
 
-function resultDiff(tool: ToolExecution): string {
+/** What the block reads of a tool, so an approval card can show a diff before anything ran. */
+type DiffSource = Pick<ToolExecution, 'status' | 'data' | 'output' | 'changes'>
+
+function resultDiff(tool: DiffSource): string {
   const data =
     tool.data && typeof tool.data === 'object' ? (tool.data as Record<string, unknown>) : null
   return typeof data?.diff === 'string' ? data.diff : tool.output || ''
@@ -83,7 +86,7 @@ export function RichDiffBlock({
   tool,
   onAddComment
 }: {
-  tool: ToolExecution
+  tool: DiffSource
   /** Given, lines can be selected by their number and commented on. */
   onAddComment?: (selection: DiffLineSelection, comment: string) => boolean
 }): React.JSX.Element {
