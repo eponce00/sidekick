@@ -774,7 +774,7 @@ function App(): React.JSX.Element {
 
   const handleDeleteConversation = async (id: string): Promise<void> => {
     if (runningConversationIds.has(id)) return
-    await window.api.conversations.delete(id)
+    if (!(await window.api.conversations.delete(id)).success) return
     deleteComposerDraft(id)
     setConversations((prev) => prev.filter((c) => c.id !== id))
     forgetPanel(id)
@@ -788,11 +788,19 @@ function App(): React.JSX.Element {
   const handleDeleteAllConversations = async (): Promise<void> => {
     if (runningConversationIds.size > 0) return
     try {
+      const kept = new Set<string>()
       for (const conv of conversations) {
-        await window.api.conversations.delete(conv.id)
-        deleteComposerDraft(conv.id)
+        if ((await window.api.conversations.delete(conv.id)).success) deleteComposerDraft(conv.id)
+        else kept.add(conv.id)
       }
-      setConversations([])
+      setConversations((prev) => prev.filter((c) => kept.has(c.id)))
+      if (kept.size > 0) {
+        if (currentConversationId && !kept.has(currentConversationId)) {
+          setCurrentConversationId(null)
+          await window.api.workspace.setPath(null)
+        }
+        return
+      }
       resetPanels()
       setCurrentConversationId(null)
       await window.api.workspace.setPath(null)

@@ -423,8 +423,23 @@ export function registerDatabaseHandlers(): void {
     }
   )
 
-  ipcMain.handle('conversations:delete', async (_, id: string) => {
-    const result = await deleteConversation(db, worktrees, id)
+  ipcMain.handle('conversations:delete', async (event, id: string) => {
+    // SideKick, not the window, asks before a chat's worktree takes uncommitted work with it.
+    const result = await deleteConversation(db, worktrees, id, async (files) => {
+      const { showTrustedDialog } = await import('../services/trustedDialog')
+      const { response } = await showTrustedDialog(BrowserWindow.fromWebContents(event.sender), {
+        type: 'warning',
+        title: 'Delete chat?',
+        message: `Delete this chat and ${files} uncommitted file${files === 1 ? '' : 's'} in its worktree?`,
+        detail: 'The files are lost. Commits on its branch stay in the repository.',
+        buttons: ['Cancel', 'Delete'],
+        cancelId: 0,
+        defaultId: 0,
+        noLink: true
+      })
+      return response === 1
+    })
+    if (result.cancelled) return { success: false, cancelled: true as const }
     refreshSessionStatuses([id])
     return { success: true, ...result }
   })

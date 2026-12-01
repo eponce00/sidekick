@@ -484,6 +484,7 @@ const previewWorktrees: ManagedWorktreeSummary[] = [
       { kind: 'chat', id: 'preview-4', title: 'Polish the conversation cards', running: false }
     ],
     setAsideAt: null,
+    setAsideChangedFiles: 0,
     status: { currentBranch: 'sidekick/card-polish', ahead: 3, changedFiles: 4 }
   },
   {
@@ -507,6 +508,7 @@ const previewWorktrees: ManagedWorktreeSummary[] = [
       }
     ],
     setAsideAt: Date.now() - 70_000_000,
+    setAsideChangedFiles: 0,
     status: null
   },
   ...previewSessionWorktrees
@@ -542,6 +544,7 @@ const previewWorktreesApi: WorktreesAPI = {
       lastUsedAt: Date.now(),
       owners: [{ kind: 'chat', id: conversation.id, title: conversation.title, running: false }],
       setAsideAt: null,
+      setAsideChangedFiles: 0,
       status: { currentBranch: 'sidekick/new-chat-5e1d0a', ahead: 0, changedFiles: 0 }
     }
     previewWorktrees.unshift(worktree)
