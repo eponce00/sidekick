@@ -378,6 +378,7 @@ export function ChatInput({
   const [fileIndex, setFileIndex] = React.useState(0)
   const [mentionResults, setMentionResults] = React.useState<{
     root: string
+    query: string
     paths: string[]
     limited: boolean
   } | null>(null)
@@ -617,8 +618,15 @@ export function ChatInput({
       : null
   const fileMention =
     typedMention && typedMention.start !== dismissedMentionStart ? typedMention : null
-  const mentionFiles =
-    fileMention && mentionResults?.root === workspaceFolder ? mentionResults.paths : []
+  // Results count only for the query they were searched for, so Enter never picks from a list
+  // that belongs to an earlier mention.
+  const currentMentionResults =
+    fileMention &&
+    mentionResults?.root === workspaceFolder &&
+    mentionResults.query === fileMention.query
+      ? mentionResults
+      : null
+  const mentionFiles = currentMentionResults?.paths ?? []
   const mentionQuery = fileMention?.query ?? null
   React.useEffect(() => {
     if (mentionQuery === null || !workspaceFolder) return
@@ -628,7 +636,12 @@ export function ChatInput({
     // folder's paths start with its name.
     void window.api.workspace.searchMentions(workspaceFolder, mentionQuery).then((result) => {
       if (!cancelled && result.ok)
-        setMentionResults({ root: workspaceFolder, paths: result.paths, limited: result.limited })
+        setMentionResults({
+          root: workspaceFolder,
+          query: mentionQuery,
+          paths: result.paths,
+          limited: result.limited
+        })
     })
     return () => {
       cancelled = true
@@ -1050,10 +1063,10 @@ export function ChatInput({
             })}
             {!mentionFiles.length && (
               <div className="composer-command-empty">
-                {mentionResults?.root === workspaceFolder ? 'No matching files' : 'Searching…'}
+                {currentMentionResults ? 'No matching files' : 'Searching…'}
               </div>
             )}
-            {mentionResults?.root === workspaceFolder && mentionResults.limited && (
+            {currentMentionResults?.limited && (
               <div className="composer-command-empty">
                 This project is very large, so only part of it was searched.
               </div>

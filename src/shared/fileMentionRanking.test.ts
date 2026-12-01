@@ -28,4 +28,13 @@ describe('rankFileMentions', () => {
     expect(rankFileMentions(paths, 'utils')[0]).toBe('src/utils/')
     expect(rankFileMentions(paths, 'src/utils/')).toEqual(['src/utils/a.ts', 'src/utils/'])
   })
+
+  it('returns only the best few, in order, however many paths match', () => {
+    const paths = Array.from({ length: 50 }, (_, i) => `dir${49 - i}/file.ts`)
+    expect(rankFileMentions(paths, 'file', 3)).toEqual([
+      'dir0/file.ts',
+      'dir1/file.ts',
+      'dir2/file.ts'
+    ])
+  })
 })

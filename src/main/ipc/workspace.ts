@@ -55,11 +55,17 @@ const workspaceReads = new WorkspaceReadService()
 const MENTION_WALK_LIMIT = 100_000
 const MENTION_WALK_REUSE_MS = 3_000
 type MentionWalk = Promise<{ paths: string[]; limited: boolean }>
-const mentionWalks = new Map<string, { at: number; walk: MentionWalk }>()
+// `finishedAt` is set when the walk ends, so a slow walk is reused while it runs instead of
+// being repeated. An entry is dropped once the reuse window passes, so no project stays in memory.
+const mentionWalks = new Map<string, { finishedAt: number | null; walk: MentionWalk }>()
 
 function walkForMentions(workspaceRoot: string): MentionWalk {
   const reusable = mentionWalks.get(workspaceRoot)
-  if (reusable && Date.now() - reusable.at < MENTION_WALK_REUSE_MS) return reusable.walk
+  if (
+    reusable &&
+    (reusable.finishedAt === null || Date.now() - reusable.finishedAt < MENTION_WALK_REUSE_MS)
+  )
+    return reusable.walk
   const walk = Promise.all(
     ['', ...workspaceFolders(workspaceRoot).map(({ name }) => name)].map((subPath) =>
       workspaceReads
@@ -74,7 +80,15 @@ function walkForMentions(workspaceRoot: string): MentionWalk {
     paths: listed.flatMap(({ files }) => files),
     limited: listed.some(({ truncated }) => truncated)
   }))
-  mentionWalks.set(workspaceRoot, { at: Date.now(), walk })
+  const entry = { finishedAt: null as number | null, walk }
+  mentionWalks.set(workspaceRoot, entry)
+  const expire = (): void => {
+    if (mentionWalks.get(workspaceRoot) === entry) mentionWalks.delete(workspaceRoot)
+  }
+  void walk.then(() => {
+    entry.finishedAt = Date.now()
+    setTimeout(expire, MENTION_WALK_REUSE_MS).unref()
+  }, expire)
   return walk
 }
 

@@ -21,7 +21,8 @@ function isSubsequence(query: string, text: string): boolean {
  */
 export function rankFileMentions(paths: readonly string[], query: string, limit = 8): string[] {
   const needle = query.toLowerCase()
-  const scored: Array<{ path: string; score: number; folder: number }> = []
+  // Only the best `limit` are kept, in order, so a huge project is not sorted whole on each keystroke.
+  const best: Array<{ path: string; score: number; folder: number }> = []
   for (const path of paths) {
     const lowerPath = path.toLowerCase()
     const name = basename(lowerPath)
@@ -36,16 +37,25 @@ export function rankFileMentions(paths: readonly string[], query: string, limit 
             : isSubsequence(needle, lowerPath)
               ? 3
               : -1
-    if (score >= 0) scored.push({ path, score, folder: path.endsWith('/') ? 1 : 0 })
+    if (score < 0) continue
+    const candidate = { path, score, folder: path.endsWith('/') ? 1 : 0 }
+    if (best.length === limit && !isBetter(candidate, best[limit - 1])) continue
+    let at = best.length
+    while (at > 0 && isBetter(candidate, best[at - 1])) at--
+    best.splice(at, 0, candidate)
+    if (best.length > limit) best.pop()
   }
-  return scored
-    .sort(
-      (a, b) =>
-        a.score - b.score ||
-        a.folder - b.folder ||
-        a.path.length - b.path.length ||
-        a.path.localeCompare(b.path)
-    )
-    .slice(0, limit)
-    .map(({ path }) => path)
+  return best.map(({ path }) => path)
+}
+
+function isBetter(
+  a: { path: string; score: number; folder: number },
+  b: { path: string; score: number; folder: number }
+): boolean {
+  return (
+    (a.score - b.score ||
+      a.folder - b.folder ||
+      a.path.length - b.path.length ||
+      (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)) < 0
+  )
 }
