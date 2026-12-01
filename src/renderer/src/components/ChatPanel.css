@@ -5529,18 +5529,16 @@ body.is-resizing-table {
   }
 }
 
-/* Find in chat: a small bar over the top right of the messages. */
+/* Find in chat: a small bar in a strip of its own above the messages, so it never covers the first
+   line or a match scrolled to the top. */
 .chat-find-anchor {
-  position: relative;
-  z-index: 5;
+  display: flex;
   flex: none;
-  height: 0;
+  justify-content: flex-end;
+  padding: var(--space-2) var(--space-4) 0;
 }
 
 .chat-find {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-4);
   display: flex;
   align-items: center;
   gap: 2px;
