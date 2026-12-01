@@ -2,7 +2,7 @@
 
 SideKick goals let a user attach one durable objective to a normal conversation and let the agent
 continue working across model turns until the objective is genuinely complete, the user pauses or
-clears it, or the same real blocker is confirmed repeatedly.
+clears it, the same real blocker is confirmed repeatedly, or the agent's replies stop doing work.
 
 ## Product contract
 
@@ -20,6 +20,8 @@ clears it, or the same real blocker is confirmed repeatedly.
 - While a goal is unfinished, the row shows its status and objective with pause/resume and drop.
   It has no edit control: follow-up messages preempt a running continuation and steer the same
   conversation, so the chat is where a goal is changed.
+- A blocked or paused goal's row also says why: the blocker the agent reported, a failed or
+  stopped run, a restart, or replies that did no work. A pause the user chose has no reason.
 - A completed goal leaves the composer, since the next message is not part of it. Completion is
   reported in the conversation as a one-line success notice. It does not repeat the objective,
   which is the message the goal began with, or the summary the closing reply already gave; the
@@ -44,8 +46,12 @@ clears it, or the same real blocker is confirmed repeatedly.
   further tool calls are refused without executing, and a second refused round ends the run on the
   work already reported. A repeated completion is answered as already done, not as an error.
 - `blocked` is terminal only after the same normalized blocker is reported on three consecutive
-  goal turns. A different blocker resets the streak. A specific user decision uses `ask_user`
-  instead of abusing blocked status.
+  goal turns. A different blocker, or any successful tool call other than `update_goal` between
+  reports, resets the streak, so a condition that recurs after real work is not taken for an
+  impasse. A specific user decision uses `ask_user` instead of abusing blocked status.
+- Three replies in a row that run no tool pause the goal, with that as the reason, instead of
+  continuing it without limit. The count starts over in each run, so resuming or sending a message
+  gives the agent three more.
 
 ## Architecture
 
@@ -73,8 +79,9 @@ separate Tasks navigation surface.
 
 The first goal run begins from the visible objective message. If a terminal model turn does not
 call `update_goal`, the kernel appends a trusted continuation instruction and starts the next model
-turn. Tool calls, compaction, permissions, questions, cancellation, provider retries, and streaming
-therefore retain their normal semantics and one run/event identity.
+turn, unless the goal controller pauses the goal because that was the third reply in a row with no
+tool call. Tool calls, compaction, permissions, questions, cancellation, provider retries, and
+streaming therefore retain their normal semantics and one run/event identity.
 
 A real user follow-up always wins. While the goal is running, SideKick pivots even when the normal
 chat preference is queue, stops the current run, persists the user's message, resumes the same goal,
@@ -83,9 +90,10 @@ avoids racing old and new instructions.
 
 ## Acceptance coverage
 
-- Store tests cover one-goal ownership, persistence, plan-gated completion, repeated blockers, and
-  restart pausing.
-- Kernel tests cover automatic continuation after a terminal text response.
+- Store tests cover one-goal ownership, persistence, plan-gated completion, repeated blockers and
+  the work that ends their streak, the limit on replies that do no work, and restart pausing.
+- Kernel tests cover automatic continuation after a terminal text response and which tool work
+  counts as progress.
 - Catalog tests prove `update_goal` is absent from ordinary runs and present only when explicitly
   enabled by goal preparation.
 - The full release check must continue to cover type safety, lint, all unit/integration suites, and

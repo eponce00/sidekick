@@ -295,6 +295,8 @@ export interface StartAgentKernelRunInput extends StartAgentRunInput {
      * turn it needs to answer the completing tool call, but no further tool work.
      */
     isComplete?: () => boolean
+    /** A tool other than `update_goal` succeeded: the goal made progress since any blocker report. */
+    onProgress?: () => void
     afterTerminalTurn: (input: {
       finalResponse: string
       messages: ProviderChatMessage[]
@@ -2422,8 +2424,10 @@ The user approved this exact plan revision. Act capabilities are now available a
               startedAt
             })
           }
-          if (result.status === 'success') turnSuccessCount++
-          else if (result.status === 'error') turnFailureCount++
+          if (result.status === 'success') {
+            turnSuccessCount++
+            if (call.name !== 'update_goal') input.goalController?.onProgress?.()
+          } else if (result.status === 'error') turnFailureCount++
           if (
             call.name === 'present_plan' &&
             result.data &&

@@ -30,6 +30,10 @@ export function ConversationGoalBar({
         : isRunning
           ? 'Working'
           : 'Ready to continue'
+  // Why it stopped: the agent's blocker, a failed or stopped run, a restart, or replies that did
+  // no work. A pause the user chose has none.
+  const reason =
+    goal.status === 'blocked' || goal.status === 'paused' ? goal.statusReason?.trim() : undefined
   const StatusIcon = goal.status === 'blocked' ? AlertCircle : isRunning ? Loader2 : Target
 
   return (
@@ -40,9 +44,16 @@ export function ConversationGoalBar({
           className={isRunning && goal.status === 'active' ? 'icon-spin' : ''}
         />
       </span>
-      <span className="goal-mode-copy">
-        <strong>{status}</strong>
-        <span title={goal.objective}>{goal.objective}</span>
+      <span className={`goal-mode-copy${reason ? ' has-reason' : ''}`}>
+        <span className="goal-mode-line">
+          <strong>{status}</strong>
+          <span title={goal.objective}>{goal.objective}</span>
+        </span>
+        {reason ? (
+          <span className="goal-mode-reason" title={reason}>
+            {reason}
+          </span>
+        ) : null}
       </span>
       <span className="goal-mode-actions">
         {goal.status === 'active' ? (

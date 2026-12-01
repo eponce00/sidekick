@@ -476,7 +476,10 @@ export default function AgentInteractionCard({
     const verification = Array.isArray(contract?.verification)
       ? (contract.verification as Array<Record<string, unknown>>)
       : []
+    const risks = Array.isArray(contract?.risks) ? contract.risks.map(String) : []
     const resolvedAction = String(interaction.response?.action || '')
+    // Stop while a review waits: nothing was approved, kept or declined.
+    const cancelled = interaction.status === 'cancelled'
     return (
       <div
         className={`agent-interaction agent-interaction-plan agent-interaction-${interaction.status}`}
@@ -518,6 +521,9 @@ export default function AgentInteractionCard({
                     {index + 1}. {String(item.title || '')}
                   </span>
                   <small>{String(item.description || '')}</small>
+                  {Array.isArray(item.files) && item.files.length > 0 && (
+                    <small>Files: {item.files.map(String).join(', ')}</small>
+                  )}
                 </div>
               ))}
             </div>
@@ -527,9 +533,20 @@ export default function AgentInteractionCard({
                 <div key={String(item.id || index)}>
                   <span>{String(item.description || '')}</span>
                   <small>{String(item.expected || '')}</small>
+                  {item.command ? <small>Command: {String(item.command)}</small> : null}
                 </div>
               ))}
             </div>
+            {risks.length > 0 && (
+              <div className="agent-plan-section">
+                <strong>Risks</strong>
+                {risks.map((risk, index) => (
+                  <div key={index}>
+                    <span>{risk}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="agent-plan-models">
               Planned by {String(interaction.request.plannerModel || 'current model')}
               <span aria-hidden="true">→</span>
@@ -592,16 +609,20 @@ export default function AgentInteractionCard({
           </div>
         ) : (
           <div className="agent-interaction-status">
-            {resolvedAction === 'approve' ? <Check size={12} /> : <X size={12} />}
-            {resolvedAction === 'approve'
+            {resolvedAction === 'approve' && !cancelled ? <Check size={12} /> : <X size={12} />}
+            {cancelled
               ? stage === 'entry'
-                ? 'Plan mode approved'
-                : 'Plan approved for implementation'
-              : resolvedAction === 'revise'
-                ? 'Plan revision requested'
-                : stage === 'entry'
-                  ? 'Stayed in Act mode'
-                  : 'Plan kept without implementation'}
+                ? 'Mode switch cancelled'
+                : 'Plan review cancelled'
+              : resolvedAction === 'approve'
+                ? stage === 'entry'
+                  ? 'Plan mode approved'
+                  : 'Plan approved for implementation'
+                : resolvedAction === 'revise'
+                  ? 'Plan revision requested'
+                  : stage === 'entry'
+                    ? 'Stayed in Act mode'
+                    : 'Plan kept without implementation'}
           </div>
         )}
       </div>

@@ -291,6 +291,39 @@ describe('AgentRunKernel', () => {
     )
   })
 
+  it('tells the goal about work that succeeded, but not about its own blocker report', async () => {
+    // Work between two reports of one blocker starts its streak over. Three reports with the same
+    // key, hours of work apart, stopped a goal as blocked; the report itself must not count.
+    catalog = { ...catalog, goalEnabled: true }
+    const router = { execute: vi.fn(async () => ({ waitedSeconds: 1 })) }
+    const report = {
+      id: 'report-1',
+      function: {
+        name: 'update_goal',
+        arguments: { status: 'blocked', summary: 'The tests fail.', blocker_key: 'tests-failing' }
+      }
+    }
+    const sampler = sequence(
+      sampledTurn({
+        toolCalls: [waitCall('work-1'), report],
+        usage: { promptTokens: 10, completionTokens: 2, doneReason: 'tool_calls' }
+      }),
+      sampledTurn({ content: 'Still blocked.' })
+    )
+    const onProgress = vi.fn()
+
+    await new AgentRunKernel(store, undefined, sampler).start({
+      ...input(router),
+      goalController: {
+        onProgress,
+        afterTerminalTurn: vi.fn().mockResolvedValue({ continue: false })
+      }
+    })
+
+    expect(router.execute).toHaveBeenCalledTimes(2)
+    expect(onProgress).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps an unverified completion provisional and exposes durable verification state', async () => {
     const sampler = sequence(
       sampledTurn({ content: 'The change is done.' }),
