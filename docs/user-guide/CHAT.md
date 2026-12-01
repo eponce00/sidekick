@@ -48,6 +48,12 @@
   when SideKick is not in front. A failed reply is announced the same way. See
   [Working in the background](BACKGROUND.md).
 
+## Renaming, pinning and archiving the open chat
+
+Double-click the chat's title in the title bar to rename it (Enter saves, Esc cancels), or open
+the command palette and choose **Rename chat**, **Pin chat** or **Unpin chat**, or **Archive chat**,
+which act on the chat in front of you even when the sidebar is hidden.
+
 ## Questions from the agent
 
 When the agent needs a decision, it asks in the reply, one question at a time, with numbered

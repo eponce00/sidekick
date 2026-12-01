@@ -50,6 +50,7 @@ import { resolveFastModel } from './utils/fastModel'
 import { isPlaceholderConversationTitle } from './utils/chatPanelHelpers'
 import { switchThemeFrom } from './utils/themeTransition'
 import { WrittenTitle } from './components/WrittenTitle'
+import { TitleBarRename } from './components/TitleBarRename'
 import { createWelcomeSuggestions } from './utils/welcomeSuggestions'
 import type { AppCommand } from '../../shared/appCommands'
 import { useConversationTitleBackfill } from './hooks/useConversationTitleBackfill'
@@ -219,6 +220,9 @@ function App(): React.JSX.Element {
   )
   const [isSchedulesOpen, setIsSchedulesOpen] = useState(false)
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null)
+  // The chat whose title the title bar is editing; showing another chat leaves it unedited.
+  const [renamingTitleId, setRenamingTitleId] = useState<string | null>(null)
+  useEffect(() => setRenamingTitleId(null), [currentConversationId])
   const [focusChainTodosByConversation, setFocusChainTodosByConversation] = useState<
     Record<string, TodoItem[]>
   >({})
@@ -1234,6 +1238,24 @@ function App(): React.JSX.Element {
             : {}),
           ...(currentConversation?.project_id
             ? { editProject: () => setEditingProjectId(currentConversation.project_id) }
+            : {}),
+          ...(currentConversation
+            ? {
+                // The palette closes and hands focus back after this runs, so the input opens after.
+                renameChat: () =>
+                  window.requestAnimationFrame(() => setRenamingTitleId(currentConversation.id)),
+                togglePinChat: () =>
+                  void handleToggleConversationPin(
+                    currentConversation.id,
+                    !currentConversation.is_pinned
+                  ),
+                // An archived chat is restored from the sidebar, so it is not archived again.
+                ...(currentConversation.archived_at
+                  ? {}
+                  : {
+                      archiveChat: () => void window.api.sessions.archive(currentConversation.id)
+                    })
+              }
             : {})
         }
       })
@@ -1513,7 +1535,7 @@ function App(): React.JSX.Element {
 
   return (
     <div
-      className={`app platform-${platform}${isWindowFullScreen ? ' window-fullscreen' : ''}${isSettingsOpen ? ' settings-open' : ''}`}
+      className={`app platform-${platform}${isWindowFullScreen ? ' window-fullscreen' : ''}${isSettingsOpen ? ' settings-open' : ''}${renamingTitleId && renamingTitleId === currentConversationId ? ' title-renaming' : ''}`}
     >
       <div className="title-bar">
         <div className="title-bar-left">
@@ -1539,11 +1561,28 @@ function App(): React.JSX.Element {
                     <span className="title-bar-divider">/</span>
                   </>
                 )}
-                <WrittenTitle
-                  className="title-bar-context"
-                  text={titleBarContext}
-                  identity={currentConversationId}
-                />
+                {renamingTitleId === currentConversationId && currentConversation ? (
+                  <TitleBarRename
+                    initial={currentConversation.title}
+                    onSave={(title) =>
+                      void handleUpdateConversationTitle(currentConversation.id, title)
+                    }
+                    onDone={() => setRenamingTitleId(null)}
+                  />
+                ) : (
+                  <span
+                    className={`title-bar-title${currentConversation ? ' renameable' : ''}`}
+                    onDoubleClick={() =>
+                      currentConversation && setRenamingTitleId(currentConversation.id)
+                    }
+                  >
+                    <WrittenTitle
+                      className="title-bar-context"
+                      text={titleBarContext}
+                      identity={currentConversationId}
+                    />
+                  </span>
+                )}
               </span>
             )
           )}
