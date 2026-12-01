@@ -125,7 +125,7 @@ export const PROVIDER_REGISTRY: readonly ProviderDefinition[] = [
     transport: 'lmstudio',
     protocol: 'openai-compatible',
     name: 'OpenAI-compatible',
-    description: 'vLLM, OpenCode gateway, or custom OpenAI-compatible API',
+    description: 'OpenAI, Gemini, Groq, vLLM or any OpenAI-compatible API',
     defaultBaseUrl: 'http://localhost:8000/v1',
     capabilities: {
       credentials: 'optional',
@@ -148,7 +148,7 @@ export const PROVIDER_REGISTRY: readonly ProviderDefinition[] = [
     defaultBaseUrl: 'http://localhost:8080/v1',
     capabilities: {
       credentials: 'none',
-      discovery: 'manual',
+      discovery: 'openai-models',
       context: 'llamacpp-server',
       health: 'openai-models',
       modelLifecycle: 'none',

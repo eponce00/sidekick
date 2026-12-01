@@ -198,9 +198,9 @@ shares it by design; see [Chats that work together](CHATS_THAT_WORK_TOGETHER.md)
 SideKick keeps the 15 most recently used worktrees on disk. When there are more, it sets the least
 recently used ones aside: it saves each one's commits and uncommitted files in a snapshot that Git
 keeps under `refs/sidekick/worktrees/`, then deletes the folder. A worktree whose chat is running
-or pinned is never set aside. Sending a message in the chat brings the worktree back as it was:
-the same folder, commit, branch and files, with its changes unstaged. Files Git ignores, such as
-installed dependencies, are not kept, so the agent may need to reinstall them.
+or pinned, or that has no chat left, is never set aside. Sending a message in the chat brings the
+worktree back as it was: the same folder, commit, branch and files, with its changes unstaged.
+Files Git ignores, such as installed dependencies, are not kept, so the agent may need to reinstall them.
 
 #### Managing worktrees
 
@@ -214,9 +214,15 @@ last used, marked **Working**, **Set aside**, or with its number of changed file
 - **Remove** asks once, then deletes the folder with any uncommitted changes. Branches with
   commits stay in the repository. The branch SideKick made for it is deleted too when it holds
   nothing its base lacks, because it was never committed on or is already merged. Its chats keep
-  their history as chats outside any project.
+  their history as chats outside any project, and can be dragged back into the project they came
+  from. A worktree that is set aside asks the same way when its saved changes would be lost.
 
-Deleting a worktree's chat removes the worktree too. SideKick never removes a worktree while an agent works in it, or one it
+Deleting a worktree's last chat removes the worktree too. When the worktree has uncommitted files,
+SideKick first asks, naming how many would be lost; cancelling keeps the chat. Deleting a chat
+from the phone leaves such a worktree in the list, with no chat, instead of discarding its
+changes. If the folder a chat works in has been moved or deleted, a message in that chat says
+which folder is missing instead of starting a run; a missing extra folder only fails the tools that
+use it. SideKick never removes a worktree while an agent works in it, or one it
 cannot prove it created: the folder must sit directly inside the repository's `.worktrees` folder or
 SideKick's storage, and be registered with Git. Removal goes through `git worktree remove`; there is no recursive-delete
 fallback. Links inside a worktree, such as a `node_modules` junction to a shared install, are
@@ -265,7 +271,8 @@ Use the row's **⋯** menu to pin or unpin it.
 Drag a chat or a project to put it where you want it; a line shows where it will land. A chat moves
 within its project or within **Chats**, and back to the top of that group when it next starts
 working. Projects list by latest activity until you place one; after that they keep your order,
-with a new project on top. A pinned project stays among the pinned ones.
+with a new project on top. A pinned project stays among the pinned ones. Without a mouse, choose
+**Move up** or **Move down** in the row's **⋯** menu, which moves it by one place the same way.
 
 The layout button beside the SideKick name switches between two layouts. It shows a folder while
 chats are grouped by folder and a clock while they are listed by recent activity, and SideKick

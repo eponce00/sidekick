@@ -23,6 +23,7 @@ function voiceApi(): VoiceAPI {
     stopDictation: (sessionId) => ipcRenderer.invoke('voice:dictation:stop', sessionId),
     cancelDictation: (sessionId) => ipcRenderer.invoke('voice:dictation:cancel', sessionId),
     onDictationText: voiceEvent('voice:dictation:text'),
+    onDictationError: voiceEvent('voice:dictation:error'),
     speak: (speechId, text, options) => ipcRenderer.invoke('voice:speak', speechId, text, options),
     stopSpeech: (speechId) => ipcRenderer.invoke('voice:speech:stop', speechId),
     onSpeechAudio: voiceEvent('voice:speech:audio'),
@@ -130,6 +131,8 @@ const api = {
     ) => ipcRenderer.invoke('conversations:update', id, title, options),
     setPinned: (id: string, pinned: boolean) =>
       ipcRenderer.invoke('conversations:setPinned', id, pinned),
+    setNotificationsMuted: (id: string, muted: boolean) =>
+      ipcRenderer.invoke('conversations:setNotificationsMuted', id, muted),
     setModel: (id: string, modelId: string) =>
       ipcRenderer.invoke('conversations:setModel', id, modelId),
     listTitleBackfillCandidates: (limit?: number) =>
@@ -584,6 +587,8 @@ const api = {
     setPath: (folderPath: string | null) => ipcRenderer.invoke('workspace:setPath', folderPath),
     listProjectFiles: (workspaceRoot: string) =>
       ipcRenderer.invoke('workspace:listProjectFiles', workspaceRoot),
+    searchMentions: (workspaceRoot: string, query: string) =>
+      ipcRenderer.invoke('workspace:searchMentions', workspaceRoot, query),
     listPrompts: (workspaceRoot: string | null) =>
       ipcRenderer.invoke('workspace:listPrompts', workspaceRoot),
     readFile: (workspaceRoot: string, filePath: string, startLine?: number, endLine?: number) =>

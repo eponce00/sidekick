@@ -276,6 +276,8 @@ exist; existing files are never overwritten. Plain HTTP follows the same rule as
 Downloads publish only after the complete file is written. The destination filesystem
 must support hard links; unsupported filesystems fail without a partial final file.
 A process crash can leave a `.sidekick-download-*.partial` staging file.
+A download a page starts by itself, from a click or a file address, is not saved: the agent is told
+the file name and address so it can fetch the file with a shell command, under the usual permission rules.
 Each redirect is checked before following it, with a five-hop limit. Neither tool
 submits a form automatically.
 

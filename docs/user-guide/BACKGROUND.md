@@ -37,3 +37,10 @@ macOS keeps its usual behavior: closing the window leaves SideKick running in th
 clicking the Dock icon opens the window again. The Dock icon shows how many chats are waiting
 for you, and its menu offers **New Chat** and those chats. Quit with **SideKick → Quit
 SideKick** or **⌘Q**.
+
+## Muting a chat
+
+With many chats running, choose **Mute notifications** in a chat's sidebar menu (**Unmute
+notifications** undoes it). A muted chat sends no notification for a finished reply, a failed
+reply or a finished scheduled run. Approvals and questions still notify, so nothing waits on you
+unseen, and the chat keeps its sidebar mark and its place in the tray list.

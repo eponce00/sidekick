@@ -10,6 +10,7 @@ import {
   previewSessionWorktrees
 } from './sessionsPreview'
 import type { Project, ProjectConversation, WorkspaceFolder } from '../../../shared/projects'
+import { rankFileMentions } from '../../../shared/fileMentionRanking'
 import type { ProviderInstance, ProviderInstanceModel } from '../../../shared/settings'
 import type { CommandLineToolStatus } from '../../../shared/commandLineTool'
 import type { ManagedWorktreeSummary, WorktreesAPI } from '../../../shared/worktrees'
@@ -483,6 +484,7 @@ const previewWorktrees: ManagedWorktreeSummary[] = [
       { kind: 'chat', id: 'preview-4', title: 'Polish the conversation cards', running: false }
     ],
     setAsideAt: null,
+    setAsideChangedFiles: 0,
     status: { currentBranch: 'sidekick/card-polish', ahead: 3, changedFiles: 4 }
   },
   {
@@ -506,6 +508,7 @@ const previewWorktrees: ManagedWorktreeSummary[] = [
       }
     ],
     setAsideAt: Date.now() - 70_000_000,
+    setAsideChangedFiles: 0,
     status: null
   },
   ...previewSessionWorktrees
@@ -541,6 +544,7 @@ const previewWorktreesApi: WorktreesAPI = {
       lastUsedAt: Date.now(),
       owners: [{ kind: 'chat', id: conversation.id, title: conversation.title, running: false }],
       setAsideAt: null,
+      setAsideChangedFiles: 0,
       status: { currentBranch: 'sidekick/new-chat-5e1d0a', ahead: 0, changedFiles: 0 }
     }
     previewWorktrees.unshift(worktree)
@@ -888,6 +892,28 @@ declare global {
   }
 }
 
+function previewProjectFolders(workspaceRoot: string): WorkspaceFolder[] {
+  return previewProjects.find(({ folder_path }) => folder_path === workspaceRoot)?.folders ?? []
+}
+
+function previewProjectFiles(folders: WorkspaceFolder[]): string[] {
+  return [
+    'README.md',
+    'package.json',
+    'src/',
+    'src/main/',
+    'src/main/index.ts',
+    'src/renderer/',
+    'src/renderer/App.tsx',
+    ...folders.flatMap(({ name }) => [
+      `${name}/README.md`,
+      `${name}/tokens.css`,
+      `${name}/src/`,
+      `${name}/src/Button.tsx`
+    ])
+  ]
+}
+
 export function installBrowserApiMock(): void {
   if (window.api || !import.meta.env.DEV) return
 
@@ -997,6 +1023,13 @@ export function installBrowserApiMock(): void {
           (candidate) => candidate.id === id
         )
         if (conversation) conversation.is_pinned = pinned ? 1 : 0
+        return { success: Boolean(conversation) }
+      },
+      setNotificationsMuted: async (id, muted) => {
+        const conversation = [...previewCreatedConversations, ...previewConversations].find(
+          (candidate) => candidate.id === id
+        )
+        if (conversation) conversation.notifications_muted = muted ? 1 : 0
         return { success: Boolean(conversation) }
       },
       setModel: async (id, modelId) => {
@@ -1510,6 +1543,7 @@ export function installBrowserApiMock(): void {
       stopDictation: async () => undefined,
       cancelDictation: async () => undefined,
       onDictationText: () => () => undefined,
+      onDictationError: () => () => undefined,
       speak: async () => ({
         ok: false as const,
         reason: 'unavailable' as const,
@@ -1570,28 +1604,14 @@ export function installBrowserApiMock(): void {
       clearRuleScope: async () => ({ ok: true }),
       setPath: async () => ({ success: true }),
       listProjectFiles: async (workspaceRoot) => {
-        const folders =
-          previewProjects.find(({ folder_path }) => folder_path === workspaceRoot)?.folders ?? []
-        return {
-          ok: true,
-          folders,
-          files: [
-            'README.md',
-            'package.json',
-            'src/',
-            'src/main/',
-            'src/main/index.ts',
-            'src/renderer/',
-            'src/renderer/App.tsx',
-            ...folders.flatMap(({ name }) => [
-              `${name}/README.md`,
-              `${name}/tokens.css`,
-              `${name}/src/`,
-              `${name}/src/Button.tsx`
-            ])
-          ]
-        }
+        const folders = previewProjectFolders(workspaceRoot)
+        return { ok: true, folders, files: previewProjectFiles(folders), truncated: false }
       },
+      searchMentions: async (workspaceRoot, query) => ({
+        ok: true,
+        paths: rankFileMentions(previewProjectFiles(previewProjectFolders(workspaceRoot)), query),
+        limited: false
+      }),
       listPrompts: async () => ({
         ok: true,
         prompts: [

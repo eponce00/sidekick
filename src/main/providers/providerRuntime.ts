@@ -127,6 +127,8 @@ function withProviderImageBudget(
   let changed = false
   const selected = [...messages]
   const keptImageIndexes = new Set<number>()
+  // Attachments cut here are reported to the model, or it answers as if it saw them all.
+  const leftOut = new Map<number, number>()
   const latestAttachedImageIndex = messages.findLastIndex((message) =>
     Boolean(message.images?.length)
   )
@@ -142,6 +144,7 @@ function withProviderImageBudget(
     if (kept.length) keptImageIndexes.add(index)
     if (kept.length !== images.length) {
       changed = true
+      leftOut.set(index, images.length - kept.length)
       selected[index] = { ...message, images: kept.length ? kept : undefined }
     }
   }
@@ -189,7 +192,16 @@ function withProviderImageBudget(
   for (let index = 0; index < messages.length; index++) {
     if (!selected[index].images?.length || keptImageIndexes.has(index)) continue
     changed = true
+    leftOut.set(index, selected[index].images?.length ?? 0)
     selected[index] = { ...selected[index], images: undefined }
+  }
+
+  for (const [index, count] of leftOut) {
+    const { content } = selected[index]
+    selected[index] = {
+      ...selected[index],
+      content: `${content || ''}${content ? '\n' : ''}[${count} attached image${count === 1 ? ' was' : 's were'} left out: this model takes ${maxImages} images per request.]`
+    }
   }
 
   return changed ? selected : messages
@@ -657,7 +669,8 @@ async function llamaCppTemplateReasoning(
   named: boolean
 ): Promise<ReasoningCapabilities> {
   try {
-    const query = named ? `?model=${encodeURIComponent(model)}` : ''
+    // autoload=false: a router would otherwise load every model just to answer this probe.
+    const query = named ? `?model=${encodeURIComponent(model)}&autoload=false` : ''
     const response = await fetch(`${instance.baseUrl.replace(/\/v1$/, '')}/props${query}`, {
       headers: openAIHeaders(instance)
     })

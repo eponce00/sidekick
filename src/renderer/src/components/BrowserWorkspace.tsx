@@ -301,8 +301,13 @@ export function BrowserWorkspace({
     const stop = window.api.agentRuns.onBrowserAnnotationsChanged((change) => {
       if (change.conversationId !== conversationId) return
       if (change.dictate === true && !dictation) {
-        dictation = startNoteDictation((text, final) =>
-          report({ listening: true, text, final })
+        dictation = startNoteDictation(
+          (text, final) => report({ listening: true, text, final }),
+          (message) => {
+            // The model cannot transcribe, so end the capture rather than leave the microphone open.
+            setError(message)
+            stopListening()
+          }
         ).catch((e: unknown) => {
           dictation = null
           setError(ipcErrorMessage(e))
@@ -316,6 +321,39 @@ export function BrowserWorkspace({
       stopListening()
     }
   }, [conversationId])
+
+  const tabStrip = useRef<HTMLDivElement>(null)
+  // Tabs go disabled while a request runs, which drops focus; it returns to the tab that asked.
+  const refocusTab = useRef<string | null>(null)
+  useEffect(() => {
+    if (pending || !refocusTab.current) return
+    const id = refocusTab.current
+    refocusTab.current = null
+    tabStrip.current?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(id)}"]`)?.focus()
+  }, [pending, state])
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    const current = (event.target as HTMLElement).closest<HTMLElement>('[role="tab"]')
+    if (!current || !state) return
+    const tabs = Array.from(tabStrip.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])
+    const at = tabs.indexOf(current)
+    const go = (index: number): void => {
+      event.preventDefault()
+      tabs[(index + tabs.length) % tabs.length]?.focus()
+    }
+    // Arrows move focus only; Enter or Space selects, since selecting is an asynchronous call.
+    if (event.key === 'ArrowRight') go(at + 1)
+    else if (event.key === 'ArrowLeft') go(at - 1)
+    else if (event.key === 'Home') go(0)
+    else if (event.key === 'End') go(tabs.length - 1)
+    else if (event.key === 'Delete' || event.key === 'Backspace') {
+      // Backspace too: the key labeled "delete" on Mac keyboards reports it.
+      event.preventDefault()
+      const id = current.dataset.tabId
+      if (!id || pending || state.busy) return
+      refocusTab.current = (tabs[at + 1] ?? tabs[at - 1])?.dataset.tabId ?? null
+      void act('close', { tabId: id })
+    }
+  }
 
   const act = async (
     action: BrowserWorkspaceRequest['action'],
@@ -385,7 +423,13 @@ export function BrowserWorkspace({
   return (
     <div className="browser-workspace">
       <div className="browser-workspace-topbar">
-        <div className="browser-workspace-tabs" role="tablist" aria-label="Browser tabs">
+        <div
+          ref={tabStrip}
+          className="browser-workspace-tabs"
+          role="tablist"
+          aria-label="Browser tabs"
+          onKeyDown={onTabKeyDown}
+        >
           {!state?.tabs.length && (
             <span className="browser-workspace-new-label">
               <Globe size={15} />
@@ -397,9 +441,20 @@ export function BrowserWorkspace({
               <button
                 role="tab"
                 aria-selected={tab.active}
+                aria-keyshortcuts="Delete Backspace"
+                data-tab-id={tab.id}
+                // One Tab stop for the strip: the active tab, else the first.
+                tabIndex={
+                  (state.tabs.some((t) => t.active) ? tab.active : tab.id === state.tabs[0].id)
+                    ? 0
+                    : -1
+                }
                 title={tab.url}
                 disabled={pending || state.busy}
-                onClick={() => void act('select', { tabId: tab.id })}
+                onClick={() => {
+                  refocusTab.current = tab.id
+                  void act('select', { tabId: tab.id })
+                }}
               >
                 <Globe size={13} aria-hidden="true" />
                 <span>{tab.title || 'New tab'}</span>
@@ -407,6 +462,7 @@ export function BrowserWorkspace({
               <button
                 className="browser-workspace-tab-close"
                 aria-label={`Close ${tab.title || 'tab'}`}
+                tabIndex={-1}
                 disabled={pending || state.busy}
                 onClick={() => void act('close', { tabId: tab.id })}
               >

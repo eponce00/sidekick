@@ -6,6 +6,7 @@ behavior, and the development guide when testing or publishing it.
 
 ## User guide
 
+- [Getting started](user-guide/GETTING_STARTED.md) — from a first launch to a first reply: add a provider, open a project, answer the first approval.
 - [Providers](user-guide/PROVIDERS.md) — configure local and hosted model connections.
 - [Projects](user-guide/PROJECTS.md) — understand folder-backed chats and project instructions.
 - [Tools](user-guide/TOOLS.md) — see which capabilities agents can receive and how they are bounded.

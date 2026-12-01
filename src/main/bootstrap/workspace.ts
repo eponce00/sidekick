@@ -1,5 +1,5 @@
 import { promises as fsPromises } from 'fs'
-import { checkGitAvailable, cleanupOldCheckpoints } from '../services/checkpoints'
+import { checkGitAvailable } from '../services/checkpoints'
 import { appState, getStore } from '../ipc/state'
 
 export async function initializeWorkspaceState(): Promise<void> {
@@ -17,12 +17,5 @@ export async function initializeWorkspaceState(): Promise<void> {
   } catch {
     store.set('workspacePath', null)
     console.log('[Checkpoints] Cleared stale workspace path:', savedWorkspacePath)
-    return
-  }
-
-  try {
-    await cleanupOldCheckpoints(savedWorkspacePath)
-  } catch (error) {
-    console.warn('[Checkpoints] Cleanup error:', error)
   }
 }

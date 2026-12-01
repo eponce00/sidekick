@@ -137,6 +137,14 @@ export const PERMISSION_MODE_LABELS: Record<PermissionMode, string> = {
   'always-ask': 'Ask before every change or command'
 }
 
+/** One line for each mode, shown beside its name in the composer menu. */
+export const PERMISSION_MODE_DESCRIPTIONS: Record<PermissionMode, string> = {
+  'full-access': 'Runs in-scope work without asking; changes to SideKick itself still ask.',
+  'sensitive-only':
+    'Runs read-only work; asks before file edits, commands that change anything and external actions.',
+  'always-ask': 'Asks before every change or command; read-only inspection runs unasked.'
+}
+
 export function isPermissionMode(value: unknown): value is PermissionMode {
   return PERMISSION_MODES_BY_STRICTNESS.includes(value as PermissionMode)
 }

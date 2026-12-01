@@ -2,6 +2,7 @@
 // the history store, about 40 a checkpoint at some 100 ms each. The git project in
 // vitest.config.ts runs it beside the rest of the suite.
 import { execFile } from 'child_process'
+import { createHash } from 'crypto'
 import { promises as fs } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -13,6 +14,7 @@ import {
   createCheckpoint,
   deleteShadowRepo,
   initShadowRepo,
+  reclaimHistoryStorage,
   recoverInterruptedCheckpointCaptures,
   restoreWorkspaceHistory
 } from './checkpoints'
@@ -272,5 +274,169 @@ describe('private SideKick workspace history', () => {
     expect(await fs.readFile(join(workspace, '.sidekick', 'rules.md'), 'utf8')).toBe(
       '# Keep this\n'
     )
+  })
+  it('undoes a rename by putting the old path back and removing the new one', async () => {
+    await write(join(workspace, 'a.txt'), 'moved content\n')
+    const hash = await captureAndCreate('Rename a file', async () => {
+      await fs.rename(join(workspace, 'a.txt'), join(workspace, 'b.txt'))
+    })
+
+    const result = await rewindBefore(workspace, hash)
+
+    expect(result).toMatchObject({ ok: true })
+    expect(await fs.readFile(join(workspace, 'a.txt'), 'utf8')).toBe('moved content\n')
+    await expect(fs.access(join(workspace, 'b.txt'))).rejects.toThrow()
+  })
+
+  it('stores CRLF files untouched when the project has line-ending attributes', async () => {
+    await write(join(workspace, '.gitattributes'), '* text=auto\n')
+    await write(join(workspace, 'crlf.txt'), 'one\r\ntwo\r\n')
+    const hash = await captureAndCreate('Edit a CRLF file', async () => {
+      await write(join(workspace, 'crlf.txt'), 'one\r\ntwo\r\nthree\r\n')
+    })
+
+    const result = await rewindBefore(workspace, hash)
+
+    expect(result).toMatchObject({ ok: true })
+    expect(await fs.readFile(join(workspace, 'crlf.txt'), 'utf8')).toBe('one\r\ntwo\r\n')
+  })
+
+  /** Runs Git against a folder's private History, as the service does. */
+  async function shadowGit(args: string[], env: Record<string, string> = {}): Promise<string> {
+    const gitDir = join(
+      storage,
+      createHash('sha256').update(workspace).digest('hex'),
+      'checkpoints.git'
+    )
+    const { stdout } = await execFileAsync('git', args, {
+      cwd: workspace,
+      env: { ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: workspace, ...env },
+      windowsHide: true
+    })
+    return stdout.trim()
+  }
+
+  it('re-reads files stored before the raw-bytes rules, so an old line-ending-converted copy is not restored', async () => {
+    await initShadowRepo(workspace)
+    // History as the previous version left it: no managed attributes, index built under `text=auto`.
+    const gitDir = join(
+      storage,
+      createHash('sha256').update(workspace).digest('hex'),
+      'checkpoints.git'
+    )
+    await fs.rm(join(gitDir, 'info', 'attributes'), { force: true })
+    await write(join(workspace, '.gitattributes'), '* text=auto\n')
+    await write(join(workspace, 'crlf.txt'), 'one\r\ntwo\r\n')
+    // An old file: Git re-hashes one changed in the same instant it was indexed, but not this.
+    const past = new Date(Date.now() - 60 * 60 * 1000)
+    await fs.utimes(join(workspace, 'crlf.txt'), past, past)
+    await shadowGit(['add', '--all'])
+    expect(await shadowGit(['ls-files', '--eol', 'crlf.txt'])).toContain('i/lf')
+
+    const hash = await captureAndCreate('Edit a CRLF file', async () => {
+      await write(join(workspace, 'crlf.txt'), 'one\r\ntwo\r\nthree\r\n')
+    })
+    const result = await rewindBefore(workspace, hash)
+
+    expect(result).toMatchObject({ ok: true })
+    expect(await fs.readFile(join(workspace, 'crlf.txt'), 'utf8')).toBe('one\r\ntwo\r\n')
+  })
+
+  it('still captures when a large folder is ignored by the project', async () => {
+    await write(join(workspace, '.gitignore'), 'target/\n')
+    await write(join(workspace, 'agent.txt'), 'before\n')
+    const ignored = join(workspace, 'target')
+    await fs.mkdir(ignored)
+    const names = Array.from({ length: 10_050 }, (_, i) => `f${i}.o`)
+    for (let i = 0; i < names.length; i += 500) {
+      await Promise.all(names.slice(i, i + 500).map((n) => fs.writeFile(join(ignored, n), '')))
+    }
+
+    const hash = await captureAndCreate('Edit beside an ignored folder', async () => {
+      await write(join(workspace, 'agent.txt'), 'after\n')
+    })
+
+    expect(hash).toBeTruthy()
+  }, 120_000)
+
+  it('drops commit ids earlier captures stored for a nested repository and restores past them', async () => {
+    await initShadowRepo(workspace)
+    await write(join(workspace, 'agent.txt'), 'one\n')
+    const nested = join(workspace, 'sub')
+    await execFileAsync('git', ['init', nested])
+    await execFileAsync('git', [
+      '-C',
+      nested,
+      '-c',
+      'user.email=a@localhost',
+      '-c',
+      'user.name=a',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'x'
+    ])
+    const nestedHead = (
+      await execFileAsync('git', ['-C', nested, 'rev-parse', 'HEAD'])
+    ).stdout.trim()
+    // A point as an earlier version made it: the nested repository stored as a bare commit id.
+    const scratchIndex = join(testRoot, 'scratch-index')
+    const withIndex = { GIT_INDEX_FILE: scratchIndex }
+    await shadowGit(['add', 'agent.txt'], withIndex)
+    const plain = await shadowGit(['write-tree'], withIndex)
+    await shadowGit(['update-index', '--add', '--cacheinfo', `160000,${nestedHead},sub`], withIndex)
+    const linked = await shadowGit(['write-tree'], withIndex)
+    const first = await shadowGit(['commit-tree', plain, '-m', 'start'])
+    const old = await shadowGit(['commit-tree', linked, '-p', first, '-m', 'old'])
+    await shadowGit(['update-ref', 'refs/heads/checkpoints', old])
+    await shadowGit(['update-ref', 'refs/sidekick/applied', old])
+    await shadowGit(['update-index', '--add', '--cacheinfo', `160000,${nestedHead},sub`])
+
+    const hash = await captureAndCreate('Edit agent.txt', async () => {
+      await write(join(workspace, 'agent.txt'), 'two\n')
+    })
+    const result = await rewindBefore(workspace, old)
+
+    expect(await shadowGit(['ls-tree', '-r', hash])).not.toContain('160000')
+    expect(result).toMatchObject({ ok: true })
+    expect(await fs.readFile(join(workspace, 'agent.txt'), 'utf8')).toBe('one\n')
+  })
+
+  it('leaves nested repositories out so they neither fail nor block History', async () => {
+    await write(join(workspace, 'agent.txt'), 'before\n')
+    await execFileAsync('git', ['init', join(workspace, 'empty-repo')])
+    const hash = await captureAndCreate('Edit beside nested repositories', async () => {
+      await write(join(workspace, 'agent.txt'), 'after\n')
+      await execFileAsync('git', ['init', join(workspace, 'new-repo')])
+    })
+
+    const result = await rewindBefore(workspace, hash)
+
+    expect(result).toMatchObject({ ok: true })
+    expect(await fs.readFile(join(workspace, 'agent.txt'), 'utf8')).toBe('before\n')
+  })
+
+  it('reclaims only History that no chat refers to and that has gone unused', async () => {
+    const kept = join(testRoot, 'kept')
+    const stale = join(testRoot, 'stale')
+    for (const folder of [kept, stale]) {
+      await fs.mkdir(folder, { recursive: true })
+      await initShadowRepo(folder)
+    }
+    const old = new Date(Date.now() - 200 * 24 * 60 * 60 * 1000)
+    for (const folder of [kept, stale]) {
+      const repo = join(storage, createHash('sha256').update(folder).digest('hex'))
+      await fs.utimes(join(repo, 'checkpoints.git', 'HEAD'), old, old)
+    }
+
+    await reclaimHistoryStorage([kept])
+
+    const exists = (folder: string) =>
+      fs.access(join(storage, createHash('sha256').update(folder).digest('hex'))).then(
+        () => true,
+        () => false
+      )
+    expect(await exists(kept)).toBe(true)
+    expect(await exists(stale)).toBe(false)
   })
 })

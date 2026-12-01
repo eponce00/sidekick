@@ -134,6 +134,8 @@ export class AppUpdateService {
   private readonly openExternal: (url: string) => Promise<void>
   private readonly now: () => number
   private checkPromise: Promise<AppUpdateState> | null = null
+  // Set when the user asks for a check, including one that joins a background check in flight.
+  private userRequested = false
   private prepared: PreparedAppUpdate | null = null
   private readonly downloadUpdate: typeof downloadAppUpdate | null
   private readonly installUpdate: typeof installAppUpdate
@@ -184,6 +186,7 @@ export class AppUpdateService {
     if (!userInitiated && this.automaticChecks?.() === false) return Promise.resolve(this.state)
     if (this.state.status === 'disabled') return Promise.resolve(this.state)
     if (this.state.status === 'ready' || this.installing) return Promise.resolve(this.state)
+    if (userInitiated) this.userRequested = true
     if (this.checkPromise) return this.checkPromise
 
     const base = { currentVersion: app.getVersion() }
@@ -191,7 +194,7 @@ export class AppUpdateService {
       this.transition({ ...base, status: 'checking' })
       const latest = await this.fetchLatestRelease()
       if (!latest || compareStableVersions(base.currentVersion, latest.version) >= 0) {
-        return userInitiated
+        return this.userRequested
           ? this.transition({ ...base, status: 'up-to-date', checkedAt: this.now() })
           : this.transition({ ...base, status: 'idle' })
       }
@@ -216,11 +219,19 @@ export class AppUpdateService {
       })
     })()
       .catch((error) => {
-        log.warn('Release check failed', { message: errorMessage(error), userInitiated })
+        log.warn('Release check failed', {
+          message: errorMessage(error),
+          userInitiated: this.userRequested
+        })
+        // A background lookup that found nothing yet (offline, rate limited) is not worth a toast.
+        if (!this.userRequested && this.state.status === 'checking') {
+          return this.transition({ ...base, status: 'idle' })
+        }
         return this.transition({ ...base, status: 'error', message: errorMessage(error) })
       })
       .finally(() => {
         this.checkPromise = null
+        this.userRequested = false
       })
     return this.checkPromise
   }

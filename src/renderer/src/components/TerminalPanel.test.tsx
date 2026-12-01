@@ -10,7 +10,10 @@ const sessions = vi.hoisted(() => ({ current: [] as TerminalSessionSummary[] }))
 const fitState = vi.hoisted(() => ({
   proposals: [] as Array<{ cols: number; rows: number } | undefined>,
   fits: 0,
-  openedIn: null as HTMLElement | null
+  openedIn: null as HTMLElement | null,
+  /** What xterm calls when the program types, and the callbacks of writes it has not parsed yet. */
+  typed: null as ((data: string) => void) | null,
+  parsed: [] as Array<(() => void) | undefined>
 }))
 
 vi.mock('@xterm/xterm', () => ({
@@ -20,14 +23,17 @@ vi.mock('@xterm/xterm', () => ({
     open = (element: HTMLElement): void => {
       fitState.openedIn = element
     }
-    write = (): void => undefined
+    write = (_data: string, done?: () => void): void => {
+      fitState.parsed.push(done)
+    }
     focus = (): void => undefined
     selectAll = (): void => undefined
     getSelection(): string {
       return ''
     }
     clearSelection = (): void => undefined
-    onData(): { dispose: () => void } {
+    onData(handler: (data: string) => void): { dispose: () => void } {
+      fitState.typed = handler
       return { dispose: () => undefined }
     }
     onResize(): { dispose: () => void } {
@@ -142,6 +148,48 @@ describe('TerminalPanel', () => {
     await act(async () => (rows[1] as HTMLButtonElement).click())
     // A finished command has nothing left to stop or move.
     expect(container.querySelector('button[aria-label="Stop the command"]')).toBeNull()
+  })
+
+  it('does not send the replies xterm makes while replaying old output', async () => {
+    // The replayed history holds questions the program asked long ago; xterm answers them through
+    // onData, and those answers would reach the program as typed text.
+    vi.mocked(window.api.terminal.read).mockResolvedValueOnce({
+      id: 'live',
+      offset: 0,
+      data: '\x1b[6n$ ',
+      truncatedBefore: false
+    })
+    fitState.parsed = []
+    sessions.current = [session({ id: 'live', state: 'running' })]
+    await act(async () => root.render(<TerminalPanel conversationId="chat" />))
+
+    // A key typed before the replay is parsed is kept and sent after it, in order.
+    fitState.typed?.('\x1b[1;1R')
+    fitState.typed?.('l')
+    expect(window.api.terminal.write).not.toHaveBeenCalled()
+
+    fitState.parsed.forEach((done) => done?.())
+    expect(window.api.terminal.write).toHaveBeenCalledTimes(1)
+    expect(window.api.terminal.write).toHaveBeenCalledWith('live', 'l')
+    fitState.typed?.('s')
+    expect(window.api.terminal.write).toHaveBeenLastCalledWith('live', 's')
+  })
+
+  it('answers a question that ends the replayed output', async () => {
+    vi.mocked(window.api.terminal.read).mockResolvedValueOnce({
+      id: 'live',
+      offset: 0,
+      data: '$ \x1b[6n',
+      truncatedBefore: false
+    })
+    fitState.parsed = []
+    sessions.current = [session({ id: 'live', state: 'running' })]
+    await act(async () => root.render(<TerminalPanel conversationId="chat" />))
+
+    fitState.parsed[0]?.()
+    // The program may be waiting for this one, so xterm's reply to the final question goes through.
+    fitState.typed?.('\x1b[1;3R')
+    expect(window.api.terminal.write).toHaveBeenCalledWith('live', '\x1b[1;3R')
   })
 
   it('fits the terminal once xterm has measured it, inside the padded frame', async () => {

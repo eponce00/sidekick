@@ -168,6 +168,30 @@ describe('VoiceService', () => {
     expect(sherpa.OfflineRecognizer.createAsync).toHaveBeenCalledTimes(1)
   })
 
+  it('says once why speech could not be transcribed', async () => {
+    const { store } = fakeStore(['dictation', 'speech'])
+    const sherpa = fakeSherpa()
+    sherpa.OfflineRecognizer.createAsync.mockRejectedValue(new Error('model files are damaged'))
+    const service = new VoiceService({
+      store,
+      enabled: true,
+      startDelayMs: 0,
+      loadSherpa: async () => sherpa
+    })
+    const heard: string[] = []
+    const errors: string[] = []
+    await service.startDictation(
+      'session-1',
+      (text) => heard.push(text),
+      (m) => errors.push(m)
+    )
+    service.pushDictationAudio('session-1', new Float32Array(16_000))
+    service.pushDictationAudio('session-1', new Float32Array(8_000))
+    await service.stopDictation('session-1')
+    expect(heard).toEqual([])
+    expect(errors).toEqual(['Dictation could not transcribe: model files are damaged'])
+  })
+
   it('says why dictation cannot start while voice is off', async () => {
     const { store } = fakeStore(['dictation'])
     const service = new VoiceService({ store, enabled: false, startDelayMs: 0 })

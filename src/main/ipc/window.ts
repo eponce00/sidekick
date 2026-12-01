@@ -1,9 +1,21 @@
 import { BrowserWindow, clipboard, ipcMain, Notification } from 'electron'
 import icon from '../../../resources/icon.png?asset'
+import { isConversationNotificationsMuted } from '../services/conversationActions'
+import { getDb } from './state'
 import {
   normalizeDesktopNotificationBody,
   type DesktopNotificationRequest
 } from '../../shared/desktopNotifications'
+
+/** The user muted this chat, so a finished reply or a failure stays quiet. */
+function isChatMuted(conversationId: unknown): boolean {
+  if (typeof conversationId !== 'string' || !conversationId) return false
+  try {
+    return isConversationNotificationsMuted(getDb(), conversationId)
+  } catch {
+    return false
+  }
+}
 
 export function registerWindowHandlers(): void {
   ipcMain.handle('clipboard:writeText', (_event, text: string) => {
@@ -54,6 +66,9 @@ export function registerWindowHandlers(): void {
   ipcMain.handle('notification:show', (event, request: DesktopNotificationRequest) => {
     if (!Notification.isSupported()) return { ok: false, error: 'Notifications are not supported' }
     const mainWindow = BrowserWindow.fromWebContents(event.sender)
+    if (request?.needsUser !== true && isChatMuted(request?.conversationId)) {
+      return { ok: true, muted: true }
+    }
     const notification = new Notification({
       title: 'SideKick',
       body: normalizeDesktopNotificationBody(request?.body),

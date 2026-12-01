@@ -50,6 +50,7 @@ import { resolveFastModel } from './utils/fastModel'
 import { isPlaceholderConversationTitle } from './utils/chatPanelHelpers'
 import { switchThemeFrom } from './utils/themeTransition'
 import { WrittenTitle } from './components/WrittenTitle'
+import { TitleBarRename } from './components/TitleBarRename'
 import { createWelcomeSuggestions } from './utils/welcomeSuggestions'
 import type { AppCommand } from '../../shared/appCommands'
 import { useConversationTitleBackfill } from './hooks/useConversationTitleBackfill'
@@ -219,6 +220,9 @@ function App(): React.JSX.Element {
   )
   const [isSchedulesOpen, setIsSchedulesOpen] = useState(false)
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null)
+  // The chat whose title the title bar is editing; showing another chat leaves it unedited.
+  const [renamingTitleId, setRenamingTitleId] = useState<string | null>(null)
+  useEffect(() => setRenamingTitleId(null), [currentConversationId])
   const [focusChainTodosByConversation, setFocusChainTodosByConversation] = useState<
     Record<string, TodoItem[]>
   >({})
@@ -381,6 +385,18 @@ function App(): React.JSX.Element {
     if (opening && panelIsFull) setActivityPanelSize('wide')
     setIsSidebarHeldOpen(opening)
     setIsSidebarCollapsed(!opening)
+  }
+  // The full panel hides the chat, so the message box is brought back before it takes focus.
+  const showComposer = (): void => {
+    if (panelIsFull) setActivityPanelSize('wide')
+    window.requestAnimationFrame(focusComposer)
+  }
+  // Find works in the chat too, so a full panel steps back before its find bar opens.
+  const showChatFind = (): boolean => {
+    if (!panelIsFull) return openChatFind()
+    setActivityPanelSize('wide')
+    window.requestAnimationFrame(openChatFind)
+    return true
   }
   const toggleActivityPanel = (): void => {
     if (isCompactLayout) {
@@ -758,7 +774,7 @@ function App(): React.JSX.Element {
 
   const handleDeleteConversation = async (id: string): Promise<void> => {
     if (runningConversationIds.has(id)) return
-    await window.api.conversations.delete(id)
+    if (!(await window.api.conversations.delete(id)).success) return
     deleteComposerDraft(id)
     setConversations((prev) => prev.filter((c) => c.id !== id))
     forgetPanel(id)
@@ -772,11 +788,19 @@ function App(): React.JSX.Element {
   const handleDeleteAllConversations = async (): Promise<void> => {
     if (runningConversationIds.size > 0) return
     try {
+      const kept = new Set<string>()
       for (const conv of conversations) {
-        await window.api.conversations.delete(conv.id)
-        deleteComposerDraft(conv.id)
+        if ((await window.api.conversations.delete(conv.id)).success) deleteComposerDraft(conv.id)
+        else kept.add(conv.id)
       }
-      setConversations([])
+      setConversations((prev) => prev.filter((c) => kept.has(c.id)))
+      if (kept.size > 0) {
+        if (currentConversationId && !kept.has(currentConversationId)) {
+          setCurrentConversationId(null)
+          await window.api.workspace.setPath(null)
+        }
+        return
+      }
       resetPanels()
       setCurrentConversationId(null)
       await window.api.workspace.setPath(null)
@@ -1062,13 +1086,13 @@ function App(): React.JSX.Element {
           toggleSidebar()
         } else if (matchesShortcut(event, 'focus-composer', platform)) {
           event.preventDefault()
-          focusComposer()
+          showComposer()
         } else if (
           matchesShortcut(event, 'find-in-chat', platform) &&
           // The browser panel's toolbar has its own find.
           !(event.target instanceof Element && event.target.closest('.browser-workspace'))
         ) {
-          if (openChatFind()) event.preventDefault()
+          if (showChatFind()) event.preventDefault()
         }
       }
     }
@@ -1172,7 +1196,8 @@ function App(): React.JSX.Element {
       void window.api.notification.show({
         body: attentionNotificationBody(alert.reason, title),
         silent: !(settings.notificationSoundEnabled ?? false),
-        conversationId: alert.conversationId
+        conversationId: alert.conversationId,
+        needsUser: alert.reason !== 'failed'
       })
     },
     [
@@ -1210,8 +1235,8 @@ function App(): React.JSX.Element {
           toggleBrowserPanel,
           toggleVoice: () => void toggleDictation(),
           // The palette closes and hands focus back after this runs, so the box is focused after.
-          focusComposer: () => window.requestAnimationFrame(focusComposer),
-          findInChat: () => window.requestAnimationFrame(openChatFind),
+          focusComposer: showComposer,
+          findInChat: () => window.requestAnimationFrame(() => void showChatFind()),
           stopReply: stopRunningReply,
           toggleTheme: () =>
             switchThemeFrom(document.querySelector('.theme-toggle-button'), () =>
@@ -1233,6 +1258,24 @@ function App(): React.JSX.Element {
             : {}),
           ...(currentConversation?.project_id
             ? { editProject: () => setEditingProjectId(currentConversation.project_id) }
+            : {}),
+          ...(currentConversation
+            ? {
+                // The palette closes and hands focus back after this runs, so the input opens after.
+                renameChat: () =>
+                  window.requestAnimationFrame(() => setRenamingTitleId(currentConversation.id)),
+                togglePinChat: () =>
+                  void handleToggleConversationPin(
+                    currentConversation.id,
+                    !currentConversation.is_pinned
+                  ),
+                // An archived chat is restored from the sidebar, so it is not archived again.
+                ...(currentConversation.archived_at
+                  ? {}
+                  : {
+                      archiveChat: () => void window.api.sessions.archive(currentConversation.id)
+                    })
+              }
             : {})
         }
       })
@@ -1512,7 +1555,7 @@ function App(): React.JSX.Element {
 
   return (
     <div
-      className={`app platform-${platform}${isWindowFullScreen ? ' window-fullscreen' : ''}${isSettingsOpen ? ' settings-open' : ''}`}
+      className={`app platform-${platform}${isWindowFullScreen ? ' window-fullscreen' : ''}${isSettingsOpen ? ' settings-open' : ''}${renamingTitleId && renamingTitleId === currentConversationId ? ' title-renaming' : ''}`}
     >
       <div className="title-bar">
         <div className="title-bar-left">
@@ -1538,11 +1581,28 @@ function App(): React.JSX.Element {
                     <span className="title-bar-divider">/</span>
                   </>
                 )}
-                <WrittenTitle
-                  className="title-bar-context"
-                  text={titleBarContext}
-                  identity={currentConversationId}
-                />
+                {renamingTitleId === currentConversationId && currentConversation ? (
+                  <TitleBarRename
+                    initial={currentConversation.title}
+                    onSave={(title) =>
+                      void handleUpdateConversationTitle(currentConversation.id, title)
+                    }
+                    onDone={() => setRenamingTitleId(null)}
+                  />
+                ) : (
+                  <span
+                    className={`title-bar-title${currentConversation ? ' renameable' : ''}`}
+                    onDoubleClick={() =>
+                      currentConversation && setRenamingTitleId(currentConversation.id)
+                    }
+                  >
+                    <WrittenTitle
+                      className="title-bar-context"
+                      text={titleBarContext}
+                      identity={currentConversationId}
+                    />
+                  </span>
+                )}
               </span>
             )
           )}

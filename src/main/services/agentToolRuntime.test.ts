@@ -880,14 +880,16 @@ describe('AgentToolRuntime connector tools', () => {
         persistentMcpTools
       })
     try {
+      vi.spyOn(McpClientManager.prototype, 'callTool').mockResolvedValue({ content: [] })
       const first = await start('first')
-      await first.router.execute(
-        'search_tools',
-        { query: 'echo' },
-        { runId: 'first', signal: new AbortController().signal }
-      )
+      const context = { runId: 'first', signal: new AbortController().signal }
+      await first.router.execute('search_tools', { query: 'echo' }, context)
+      // A tool a search only listed is not kept for the chat.
+      expect(first.persistentMcpTools()).toEqual([])
+      const [name] = first.catalog().mcpTools?.map((tool) => tool.function.name) ?? []
+      await first.router.execute(name, {}, context)
       const found = first.persistentMcpTools()
-      expect(found).toHaveLength(1)
+      expect(found).toEqual([name])
       const next = await start('next', found)
       expect(next.catalog().mcpTools?.map((tool) => tool.function.name)).toEqual(found)
     } finally {
@@ -928,12 +930,12 @@ describe('AgentToolRuntime connector tools', () => {
         persistentMcpTools
       })
     try {
+      vi.spyOn(McpClientManager.prototype, 'callTool').mockResolvedValue({ content: [] })
       const first = await start('first', [])
-      await first.router.execute(
-        'search_tools',
-        { query: 'echo' },
-        { runId: 'first', signal: new AbortController().signal }
-      )
+      const context = { runId: 'first', signal: new AbortController().signal }
+      await first.router.execute('search_tools', { query: 'echo' }, context)
+      const [name] = first.catalog().mcpTools?.map((tool) => tool.function.name) ?? []
+      await first.router.execute(name, {}, context)
       const found = first.persistentMcpTools()
       expect(found).toHaveLength(1)
 
@@ -950,6 +952,11 @@ describe('AgentToolRuntime connector tools', () => {
         ]
       })
       expect((await start('offline', found)).persistentMcpTools()).toEqual(found)
+
+      // A chat keeps only the tools it called most recently.
+      const server = found[0].split('__')[1]
+      const many = Array.from({ length: 12 }, (_, index) => `mcp__${server}__tool${index}`)
+      expect((await start('many', many)).persistentMcpTools()).toEqual(many.slice(-10))
 
       listTools.mockResolvedValue({
         tools: [],

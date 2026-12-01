@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'crypto'
+import { promises as fs } from 'fs'
 import { join } from 'path'
 import type {
   AgentArtifactDraft,
@@ -22,9 +23,9 @@ import type { ProviderChatMessage } from '../../shared/providerRuntime'
 import { editingDialectForTarget } from '../../shared/workspaceMutations'
 import { loadStoredSettings } from '../ipc/settings'
 import { RunSlots, type RunLease } from './runSlots'
-import { createCheckpoint, beginCheckpointCapture } from './checkpoints'
+import { createCheckpoint, beginCheckpointCapture, reclaimHistoryStorage } from './checkpoints'
 import { addMessageCheckpoints } from './messageCheckpoints'
-import type { HistoryPoint } from '../../shared/workspaceHistory'
+import { parseHistoryPoints, type HistoryPoint } from '../../shared/workspaceHistory'
 import { browserCertificateApprovals } from './browserCertificateApprovals'
 import { browserNetworkApprovals } from './browserNetworkApprovals'
 import {
@@ -68,6 +69,7 @@ import { ArtifactInspector } from './artifactInspector'
 import { ProjectStore } from './projectStore'
 import { WorkspaceOccupancy } from './workspaceOccupancy'
 import type { WorkspaceOccupant } from '../../shared/worktrees'
+import type { ConversationProjectContext } from '../../shared/projects'
 import { globalRunSlots, providerRunsAtOnce, type QueuedRun } from '../../shared/runSlots'
 import { providerKindForInstance } from '../../shared/providerRegistry'
 import type {
@@ -92,6 +94,7 @@ interface PreparingRun {
 }
 
 // A sub-agent answers one bounded question; 80 rounds let one run for an hour.
+const HISTORY_RECLAIM_DELAY_MS = 2 * 60 * 1000
 const SUB_AGENT_TOOL_ROUNDS = 25
 // A run waiting on these gives its run slots back until its next model step.
 const SLOT_FREE_TOOLS: ReadonlySet<string> = new Set(['wait'])
@@ -117,6 +120,27 @@ function checkpointLabel(content: string): string {
   return normalized.length > 72 ? `${normalized.slice(0, 71)}…` : normalized || 'Agent changes'
 }
 
+/**
+ * Refuses a run whose working folder is gone, so it says which one instead of failing every tool
+ * call. A chat's own folder is made when the run starts, and an extra project folder that is
+ * missing (an unplugged drive, or a folder a worktree has no copy of) only fails the tools that
+ * use it.
+ */
+async function requireFolderOnDisk(context: ConversationProjectContext): Promise<void> {
+  const folder = context.workspaceRoot
+  if (context.chatFolder || !folder) return
+  const present = await fs.stat(folder).then(
+    (entry) => entry.isDirectory(),
+    () => false
+  )
+  if (present) return
+  throw new Error(
+    context.worktreeId
+      ? `This chat's worktree folder is missing: ${folder}. Remove the worktree in Worktrees to keep the chat's history.`
+      : `A project folder is missing: ${folder}. It may have been moved or deleted.`
+  )
+}
+
 export class AgentRuntimeCoordinator {
   readonly store: AgentRunStore
   readonly kernel: AgentRunKernel
@@ -133,6 +157,7 @@ export class AgentRuntimeCoordinator {
   private readonly preparations = new Map<string, PreparingRun>()
   private readonly idleCompactions = new Map<string, IdleCompaction>()
   private closing = false
+  private historyReclaimScheduled = false
   private readonly observers = new Map<string, Set<(event: AgentRunEvent) => void>>()
   private readonly publishExternal: (event: AgentRunEvent) => void
   private readonly settings: () => ProviderSettings
@@ -493,16 +518,13 @@ export class AgentRuntimeCoordinator {
     ) {
       throw new Error('This interrupted reply can no longer be continued')
     }
-    // A chat at work moves to the top of the sidebar, wherever its run came from.
-    new ProjectStore(this.db).raiseConversation(input.conversationId)
     const preparingWorkspace = this.prepareWorkspace?.(input.conversationId)
     if (preparingWorkspace) await preparingWorkspace
+    const context = new ProjectStore(this.db).getConversationContext(input.conversationId)
+    await requireFolderOnDisk(context)
     // Research only reads. Every other run may write, so it must not join a folder where another
     // agent is writing unless the caller explicitly chose to share it.
-    const writtenRoot =
-      input.mode === 'research'
-        ? null
-        : new ProjectStore(this.db).getConversationContext(input.conversationId).workspaceRoot
+    const writtenRoot = input.mode === 'research' ? null : context.workspaceRoot
     const claims: Array<() => void> = []
     const claimFolder = (workspaceRoot: string): void => {
       claims.push(
@@ -521,6 +543,9 @@ export class AgentRuntimeCoordinator {
       for (const release of claims.splice(0)) release()
     }
     if (writtenRoot) claimFolder(writtenRoot)
+    // A chat at work moves to the top of the sidebar, wherever its run came from. A run refused
+    // above never started, so it leaves the order alone.
+    new ProjectStore(this.db).raiseConversation(input.conversationId)
     let preparation: PreparingRun
     try {
       // The chat keeps the model it last ran with, whoever started the run.
@@ -911,6 +936,40 @@ export class AgentRuntimeCoordinator {
     return row?.id ?? null
   }
 
+  /**
+   * Once per launch, a while after a reply ends and never at startup, tidies every folder's private
+   * History. A folder any chat still lists a point for is kept.
+   */
+  private scheduleHistoryReclaim(): void {
+    if (this.historyReclaimScheduled) return
+    this.historyReclaimScheduled = true
+    setTimeout(() => {
+      try {
+        const roots = new Set<string>()
+        const rows = this.db
+          .prepare('SELECT checkpoints FROM messages WHERE checkpoints IS NOT NULL')
+          .all() as Array<{ checkpoints: string }>
+        for (const row of rows) {
+          for (const point of parseHistoryPoints(row.checkpoints)) roots.add(point.workspaceRoot)
+        }
+        const others = [
+          ...this.db.prepare('SELECT workspace_root AS root FROM checkpoint_labels').all(),
+          ...this.db
+            .prepare(
+              'SELECT home_workspace_root AS root FROM conversations WHERE home_workspace_root IS NOT NULL'
+            )
+            .all()
+        ] as Array<{ root: string }>
+        for (const { root } of others) roots.add(root)
+        void reclaimHistoryStorage(roots).catch((error) =>
+          console.warn('[History] Could not reclaim storage:', error)
+        )
+      } catch (error) {
+        console.warn('[History] Could not reclaim storage:', error)
+      }
+    }, HISTORY_RECLAIM_DELAY_MS).unref()
+  }
+
   private async finalizeConversation(runId: string, result: AgentKernelRunResult): Promise<void> {
     const active = this.activeConversations.get(runId)
     if (!active) return
@@ -922,6 +981,7 @@ export class AgentRuntimeCoordinator {
           result.content ||
           (result.phase === 'failed' ? `Error: ${result.error || 'Agent run failed'}` : '')
       })
+      this.scheduleHistoryReclaim()
       this.db
         .prepare(
           'UPDATE conversations SET active_skills = ?, active_mcp_tools = ?, updated_at = ? WHERE id = ?'
@@ -1324,6 +1384,14 @@ export class AgentRuntimeCoordinator {
     }
     const stopped = this.kernel.stop(runId)
     if (stopped) this.tools.cancelRun(runId)
+    return stopped
+  }
+
+  /** Cancels the conversation's runs that are waiting for a slot or being prepared. */
+  stopPreparing(threadId: string): boolean {
+    let stopped = false
+    for (const { identity } of [...this.preparations.values()])
+      if (identity.threadId === threadId) stopped = this.stop(identity.id) || stopped
     return stopped
   }
 

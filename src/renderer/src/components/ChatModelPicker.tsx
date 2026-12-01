@@ -84,6 +84,18 @@ export function ChatModelPicker({
     }
   }, [isOpen])
   const showEffort = Boolean(reasoning) && view === 'effort'
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const listRef = React.useRef<HTMLDivElement>(null)
+  const optionButtons = (): HTMLElement[] =>
+    Array.from(listRef.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])
+  // Opening the model list puts focus on the current model, so the arrow keys have somewhere to start.
+  React.useEffect(() => {
+    if (!isOpen || showEffort) return
+    const options = optionButtons()
+    ;(
+      options.find((option) => option.getAttribute('aria-selected') === 'true') ?? options[0]
+    )?.focus()
+  }, [isOpen, showEffort])
 
   const selected = selectedModelId
     ? models.find((model) => model.id === selectedModelId)
@@ -111,6 +123,7 @@ export function ChatModelPicker({
   return (
     <div className="model-menu-container" ref={containerRef}>
       <button
+        ref={triggerRef}
         type="button"
         className={`model-selector-inline${unavailableName ? ' is-unavailable' : ''}`}
         onClick={onToggle}
@@ -218,6 +231,9 @@ export function ChatModelPicker({
                           if (event.key === 'Enter' && filteredModels[0]) {
                             event.preventDefault()
                             void choose(filteredModels[0].id)
+                          } else if (event.key === 'ArrowDown') {
+                            event.preventDefault()
+                            optionButtons()[0]?.focus()
                           } else if (event.key === 'Escape') {
                             event.preventDefault()
                             setQuery('')
@@ -260,10 +276,30 @@ export function ChatModelPicker({
               )}
               <div
                 className={`model-menu-scroll ${offersSearch ? 'is-scrollable' : ''}`}
+                ref={listRef}
                 role="listbox"
                 aria-label="Pinned models"
+                onKeyDown={(event) => {
+                  const options = optionButtons()
+                  const at = options.indexOf(document.activeElement as HTMLElement)
+                  const go = (index: number): void => {
+                    event.preventDefault()
+                    options[(index + options.length) % options.length]?.focus()
+                  }
+                  if (event.key === 'ArrowDown') go(at + 1)
+                  else if (event.key === 'ArrowUp') go(at < 0 ? options.length - 1 : at - 1)
+                  else if (event.key === 'Home') go(0)
+                  else if (event.key === 'End') go(options.length - 1)
+                  else if (event.key === 'Escape') {
+                    // Closes the card and leaves focus on the button that opened it.
+                    event.preventDefault()
+                    event.stopPropagation()
+                    onToggle()
+                    triggerRef.current?.focus()
+                  }
+                }}
               >
-                {filteredModels.map((model) => {
+                {filteredModels.map((model, index) => {
                   const modelDisplay = getModelDisplayInfo(model)
                   const providerAvailability = model.providerHealth
                     ? describeProviderAvailability(model.providerHealth)
@@ -275,24 +311,45 @@ export function ChatModelPicker({
                     modelDisplay.vendor
                   ])
                   const selectedModel = selectedModelId === model.id
+                  const noTools = model.supportsTools === false
                   return (
                     <button
                       type="button"
                       role="option"
                       aria-selected={selectedModel}
+                      // One Tab stop for the list: the current model, else the first.
+                      tabIndex={
+                        (
+                          filteredModels.some((m) => m.id === selectedModelId)
+                            ? selectedModel
+                            : index === 0
+                        )
+                          ? 0
+                          : -1
+                      }
                       className={`model-menu-option ${selectedModel ? 'is-selected' : ''}`}
                       key={model.id}
                       onClick={() => void choose(model.id)}
-                      title={[modelDisplay.fullName, vendorLabel, modelDisplay.fullId]
+                      title={[
+                        modelDisplay.fullName,
+                        vendorLabel,
+                        modelDisplay.fullId,
+                        noTools && 'Cannot use tools: answers in text only'
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     >
                       <ProviderIcon provider={providerIconKindForModel(model)} size={14} />
-                      <span className="model-menu-option-name">{compactModelLabel(model)}</span>
+                      <span className="model-menu-option-name">
+                        {compactModelLabel(model)}
+                        {noTools && <em className="model-menu-no-tools"> · No tools</em>}
+                      </span>
                       {sourceLabel && <small>{sourceLabel}</small>}
                       {providerAvailability && (
                         <i
                           className={`model-menu-health model-menu-health-${providerAvailability.state}`}
+                          role="img"
+                          aria-label={providerAvailability.label}
                           title={`${providerAvailability.label}: ${providerAvailability.detail}`}
                         />
                       )}
@@ -332,7 +389,7 @@ export function ChatModelPicker({
               }}
             >
               <SlidersHorizontal size={13} />
-              <span>Choose models in Settings</span>
+              <span>Add a provider or models</span>
             </button>
           )}
         </div>

@@ -22,6 +22,7 @@ const changed: ManagedWorktreeSummary = {
   lastUsedAt: 1,
   owners: [{ kind: 'chat', id: 'chat-1', title: 'Cards chat', running: false }],
   setAsideAt: null,
+  setAsideChangedFiles: 0,
   status: { currentBranch: 'sidekick/cards', ahead: 2, changedFiles: 3 }
 }
 

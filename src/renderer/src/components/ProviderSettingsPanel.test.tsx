@@ -212,24 +212,13 @@ describe('ProviderSettingsPanel models', () => {
     expect(view.instances()[0].models).toHaveLength(1)
   })
 
-  it('only tests the connection of a server whose models are named by hand', async () => {
+  it('lists the models a llama.cpp server serves', async () => {
     const view = await mount(
-      [
-        provider({
-          type: 'llamacpp',
-          baseUrl: 'http://localhost:8080/v1',
-          modelSource: 'manual',
-          models: [model('local-model', { enabled: true })]
-        })
-      ],
-      (draft) => ({ ok: true, models: draft.models })
+      [provider({ type: 'llamacpp', baseUrl: 'http://localhost:8080/v1' })],
+      () => ({ ok: true, models: [model('qwen3', { reasoningLevels: ['off', 'on'] })] })
     )
-    expect(view.discoverModels).not.toHaveBeenCalled()
-    expect(button('Vision')).toBeUndefined()
-
-    await act(async () => button('Test connection')!.click())
     expect(view.discoverModels).toHaveBeenCalledTimes(1)
-    expect(view.instances()[0].models).toEqual([model('local-model', { enabled: true })])
+    expect(rowNames()).toEqual(['qwen3'])
   })
 
   it('keeps adding models by id after the first one, whatever the provider', async () => {

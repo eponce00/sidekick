@@ -194,6 +194,25 @@ describe('provider media materialization', () => {
       target: { providerKind: 'lmstudio', model: 'qwen3-vl' }
     })
     expect(local.messages[0].images).toEqual(images.slice(0, 2))
+    expect(anthropic.messages[0].content).toBe('Compare these.')
+    expect(local.messages[0].content).toContain('2 attached images were left out')
+  })
+
+  it('tells the model when an earlier attachment set no longer fits', async () => {
+    const request: ProviderChatRequest = {
+      target: { providerKind: 'lmstudio', model: 'qwen3-vl' },
+      purpose: 'continuation',
+      messages: [
+        { role: 'user', content: 'Old.', images: [pngUrl(1)] },
+        { role: 'user', content: 'New.', images: [pngUrl(2), pngUrl(3)] }
+      ]
+    }
+
+    const sent = await materializeProviderRequestMedia(request)
+
+    expect(sent.messages[0].images).toBeUndefined()
+    expect(sent.messages[0].content).toContain('1 attached image was left out')
+    expect(sent.messages[1].content).toBe('New.')
   })
 
   it('fits a large attachment to the provider while the stored message keeps it', async () => {

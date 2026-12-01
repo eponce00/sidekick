@@ -694,8 +694,9 @@ one level deep. The user-facing behavior is in
 - **Tools.** `ConversationRunPreparer` asks the sessions tool factory for each conversation run's
   role and capabilities. A manager receives `start_session`, `send_message`, `list_sessions`,
   `stop_session` and `import_attachment`; a worker only the last three. A worker's capabilities never
-  exceed a conversation's ordinary set, and a read-only worker loses every capability that edits or
-  executes. Planning removes the chat tools with every other side effect.
+  exceed a conversation's ordinary set, and a read-only worker loses every capability that edits files, runs
+  programs, operates the desktop or sends web requests; `import_attachment` is offered under
+  `workspace.write`, so it goes with them. Planning removes the chat tools with every other side effect.
 - **Start card.** `start_session` computes the rows first. In full access, and when every project
   is already allowed, it starts at once; otherwise it pauses the run on a durable `question`
   interaction (`intent: 'start_sessions'`) through `AgentRunKernel.requestUserDecision`, and applies
@@ -860,7 +861,11 @@ private storage, `worktrees/<source project id>/<name>`, where every older workt
 acts only on folders it can prove it created: a direct child of one of those two folders, which
 must not itself be a link, and registration in `git worktree list`. Removal deletes links inside the
 worktree as links before `git worktree remove --force`, so a junction to a shared install never
-loses its target.
+loses its target. Deleting a chat (`deleteConversation`) asks the main process how many uncommitted
+files its last worktree would lose (`changesLostWithChat`, counting a set-aside snapshot's files
+too) and confirms with the trusted dialog before removing it; a caller with no confirmation, such
+as the phone, keeps a worktree that has changes. A restore that fails after `git worktree add`
+removes the half-written folder and leaves the worktree set aside.
 
 `src/main/services/workspaceOccupancy.ts` records the folder every writing run uses.
 `AgentRuntimeCoordinator.startConversation` checks and claims it in one step and refuses a run in a

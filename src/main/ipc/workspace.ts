@@ -9,7 +9,7 @@ import {
   type OpenDialogOptions,
   type MenuItemConstructorOptions
 } from 'electron'
-import { basename, isAbsolute, relative } from 'path'
+import { basename, dirname, isAbsolute, relative, resolve } from 'path'
 import { getStore } from './state'
 import {
   getStoredWorkspace,
@@ -49,8 +49,51 @@ import { showTrustedDialog } from '../services/trustedDialog'
 import { countPathItems } from '../services/pathItems'
 import { openProjectPath } from '../utils/programFiles'
 import { trashRefusal } from '../../shared/workspaceTrash'
+import { rankFileMentions } from '../../shared/fileMentionRanking'
 
 const workspaceReads = new WorkspaceReadService()
+
+// The @ menu searches every file and folder of the project on each keystroke, so a walk is shared
+// for a moment instead of repeated. A very large folder is cut off, and the menu says so.
+const MENTION_WALK_LIMIT = 100_000
+const MENTION_WALK_REUSE_MS = 3_000
+type MentionWalk = Promise<{ paths: string[]; limited: boolean }>
+// `finishedAt` is set when the walk ends, so a slow walk is reused while it runs instead of
+// being repeated. An entry is dropped once the reuse window passes, so no project stays in memory.
+const mentionWalks = new Map<string, { finishedAt: number | null; walk: MentionWalk }>()
+
+function walkForMentions(workspaceRoot: string): MentionWalk {
+  const reusable = mentionWalks.get(workspaceRoot)
+  if (
+    reusable &&
+    (reusable.finishedAt === null || Date.now() - reusable.finishedAt < MENTION_WALK_REUSE_MS)
+  )
+    return reusable.walk
+  const walk = Promise.all(
+    ['', ...workspaceFolders(workspaceRoot).map(({ name }) => name)].map((subPath) =>
+      workspaceReads
+        .listFiles(workspaceRoot, {
+          subPath,
+          maxResults: MENTION_WALK_LIMIT,
+          ceiling: MENTION_WALK_LIMIT
+        })
+        .catch(() => ({ files: [] as string[], truncated: false }))
+    )
+  ).then((listed) => ({
+    paths: listed.flatMap(({ files }) => files),
+    limited: listed.some(({ truncated }) => truncated)
+  }))
+  const entry = { finishedAt: null as number | null, walk }
+  mentionWalks.set(workspaceRoot, entry)
+  const expire = (): void => {
+    if (mentionWalks.get(workspaceRoot) === entry) mentionWalks.delete(workspaceRoot)
+  }
+  void walk.then(() => {
+    entry.finishedAt = Date.now()
+    setTimeout(expire, MENTION_WALK_REUSE_MS).unref()
+  }, expire)
+  return walk
+}
 
 /** Files matching a pattern in each of the project's folders, the primary first. */
 async function listEveryFolder(workspaceRoot: string, glob: string): Promise<string[]> {
@@ -83,6 +126,22 @@ async function projectReference(
     name: basename(canonicalPath),
     relativePath,
     ...(stat.isFile() ? { size: stat.size } : {})
+  }
+}
+
+/** A symbolic link or junction whose target no longer exists. */
+async function isBrokenLink(path: string): Promise<boolean> {
+  // A path that is not there at all is not a link, so it fails later like any other missing path.
+  const link = await fs.lstat(path).then(
+    (stat) => stat.isSymbolicLink(),
+    () => false
+  )
+  if (!link) return false
+  try {
+    await fs.stat(path)
+    return false
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT'
   }
 }
 
@@ -284,14 +343,34 @@ export function registerWorkspaceHandlers(): void {
       const listed = await Promise.all(
         ['', ...folders.map(({ name }) => name)].map((subPath) =>
           workspaceReads
-            .listFiles(workspaceRoot, { subPath })
-            .then((result) => result.files)
-            .catch(() => [] as string[])
+            .listFiles(workspaceRoot, { subPath, maxResults: 2_000 })
+            .catch(() => ({ files: [] as string[], truncated: false }))
         )
       )
-      return { ok: true, folders, files: listed.flat() }
+      return {
+        ok: true,
+        folders,
+        files: listed.flatMap(({ files }) => files),
+        // A folder cut off at the cap shows its late entries as empty folders, so the tree says so.
+        truncated: listed.some(({ truncated }) => truncated)
+      }
     } catch (err) {
-      return { ok: false, error: (err as Error).message, folders: [], files: [] }
+      return { ok: false, error: (err as Error).message, folders: [], files: [], truncated: false }
+    }
+  })
+
+  // The files and folders of a project that match what follows an @, best first.
+  ipcMain.handle('workspace:searchMentions', async (_, passedRoot: string, query: unknown) => {
+    try {
+      const workspaceRoot = resolveKnownWorkspace(passedRoot)
+      const { paths, limited } = await walkForMentions(workspaceRoot)
+      return {
+        ok: true,
+        paths: rankFileMentions(paths, typeof query === 'string' ? query.slice(0, 500) : ''),
+        limited
+      }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message, paths: [], limited: false }
     }
   })
 
@@ -364,12 +443,18 @@ export function registerWorkspaceHandlers(): void {
       const workspaceRoot = resolveKnownWorkspace(passedRoot)
       if (typeof filePath !== 'string') throw new Error('Invalid file path')
       const located = locateWorkspacePath(workspaceRoot, filePath)
+      // A link whose target is gone has nothing to resolve, and trashing it never touches a
+      // target, so only the folder holding it must stay inside the project.
+      const lexicalPath = resolve(located.root, located.path)
+      const broken = await isBrokenLink(lexicalPath)
       // Links are followed, so the path must stay inside its project folder on disk too.
-      const fullPath = await resolveSecureWorkspacePath(workspaceRoot, filePath)
-      const [realRoot, realPath] = await Promise.all([
-        fs.realpath(located.root),
-        fs.realpath(fullPath)
-      ])
+      if (broken) await resolveSecureWorkspacePath(workspaceRoot, dirname(lexicalPath))
+      const fullPath = broken
+        ? lexicalPath
+        : await resolveSecureWorkspacePath(workspaceRoot, filePath)
+      const [realRoot, realPath] = broken
+        ? [located.root, fullPath]
+        : await Promise.all([fs.realpath(located.root), fs.realpath(fullPath)])
       // Each project folder is a root of its own, which never goes to the bin from here. The
       // name on disk is checked too, as Windows answers to other spellings of a folder's name.
       const refusal = trashRefusal(located.path) ?? trashRefusal(relative(realRoot, realPath))

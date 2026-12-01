@@ -40,8 +40,11 @@ the response continues but SideKick deliberately skips the History point rather 
 unsafe delta.
 
 History excludes the real `.git`, common dependency/build directories, virtual environments,
-`.env` variants, and common private-key formats. These files stay on disk but are not copied into
-SideKick History. The store is local application data; it is not synchronized or pushed anywhere.
+`.env` variants, common private-key formats, anything the project's own `.gitignore` ignores, and any
+folder that holds its own Git repository (a submodule or a cloned dependency). These files stay on
+disk but are not copied into SideKick History. Files are stored exactly as they are on disk, whatever
+line-ending or filter rules the project's `.gitattributes` sets.
+The store is local application data; it is not synchronized or pushed anywhere.
 
 ## Restore rules
 
@@ -83,5 +86,7 @@ timeline in each of its folders. A folder removed from a project keeps its Histo
 project's chats no longer restore. Detaching a chat makes that project's History visible but read-only. Reattaching to its
 original project restores access. Chats cannot move History between different projects.
 
-Private History may be cleaned up after its retention period. Conversation messages are separate
+A while after the first reply of a session ends, never at launch, SideKick packs every folder's History
+to save space. It removes the History of a folder only when no chat lists a point in it and nothing has
+been written there for 90 days. Conversation messages are separate
 SQLite records; removing private file History does not delete chat transcripts.

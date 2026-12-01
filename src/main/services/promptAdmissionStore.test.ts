@@ -1,6 +1,10 @@
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { applyDatabaseSchema } from '../bootstrap/database'
+import {
+  createPastedTextAttachment,
+  MAX_PASTED_TEXT_CHARACTERS
+} from '../../shared/messageContextAttachments'
 import { PromptAdmissionStore } from './promptAdmissionStore'
 
 describe('PromptAdmissionStore', () => {
@@ -66,6 +70,40 @@ describe('PromptAdmissionStore', () => {
     })
 
     expect(store.takeNext('conversation-1')?.attachments).toEqual([attachment])
+  })
+
+  it('checks the attachments of queued and steered messages as saved ones are', () => {
+    const paste = (id: string, characters: number) =>
+      createPastedTextAttachment('x'.repeat(characters), id)
+    const half = MAX_PASTED_TEXT_CHARACTERS / 2
+    store.replace({
+      conversationId: 'conversation-1',
+      pivot: null,
+      queued: [
+        {
+          id: 'fits',
+          content: 'two pastes within the limit',
+          attachments: [paste('a', half), paste('b', half)],
+          mode: 'conversation'
+        }
+      ]
+    })
+    expect(store.get('conversation-1', 'fits')?.attachments).toHaveLength(2)
+
+    const tooMuch = [paste('a', half), paste('b', half + 1)]
+    const input = (field: 'queued' | 'pivot') => ({
+      conversationId: 'conversation-1',
+      pivot: null,
+      queued: [],
+      [field]:
+        field === 'queued'
+          ? [{ id: 'big', content: 'x', attachments: tooMuch, mode: 'conversation' as const }]
+          : { id: 'big', content: 'x', attachments: tooMuch, mode: 'conversation' as const }
+    })
+    expect(() => store.replace(input('queued'))).toThrow(/Pasted text in one message/)
+    expect(() => store.replace(input('pivot'))).toThrow(/Pasted text in one message/)
+    // A refused snapshot leaves the saved one as it was.
+    expect(store.get('conversation-1', 'fits')).not.toBeNull()
   })
 
   it('reads and drops one admission once a running reply has taken it in', () => {

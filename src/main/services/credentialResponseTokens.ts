@@ -97,6 +97,15 @@ const RAW_PAIR =
 const TAG = /<[^<>]{1,4000}>/g
 const ATTRIBUTE = /([\w:-]+)\s*=\s*["']([^"']*)["']/g
 
+/**
+ * A whole body, or a whole JSON string, that is one run of token characters, as a bare token is.
+ * An `=` only pads the end, so a one-field form body such as `access_token=...` is not one.
+ */
+const BARE_TOKEN = /^[A-Za-z0-9._~+/-]{20,}={0,2}$/
+function bareToken(text: string): boolean {
+  return BARE_TOKEN.test(text) && !ALIAS.test(text)
+}
+
 function tokenLeft(name: string, value: string, inRedirect = false): boolean {
   return value.length >= MIN_RAW_TOKEN && !ALIAS.test(value) && tokenLikeName(name, inRedirect)
 }
@@ -142,7 +151,18 @@ export function aliasResponseTokens(
   let body = raw
   try {
     if (/json/i.test(input.contentType) || /^[[{]/.test(trimmed)) {
-      if (trimmed) body = JSON.stringify(aliasJson(JSON.parse(trimmed), count, false), null, 2)
+      if (trimmed) {
+        const parsed: unknown = JSON.parse(trimmed)
+        body = JSON.stringify(
+          typeof parsed === 'string' && bareToken(parsed)
+            ? count(parsed)
+            : aliasJson(parsed, count, false),
+          null,
+          2
+        )
+      }
+    } else if (!/x-www-form-urlencoded/i.test(input.contentType) && bareToken(trimmed)) {
+      body = count(trimmed)
     } else if (
       /x-www-form-urlencoded/i.test(input.contentType) ||
       (FORM_BODY.test(trimmed) && !/html|xml/i.test(input.contentType))

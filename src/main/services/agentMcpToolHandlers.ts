@@ -96,6 +96,8 @@ export function registerMcpToolHandlers(
     /** What the model is told exists, for a search that finds nothing. */
     directory: readonly McpDirectoryEntry[]
     enabled: Map<string, McpToolInfo>
+    /** Told each time the model calls a connector tool, by its function name. */
+    onCalled?: (functionName: string) => void
     readReceipts: Map<string, string>
     outputs: ToolOutputStore
   }
@@ -125,6 +127,7 @@ export function registerMcpToolHandlers(
   for (const [name, tool] of options.available) {
     registry.register(name, async ({ title, arguments: args, context }) => {
       options.readReceipts.clear()
+      options.onCalled?.(name)
       const data = await options.mcp.callTool(tool.serverId, tool.name, args, {
         signal: context.signal
       })

@@ -257,6 +257,8 @@ export function createPhoneVoice(connection: () => CompanionConnection | null): 
         textListeners.delete(callback)
       }
     },
+    // The computer's decode errors are not relayed to phones.
+    onDictationError: () => () => undefined,
     speak: async (speechId, text) => {
       const link = connection()
       if (!link)

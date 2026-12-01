@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
   listeners: new Map<string, (...args: unknown[]) => void>(),
   show: vi.fn(),
   send: vi.fn(),
-  window: null as null | Record<string, unknown>
+  window: null as null | Record<string, unknown>,
+  muted: false
 }))
 
 vi.mock('electron', () => ({
@@ -27,6 +28,10 @@ vi.mock('electron', () => ({
   }
 }))
 vi.mock('fs', () => ({ readFileSync: () => Buffer.from('') }))
+vi.mock('./state', () => ({ getDb: () => ({}) }))
+vi.mock('../services/conversationActions', () => ({
+  isConversationNotificationsMuted: () => mocks.muted
+}))
 vi.mock('../../../resources/icon.png?asset', () => ({ default: 'icon.png' }))
 
 import { registerWindowHandlers } from './window'
@@ -37,6 +42,7 @@ describe('notification:show', () => {
     mocks.listeners.clear()
     mocks.show.mockReset()
     mocks.send.mockReset()
+    mocks.muted = false
     mocks.window = {
       isDestroyed: () => false,
       isMinimized: () => false,
@@ -56,6 +62,20 @@ describe('notification:show', () => {
 
     expect(mocks.window?.focus).toHaveBeenCalled()
     expect(mocks.send).toHaveBeenCalledWith('app:openConversation', 'conv-7')
+  })
+
+  it('stays quiet for a muted chat unless the user is needed', async () => {
+    const show = mocks.handlers.get('notification:show') as Handler
+    mocks.muted = true
+
+    await show({ sender: {} }, { body: 'Done', silent: true, conversationId: 'conv-7' })
+    expect(mocks.show).not.toHaveBeenCalled()
+
+    await show(
+      { sender: {} },
+      { body: 'Approve?', silent: true, conversationId: 'conv-7', needsUser: true }
+    )
+    expect(mocks.show).toHaveBeenCalledTimes(1)
   })
 
   it('only focuses the window when no conversation is attached', async () => {

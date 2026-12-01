@@ -10,11 +10,11 @@ import { completeUtilityText, type UtilityModelConfig } from './utilityCompletio
 export interface PromptRefinementConfig {
   model: UtilityModelConfig
   context: PromptRefinementContext
+  /** Read when refining, so the chat's history is current and not rebuilt on every render. */
+  getHistory?: () => Partial<PromptRefinementContext>
 }
 
-export type PromptRefinementResult =
-  | { ok: true; text: string }
-  | { ok: false; error: string }
+export type PromptRefinementResult = { ok: true; text: string } | { ok: false; error: string }
 
 type CompletePromptRefinement = typeof completeUtilityText
 
@@ -42,9 +42,7 @@ function normalizeRefinedPrompt(raw: string): string {
   let text = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
   const fenced = text.match(/^```(?:text|markdown|md)?\s*\n?([\s\S]*?)\n?```$/i)
   if (fenced) text = fenced[1].trim()
-  return text
-    .replace(/^(?:improved|refined|sharpened)(?:\s+prompt)?\s*:\s*/i, '')
-    .trim()
+  return text.replace(/^(?:improved|refined|sharpened)(?:\s+prompt)?\s*:\s*/i, '').trim()
 }
 
 function comparablePrompt(value: string): string {
@@ -61,7 +59,10 @@ export async function refinePrompt(
 
   const result = await complete({
     model: config.model,
-    messages: createPromptRefinementMessages(source, config.context),
+    messages: createPromptRefinementMessages(source, {
+      ...config.context,
+      ...config.getHistory?.()
+    }),
     maxOutputTokens: Math.min(4096, Math.max(1024, Math.ceil(source.length / 2))),
     temperature: 0.3,
     think: false,

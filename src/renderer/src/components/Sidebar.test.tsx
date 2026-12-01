@@ -149,6 +149,92 @@ describe('Sidebar chat section', () => {
     expect(onDeleteConversation).toHaveBeenCalledWith('chat-1')
   })
 
+  it('reorders chats and projects from their menus with the keyboard', async () => {
+    const onMoveConversation = vi.fn()
+    const onMoveProject = vi.fn()
+    await renderSidebar({
+      conversations: [chat('first'), chat('second'), chat('third')],
+      projects: [project('a'), project('b')],
+      currentConversationId: 'second',
+      onMoveConversation,
+      onMoveProject
+    })
+    expect(container.querySelector('button[aria-current="true"]')?.textContent).toContain('second')
+
+    const openMenu = async (name: string): Promise<HTMLElement> => {
+      await click(`button[aria-label="Actions for ${name}"]`)
+      return container.querySelector<HTMLElement>('[role="menu"]')!
+    }
+    const item = (menu: HTMLElement, label: string): HTMLButtonElement =>
+      Array.from(menu.querySelectorAll('button')).find(
+        (button) => button.textContent === label
+      ) as HTMLButtonElement
+
+    let menu = await openMenu('second')
+    // The first item takes focus, and the arrow keys move between items.
+    expect(document.activeElement).toBe(menu.querySelector('button'))
+    await act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'End', bubbles: true })
+      )
+    })
+    expect(document.activeElement).toBe(Array.from(menu.querySelectorAll('button')).at(-1))
+    await act(async () => item(menu, 'Move down').click())
+    expect(onMoveConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'second',
+        anchorConversationId: 'third',
+        placement: 'after'
+      })
+    )
+
+    menu = await openMenu('first')
+    expect(item(menu, 'Move up').disabled).toBe(true)
+
+    menu = await openMenu('b folder')
+    await act(async () => item(menu, 'Move up').click())
+    expect(onMoveProject).toHaveBeenCalledWith({
+      projectId: 'b',
+      anchorProjectId: 'a',
+      placement: 'before'
+    })
+  })
+
+  it('moves a chat past a schedule group as one row', async () => {
+    const onMoveConversation = vi.fn()
+    const run = (id: string, number: number): Conversation => ({
+      ...chat(id),
+      schedule_id: 'schedule-1',
+      schedule_run_number: number
+    })
+    // Shown as [schedule group, a, b].
+    await renderSidebar({
+      conversations: [run('run-3', 3), chat('a'), chat('b'), run('run-2', 2)],
+      onMoveConversation
+    })
+    const openMenu = async (name: string): Promise<HTMLElement> => {
+      await click(`button[aria-label="Actions for ${name}"]`)
+      return container.querySelector<HTMLElement>('[role="menu"]')!
+    }
+    const item = (menu: HTMLElement, label: string): HTMLButtonElement =>
+      Array.from(menu.querySelectorAll('button')).find(
+        (button) => button.textContent === label
+      ) as HTMLButtonElement
+
+    let menu = await openMenu('b')
+    expect(item(menu, 'Move down').disabled).toBe(true)
+
+    menu = await openMenu('a')
+    await act(async () => item(menu, 'Move up').click())
+    expect(onMoveConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'a',
+        anchorConversationId: 'run-3',
+        placement: 'before'
+      })
+    )
+  })
+
   it('marks a chat waiting on the user above working, and working above unread', async () => {
     await renderSidebar({
       conversations: [chat('waiting-chat'), chat('working-chat'), chat('unread-chat')],

@@ -13,13 +13,29 @@ and select a separate fast/utility model per instance.
 | LM Studio         | OpenAI-compatible       | Optional    | Discovered      | Context, and from LM Studio 0.4 vision, tool use, and reasoning; embedding models left out     |
 | LiteLLM           | OpenAI Chat Completions | Optional    | Discovered      | Aliases and groups, limits, capabilities, and prices from the gateway; non-chat modes left out |
 | OpenAI-compatible | OpenAI Chat Completions | Optional    | Discovered      | Whatever the server's `/v1/models` carries, such as vLLM's `max_model_len`                     |
-| llama.cpp         | OpenAI-compatible       | None        | Manual          | The model is server-managed; context comes from `/props` when a chat starts                    |
+| llama.cpp         | OpenAI-compatible       | None        | Discovered      | Models from `/v1/models`, reasoning from each chat template in `/props`, context from `/props` |
 | OpenRouter        | OpenAI-compatible       | Required    | Discovered      | Context, maximum output, tools, reasoning, image, PDF, and audio input, and prices             |
 | Anthropic         | Native Messages API     | Required    | Discovered      | Context, maximum output, image and PDF input, and thinking from the Models API                 |
 
 The registry in `src/shared/providerRegistry.ts` is the source of truth for protocol, credential,
 discovery, context, health, lifecycle, pricing, thinking, statistics, and vision capabilities.
 Brand-specific behavior belongs in the registry or a native main-process adapter, not in React.
+
+## Other hosted services
+
+A service with no entry of its own, such as OpenAI, Google Gemini or Groq, usually offers an
+OpenAI-style API. Add an **OpenAI-compatible** provider, enter the service's base URL and your API
+key, and choose **Connect**:
+
+| Service       | Base URL                                                  |
+| ------------- | --------------------------------------------------------- |
+| OpenAI        | `https://api.openai.com/v1`                               |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| Groq          | `https://api.groq.com/openai/v1`                          |
+
+These addresses are the services' own and can change; check the service's documentation if
+**Connect** fails. What the service reports about each model varies, so set a model's context
+window or capabilities from its metadata button when the list leaves them out.
 
 ## Trusted runtime boundary
 
@@ -73,10 +89,14 @@ blank rather than being guessed. Search matches names and ids, and the **Tools**
 **Reasoning** filters keep only models the provider says have that capability. Newly listed models
 start hidden.
 
+A model that does not support tool calling is marked **No tools** in this list and in the model
+menu, and the message box says so when it is chosen. It answers in text only: it cannot read files,
+run commands or browse, and Plan, Goals and Research are unavailable.
+
 A refresh keeps each model's choice and overrides. A model the provider no longer lists stays while
 it is in chat or has overrides, marked **Not listed**; after a second load, models that appeared
 since the one before are marked **New**. A model the list leaves out can still be added by id, and
-a provider without a list, such as a fixed llama.cpp server, is set up that way.
+a server that does not answer `/v1/models` is set up that way.
 
 When a gateway omits or misreports metadata, Model details can store explicit context, output,
 tool, vision, and reasoning overrides. Overrides survive refreshes and are identified as manual

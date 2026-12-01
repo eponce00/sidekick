@@ -125,6 +125,22 @@ describe('WorkspaceReadService', () => {
     expect([...first.files, ...second.files].join(' ')).not.toContain('node_modules')
   })
 
+  it('lists past the usual cap when a caller raises the ceiling', async () => {
+    // The @ menu searches the whole project, so a file late in the walk must still be listed.
+    const root = await workspace()
+    await mkdir(join(root, 'a'))
+    for (let index = 0; index < 2_100; index++)
+      await writeFile(join(root, 'a', `f${String(index).padStart(4, '0')}.ts`), '')
+    await mkdir(join(root, 'b'))
+    await writeFile(join(root, 'b', 'last.ts'), '')
+    const service = new WorkspaceReadService()
+
+    expect((await service.listFiles(root, { maxResults: 5_000 })).files).not.toContain('b/last.ts')
+    const all = await service.listFiles(root, { maxResults: 5_000, ceiling: 5_000 })
+    expect(all.files).toContain('b/last.ts')
+    expect(all.truncated).toBe(false)
+  })
+
   it('matches files at the top of the folder with a leading **/', async () => {
     // `read {"path": ".", "glob": "**/*"}` listed nothing in a project with its files at the top.
     const root = await workspace()

@@ -101,6 +101,8 @@ interface ConversationsAPI {
     options?: import('../shared/conversationTitles').ConversationTitleUpdateOptions
   ) => Promise<{ success: boolean; updatedAt?: number }>
   setPinned: (id: string, pinned: boolean) => Promise<{ success: boolean }>
+  /** Mutes or unmutes notifications for finished replies and failures of this chat. */
+  setNotificationsMuted: (id: string, muted: boolean) => Promise<{ success: boolean }>
   /** Changes the model of this chat only. */
   setModel: (id: string, modelId: string) => Promise<{ success: boolean }>
   listTitleBackfillCandidates: (
@@ -121,6 +123,8 @@ interface ConversationsAPI {
   markRead: (id: string) => Promise<{ success: boolean }>
   delete: (id: string) => Promise<{
     success: boolean
+    /** The user declined to lose the uncommitted work in the chat's worktree; the chat stays. */
+    cancelled?: true
     worktreeCleanup?: import('../shared/worktrees').RemoveManagedWorktreeResult
   }>
   /** Removes a chat left without anything said in it; one that was used stays. */
@@ -344,8 +348,18 @@ interface WorkspaceAPI {
     ok: boolean
     folders: import('../shared/projects').WorkspaceFolder[]
     files: string[]
+    /** A folder had more entries than were listed, so late ones may look empty. */
+    truncated: boolean
     error?: string
   }>
+  /**
+   * The project's files and folders that match what follows an @, best first; a folder ends in
+   * a slash. `limited` says the project was too large to search whole.
+   */
+  searchMentions: (
+    workspaceRoot: string,
+    query: string
+  ) => Promise<{ ok: boolean; paths: string[]; limited: boolean; error?: string }>
   /** Saved prompts from the project's and your own prompt folders, offered as `/` commands. */
   listPrompts: (workspaceRoot: string | null) => Promise<{
     ok: boolean

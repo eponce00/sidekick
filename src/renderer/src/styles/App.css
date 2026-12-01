@@ -530,6 +530,31 @@ select {
   white-space: nowrap;
 }
 
+/* The chat's title takes the double-click that renames it, which the drag region would swallow. */
+.title-bar-title {
+  display: flex;
+  min-width: 0;
+}
+
+.title-bar-title.renameable {
+  -webkit-app-region: no-drag;
+}
+
+.title-bar-rename-input {
+  width: min(34vw, 420px);
+  min-width: 0;
+  height: 26px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-xs);
+  outline: 0;
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  -webkit-app-region: no-drag;
+}
+
 .title-bar-right {
   display: flex;
   align-items: center;
@@ -800,8 +825,8 @@ select {
     box-shadow: var(--shadow-panel);
   }
 
-  /* Settings keeps its crumb, which is all its title bar says. */
-  .app:not(.settings-open) .title-bar-crumb {
+  /* Settings keeps its crumb, which is all its title bar says; so does an open rename box. */
+  .app:not(.settings-open):not(.title-renaming) .title-bar-crumb {
     display: none;
   }
 }

@@ -27,7 +27,10 @@ import {
   recoverInterruptedCheckpointCaptures
 } from './services/checkpoints'
 import { configureChatFoldersRoot, removeOrphanChatFolders } from './services/chatFolders'
-import { configureCommandOutputRoot } from './services/conversationActions'
+import {
+  configureCommandOutputRoot,
+  scheduleOrphanedRunSweep
+} from './services/conversationActions'
 import { installApplicationMenu } from './bootstrap/applicationMenu'
 import appIcon from '../../resources/icon.png?asset'
 import trayIcon from '../../resources/tray.png?asset'
@@ -36,7 +39,7 @@ import { PRODUCT_IDENTITY } from '../shared/productIdentity'
 import { AppUpdateService } from './services/appUpdateService'
 import { isolatedE2EUserDataPath } from './bootstrap/applicationData'
 import { revealWindow } from './bootstrap/windowActivation'
-import { openSettingsStore } from './bootstrap/settingsFile'
+import { openSettingsStore, settingsSetAsideDetail } from './bootstrap/settingsFile'
 import { registerVoiceHandlers } from './ipc/voice'
 import { startScheduler, stopScheduler } from './ipc/schedules'
 import { onSettingsSaved } from './ipc/settings'
@@ -110,6 +113,7 @@ if (e2eUserDataPath || process.argv.includes('--sidekick-packaged-smoke-test')) 
 let mainWindowOpened = false
 // Where an unreadable settings file went, to tell the user once the window is up.
 let settingsSetAsidePath: string | undefined
+let settingsSetAsideDetailText: string | undefined
 
 /** Windows the user has open, leaving out the off-screen windows that hold browser pages. */
 function userWindows(except?: BrowserWindow): BrowserWindow[] {
@@ -237,6 +241,12 @@ async function bootstrapApplication(): Promise<void> {
   )
   appState.store = settings.store
   settingsSetAsidePath = settings.setAsidePath
+  if (settings.setAsidePath) {
+    const kept = settings.kept ?? {}
+    // A damaged file must not quietly loosen what the agent may do without asking.
+    if (Object.keys(kept).length) settings.store.set('settings', kept)
+    settingsSetAsideDetailText = settingsSetAsideDetail(settings.setAsidePath, kept)
+  }
   appState.db = openApplicationDatabase(join(app.getPath('userData'), 'conversations.db'))
   configureCheckpointStorageRoot(join(app.getPath('userData'), 'history'))
   configureChatFoldersRoot(join(app.getPath('userData'), 'chat-folders'))
@@ -297,12 +307,14 @@ async function bootstrapApplication(): Promise<void> {
   onSettingsSaved(() => voiceService?.setEnabled(voiceEnabled()))
   const mainWindow = openMainWindow()
   mainWindowOpened = true
+  // Run history of chats deleted before deleting a chat cleaned up after it.
+  scheduleOrphanedRunSweep(() => appState.db)
   if (settingsSetAsidePath) {
     dialog
       .showMessageBox(mainWindow, {
         type: 'warning',
         message: 'SideKick could not read your settings file',
-        detail: `It was set aside as ${settingsSetAsidePath} and SideKick started with fresh settings.`
+        detail: settingsSetAsideDetailText
       })
       .catch(() => undefined)
   }

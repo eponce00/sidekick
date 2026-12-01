@@ -43,6 +43,11 @@ const REQUIRED_COLUMNS = [
   { table: 'conversations', column: 'home_workspace_root', definition: 'TEXT' },
   { table: 'conversations', column: 'home_project_name', definition: 'TEXT' },
   { table: 'conversations', column: 'unread_completion_at', definition: 'INTEGER' },
+  {
+    table: 'conversations',
+    column: 'notifications_muted',
+    definition: 'INTEGER NOT NULL DEFAULT 0'
+  },
   { table: 'conversations', column: 'forked_from_conversation_id', definition: 'TEXT' },
   { table: 'conversations', column: 'forked_from_message_id', definition: 'TEXT' },
   { table: 'managed_worktrees', column: 'base_ref', definition: 'TEXT' },
@@ -807,6 +812,7 @@ function applyDatabaseSchemaTransaction(db: Database.Database): void {
       home_workspace_root TEXT,
       home_project_name TEXT,
       unread_completion_at INTEGER,
+      notifications_muted INTEGER NOT NULL DEFAULT 0,
       forked_from_conversation_id TEXT,
       forked_from_message_id TEXT,
       schedule_id TEXT,
@@ -855,7 +861,11 @@ function applyDatabaseSchemaTransaction(db: Database.Database): void {
       FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
     );
 
-    CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id);
+    -- Serves the chat-open read (a chat's messages by time) without a sort, and any lookup by
+    -- conversation_id alone, so the plain conversation_id index it replaces is redundant.
+    CREATE INDEX IF NOT EXISTS idx_messages_conversation_timestamp
+      ON messages(conversation_id, timestamp);
+    DROP INDEX IF EXISTS idx_messages_conversation;
 
     CREATE INDEX IF NOT EXISTS idx_messages_conversation_role_timestamp
       ON messages(conversation_id, role, timestamp);

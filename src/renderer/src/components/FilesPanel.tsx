@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ipcErrorMessage } from '../utils/ipcError'
 import {
   AlertTriangle,
@@ -53,6 +53,9 @@ export function FilesPanel({
   const [fileTreeLoading, setFileTreeLoading] = useState(Boolean(workspaceFolder))
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set())
   const [collapsedRoots, setCollapsedRoots] = useState<Set<string>>(new Set())
+  /** Which tree is on screen, so a refresh of it swaps in place and a new project shows loading. */
+  const shownTree = useRef<string | null>(null)
+  const [treeTruncated, setTreeTruncated] = useState(false)
   const [fileRootName, setFileRootName] = useState<string>('')
   /** The project's other folders; with any, each folder is a root node of the tree. */
   const [otherFolders, setOtherFolders] = useState<WorkspaceFolder[]>([])
@@ -88,10 +91,14 @@ export function FilesPanel({
   // Load the file tree when shown, on refresh, and for a new project.
   useEffect(() => {
     let cancelled = false
-    setFileTreeLoading(true)
+    const treeKey = `${chatFolder}\n${workspaceFolder}`
+    // A refresh keeps the tree on screen: a spinner in its place resets scroll and moves rows.
+    if (shownTree.current !== treeKey) setFileTreeLoading(true)
     const load = async (): Promise<void> => {
       if (!workspaceFolder || cancelled) {
+        shownTree.current = treeKey
         setFileMap(new Map())
+        setTreeTruncated(false)
         setFileRootName('')
         setOtherFolders([])
         setFileTreeLoading(false)
@@ -124,7 +131,9 @@ export function FilesPanel({
         if (isDir && !map.has(f)) map.set(f, [])
       }
       if (!cancelled) {
+        shownTree.current = treeKey
         setFileMap(map)
+        setTreeTruncated(result.truncated)
         setOtherFolders(result.folders)
         setFileTreeLoading(false)
       }
@@ -353,6 +362,7 @@ export function FilesPanel({
           key={`${viewedFile.workspaceRoot}
 ${viewedFile.filePath}`}
           request={viewedFile}
+          refreshKey={fileRefreshKey}
           onBack={() => setViewedFile(null)}
         />
       )}
@@ -442,6 +452,11 @@ ${viewedFile.filePath}`}
             </div>
           ) : (
             <div className="file-tree">
+              {treeTruncated && (
+                <p className="file-tree-notice">
+                  Large project: some folders are only partly listed.
+                </p>
+              )}
               {otherFolders.length && workspaceFolder
                 ? [
                     renderRootNode('', fileRootName, workspaceFolder, '', true),

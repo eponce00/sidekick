@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { join } from 'node:path'
 import { AgentRuntimeCoordinator } from '../services/agentRuntimeCoordinator'
 import { WorkspaceOccupancy } from '../services/workspaceOccupancy'
 import { RunSlots } from '../services/runSlots'
@@ -348,9 +349,14 @@ describe('workspace guard at run start', () => {
     expect(coordinator.workspaceOccupants('other-thread').map(({ title }) => title)).toEqual([
       'Fixture'
     ])
+    db.exec("UPDATE conversations SET sidebar_order = 5 WHERE id = 'other-thread'")
     await expect(coordinator.startConversation(other)).rejects.toThrow(
       'Another agent is already working in this folder (“Fixture”)'
     )
+    // A refused run never started, so its chat keeps its place in the sidebar.
+    expect(
+      db.prepare("SELECT sidebar_order FROM conversations WHERE id = 'other-thread'").get()
+    ).toEqual({ sidebar_order: 5 })
     const research = coordinator.startConversation({ ...other, id: 'research', mode: 'research' })
     const shared = coordinator.startConversation({
       ...other,
@@ -360,6 +366,7 @@ describe('workspace guard at run start', () => {
       workspaceSharing: 'allow'
     })
     // Both got past the guard and are now waiting on the provider like the first run.
+    await vi.waitFor(() => expect(network.fetch).toHaveBeenCalledTimes(3))
     coordinator.stop('research')
     coordinator.stop('shared')
     coordinator.stop('fixture-run')
@@ -380,6 +387,31 @@ describe('workspace guard at run start', () => {
       'synthetic preparation failure'
     )
     expect(coordinator.workspaceOccupants('other-thread')).toEqual([])
+  })
+
+  it('refuses a run whose working folder is missing, but not one whose extra folder is', async () => {
+    const { coordinator, db } = fixture()
+    const missing = join(process.cwd(), 'missing-folder-fixture').replaceAll("'", "''")
+    db.exec(`
+      INSERT INTO projects (id, name, folder_path, created_at, updated_at)
+        VALUES ('gone-project', 'Gone', '${missing}', 1, 1);
+      UPDATE conversations SET project_id = 'gone-project' WHERE id = 'fixture-thread';
+    `)
+    await expect(coordinator.startConversation(conversationInput)).rejects.toThrow(
+      'A project folder is missing'
+    )
+
+    db.exec(`
+      UPDATE projects SET folder_path = '${process.cwd().replaceAll("'", "''")}' WHERE id = 'gone-project';
+      INSERT INTO project_folders (project_id, name, folder_path, position, added_at)
+        VALUES ('gone-project', 'data', '${missing}', 0, 1);
+    `)
+    vi.spyOn(ConversationRunPreparer.prototype, 'prepare').mockRejectedValue(
+      new Error('synthetic preparation failure')
+    )
+    await expect(coordinator.startConversation(conversationInput)).rejects.toThrow(
+      'synthetic preparation failure'
+    )
   })
 })
 

@@ -48,6 +48,12 @@
   when SideKick is not in front. A failed reply is announced the same way. See
   [Working in the background](BACKGROUND.md).
 
+## Renaming, pinning and archiving the open chat
+
+Double-click the chat's title in the title bar to rename it (Enter saves, Esc cancels), or open
+the command palette and choose **Rename chat**, **Pin chat** or **Unpin chat**, or **Archive chat**,
+which act on the chat in front of you even when the sidebar is hidden.
+
 ## Questions from the agent
 
 When the agent needs a decision, it asks in the reply, one question at a time, with numbered
@@ -139,12 +145,17 @@ of its report.
   100 MB each and four per message. Size is not something to manage: the chat keeps the image as
   you attached it, and each model receives a copy made to fit what it takes, shrunk to its size
   and byte limits and converted when it cannot read the format. When the selected model will get a
-  smaller copy, the image's tooltip says so. HEIC photos are not read yet; export them as JPEG.
+  smaller copy, the image's tooltip says so. When a model takes fewer images than a message
+  holds, the model is told how many were left out. After you switch a chat to a model that cannot
+  see images, earlier pictures are replaced by a note that they were omitted. HEIC photos are not
+  read yet; export them as JPEG.
 - **Files:** drop files on the message box, paste them, or choose them with **+** → **Files**, from
   anywhere on your computer, up to 100 MB each; an image goes as an image when the model can see
-  it. Type `@` to pick a project file, from any of the project's folders: its path goes into the
-  message and the file is attached; a file in another folder's path starts with that folder's
-  name. A project's own files and folders are read where they are. A file from elsewhere is
+  it. Type `@` to search the project's files and folders, from any of the project's folders: a
+  file's path goes into the message and the file is attached, and a folder's path (ending in
+  `/`) goes in for the agent to list. Files rank above folders; a file in another folder's path
+  starts with that folder's name. The whole project is searched, and the menu says when one is too
+  large to search in full. A project's own files and folders are read where they are. A file from elsewhere is
   copied, so the original is never changed: a project keeps the copy in `.sidekick/uploads`, which
   git ignores, and a chat without a project in the `uploads` folder of its own folder, where the
   copies go when the chat is deleted. Up to four attached files per message are read before the

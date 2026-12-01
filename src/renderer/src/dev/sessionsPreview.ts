@@ -137,6 +137,7 @@ export const previewSessionWorktrees: ManagedWorktreeSummary[] = workers.map((wo
     }
   ],
   setAsideAt: null,
+  setAsideChangedFiles: 0,
   status: {
     currentBranch: `sidekick/${worker.handle}`,
     ahead: statusOf(worker.handle).ahead,

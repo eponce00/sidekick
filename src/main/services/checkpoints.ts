@@ -16,7 +16,7 @@
 import { createHash, randomUUID } from 'crypto'
 import { execFile } from 'child_process'
 import { promises as fs } from 'fs'
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import { promisify } from 'util'
 import type { HistoryConflict, HistoryRestoreTarget } from '../../shared/workspaceHistory'
 
@@ -207,7 +207,10 @@ async function migrateLegacyRepo(workspaceRoot: string, destination: string): Pr
   }
 }
 
-async function writeManagedExcludes(dir: string): Promise<void> {
+async function writeManagedExcludes(
+  dir: string,
+  nestedRepos: readonly string[] = []
+): Promise<void> {
   const excludeFile = join(dir, 'info', 'exclude')
   await fs.mkdir(dirname(excludeFile), { recursive: true })
   let existing = ''
@@ -232,8 +235,28 @@ async function writeManagedExcludes(dir: string): Promise<void> {
     .filter((line) => !['.sidekick', '.sidekick/'].includes(line.trim()))
     .join('\n')
     .trimEnd()
-  const managed = [begin, ...MANAGED_EXCLUDES, end].join('\n')
+  // A folder with its own .git is not History's to store: Git would record it as a bare commit id,
+  // and refuses to add an empty one at all.
+  const nested = nestedRepos.map((path) => `/${path.replace(/[\\*?[\]!#]/g, '\\$&')}`)
+  const managed = [begin, ...MANAGED_EXCLUDES, ...nested, end].join('\n')
   await fs.writeFile(excludeFile, `${preserved ? `${preserved}\n` : ''}${managed}\n`, 'utf8')
+}
+
+/**
+ * Files go into History exactly as they are on disk. Otherwise a project's own .gitattributes
+ * (`* text=auto`, an eol rule, an LFS filter) rewrites line endings or runs a filter on the way in,
+ * so a CRLF file's stored copy never matches the file and its restore is refused as changed.
+ */
+async function writeManagedAttributes(dir: string): Promise<void> {
+  const file = join(dir, 'info', 'attributes')
+  const rules = '* -text -eol -filter -ident -working-tree-encoding\n'
+  const current = await fs.readFile(file, 'utf8').catch(() => null)
+  if (current === rules) return
+  await fs.mkdir(dirname(file), { recursive: true })
+  await fs.writeFile(file, rules, 'utf8')
+  // Git keeps an unchanged file's stored copy when attributes change, so History made under the old
+  // rules would keep its line-ending-converted copies. Dropping the index hashes every file again.
+  await fs.rm(join(dir, 'index'), { force: true })
 }
 
 /** Where Git's installer puts it on Windows, for all users and then for this one. */
@@ -304,51 +327,61 @@ export async function initShadowRepo(workspaceRoot: string): Promise<void> {
     })
   }
   await writeManagedExcludes(dir)
+  await writeManagedAttributes(dir)
 
   const tip = await ref(root, HISTORY_BRANCH)
   if (tip && !(await ref(root, APPLIED_REF))) await updateRef(root, APPLIED_REF, tip)
 }
 
-async function gatherWorkspaceFiles(workspaceRoot: string): Promise<string[]> {
-  const skipDirs = new Set([
-    '.git',
-    'node_modules',
-    '.next',
-    'dist',
-    'build',
-    '__pycache__',
-    '.venv'
-  ])
-  const files: string[] = []
-
-  async function walk(dir: string): Promise<void> {
-    const entries = await fs.readdir(dir, { withFileTypes: true })
-    for (const entry of entries) {
-      if (skipDirs.has(entry.name)) continue
-      const fullPath = join(dir, entry.name)
-      const rel = relative(workspaceRoot, fullPath).split(sep).join('/')
-      if (rel === '.sidekick/checkpoints.git' || rel.startsWith('.sidekick/checkpoints.git/')) {
-        continue
-      }
-      if (entry.isDirectory()) await walk(fullPath)
-      else if (entry.isFile() || entry.isSymbolicLink()) {
-        files.push(rel)
-        if (files.length > MAX_FILES) {
-          throw new Error(
-            `WORKSPACE_TOO_LARGE: Workspace has more than ${MAX_FILES} files — history capture skipped`
-          )
-        }
-      }
-    }
+/**
+ * Counts what Git would add and finds the folders that hold their own repository, using Git's own
+ * ignore rules, so a big ignored folder (target/, venv/) neither counts nor gets walked.
+ */
+async function scanWorkspace(
+  workspaceRoot: string
+): Promise<{ fileCount: number; nestedRepos: string[]; staleLinks: string[] }> {
+  const untracked = (await git(workspaceRoot, ['ls-files', '-z', '--others', '--exclude-standard']))
+    .split('\0')
+    .filter(Boolean)
+  // Git lists a folder with its own .git as one entry ending in a slash.
+  const nestedRepos = untracked
+    .filter((path) => path.endsWith('/'))
+    .map((path) => path.slice(0, -1))
+  const staleLinks: string[] = []
+  let fileCount = untracked.length - nestedRepos.length
+  for (const entry of (await git(workspaceRoot, ['ls-files', '-z', '--stage'])).split('\0')) {
+    const tab = entry.indexOf('\t')
+    if (tab < 0) continue
+    if (entry.startsWith('160000 ')) staleLinks.push(entry.slice(tab + 1))
+    else fileCount += 1
   }
-
-  await walk(workspaceRoot)
-  return files
+  return { fileCount, nestedRepos, staleLinks }
 }
 
 async function writeWorkspaceTree(workspaceRoot: string): Promise<string> {
   await initShadowRepo(workspaceRoot)
-  await gatherWorkspaceFiles(workspaceRoot)
+  const { fileCount, nestedRepos, staleLinks } = await scanWorkspace(workspaceRoot)
+  if (fileCount > MAX_FILES) {
+    throw new Error(
+      `WORKSPACE_TOO_LARGE: Workspace has more than ${MAX_FILES} files — history capture skipped`
+    )
+  }
+  if (nestedRepos.length || staleLinks.length) {
+    await writeManagedExcludes(shadowDir(workspaceRoot), [...nestedRepos, ...staleLinks])
+  }
+  // Drop the commit ids an earlier capture stored for a nested repository.
+  for (let i = 0; i < staleLinks.length; i += 100) {
+    await git(workspaceRoot, [
+      '--literal-pathspecs',
+      'rm',
+      '--cached',
+      '-f',
+      '-q',
+      '--ignore-unmatch',
+      '--',
+      ...staleLinks.slice(i, i + 100)
+    ])
+  }
   await git(workspaceRoot, ['add', '--all', '--', '.'])
   try {
     await git(workspaceRoot, [
@@ -461,6 +494,8 @@ async function changedPaths(
     '--literal-pathspecs',
     'diff',
     '--name-only',
+    // Without this a rename lists only its new path, and undo deletes it without restoring the old.
+    '--no-renames',
     '-z',
     fromTree,
     toTree,
@@ -709,6 +744,9 @@ async function operationsForCommits(
     for (const path of paths) {
       const base = await treeState(workspaceRoot, metadata.baseTree, path)
       const after = await treeState(workspaceRoot, afterTree, path)
+      // Points made before nested repositories were left out hold such a folder as a bare commit
+      // id: neither side is a file, so there is nothing to restore, and it must not block the rest.
+      if (!base && !after) continue
       operations.push({
         path,
         expectedTree: direction === 'backward' ? afterTree : metadata.baseTree,
@@ -954,21 +992,87 @@ export async function deleteShadowRepo(workspaceRoot: string): Promise<void> {
   await fs.rm(legacyShadowDir(workspaceRoot), { recursive: true, force: true })
 }
 
-export async function cleanupOldCheckpoints(workspaceRoot: string, maxAgeDays = 90): Promise<void> {
+/** When a private History was last written: its newest point, or its index if nothing was committed. */
+async function lastHistoryActivity(gitDir: string): Promise<number> {
+  const env = { ...process.env, GIT_DIR: gitDir }
+  let newest = 0
   try {
-    const dir = shadowDir(workspaceRoot)
-    await fs.access(dir)
-    const latestTs = await git(workspaceRoot, ['log', HISTORY_BRANCH, '-1', '--format=%ct'])
-    if (!latestTs) return
-    const ageMs = Date.now() - Number.parseInt(latestTs, 10) * 1000
-    if (ageMs > maxAgeDays * 24 * 60 * 60 * 1000) {
-      await deleteShadowRepo(workspaceRoot)
-      console.log(
-        `[History] Removed private history older than ${maxAgeDays} days:`,
-        basename(workspaceRoot)
-      )
+    const { stdout } = await execFileAsync(
+      'git',
+      ['for-each-ref', '--sort=-committerdate', '--count=1', '--format=%(committerdate:unix)'],
+      { cwd: gitDir, env, windowsHide: true }
+    )
+    newest = Number.parseInt(textOutput(stdout).trim(), 10) * 1000 || 0
+  } catch {
+    // Unreadable refs fall back to file times below.
+  }
+  for (const name of ['index', 'HEAD']) {
+    try {
+      newest = Math.max(newest, (await fs.stat(join(gitDir, name))).mtimeMs)
+    } catch {
+      // Not written yet.
+    }
+  }
+  return newest
+}
+
+/**
+ * Reclaims space in every folder's private History, not only the open one. A folder that no chat
+ * refers to and that has not been written for `maxAgeDays` is removed; the others are packed, which
+ * deletes nothing, so a point a chat still lists stays restorable. Run it in the background, not at
+ * launch.
+ */
+export async function reclaimHistoryStorage(
+  referencedRoots: Iterable<string>,
+  maxAgeDays = 90
+): Promise<void> {
+  const storage = configuredStorageRoot()
+  const referenced = new Set([...referencedRoots].map(workspaceKey))
+  // A run in flight, or one an interrupted app left to recover, still needs its folder.
+  for (const capture of captureSessions.values())
+    referenced.add(workspaceKey(capture.workspaceRoot))
+  try {
+    for (const entry of await fs.readdir(join(storage, 'captures'))) {
+      if (!entry.endsWith('.json')) continue
+      const capture = await loadPersistedCapture(entry.slice(0, -5))
+      if (capture) referenced.add(workspaceKey(capture.workspaceRoot))
     }
   } catch {
-    // No history or an unreadable legacy store needs no cleanup action here.
+    // No persisted captures.
+  }
+
+  let folders: string[] = []
+  try {
+    folders = (await fs.readdir(storage, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && /^[0-9a-f]{64}$/.test(entry.name))
+      .map((entry) => entry.name)
+  } catch {
+    return
+  }
+  for (const key of folders) {
+    const gitDir = join(storage, key, 'checkpoints.git')
+    try {
+      await fs.access(join(gitDir, 'HEAD'))
+      if (!referenced.has(key)) {
+        const idle = Date.now() - (await lastHistoryActivity(gitDir))
+        if (idle > maxAgeDays * 24 * 60 * 60 * 1000) {
+          await fs.rm(join(storage, key), { recursive: true, force: true })
+          console.log('[History] Removed private history unused for', maxAgeDays, 'days')
+          continue
+        }
+      }
+      // Never prune: undone points are unreachable but a chat may still list them.
+      await execFileAsync(
+        'git',
+        ['-c', 'gc.autoDetach=false', 'gc', '--auto', '--prune=never', '-q'],
+        {
+          cwd: gitDir,
+          env: { ...process.env, GIT_DIR: gitDir },
+          windowsHide: true
+        }
+      )
+    } catch (error) {
+      console.warn("[History] Could not tidy one folder's history:", error)
+    }
   }
 }

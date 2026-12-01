@@ -207,6 +207,29 @@ describe('workspace file IPC', () => {
     expect(trashItem).not.toHaveBeenCalled()
   })
 
+  it('moves a broken link in the project to the trash', async () => {
+    await mkdir(join(workspaceState.root, 'build', 'run-1'), { recursive: true })
+    const link = join(workspaceState.root, 'build', 'latest')
+    await symlink(
+      join(workspaceState.root, 'build', 'run-1'),
+      link,
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+    await rm(join(workspaceState.root, 'build', 'run-1'), { recursive: true })
+    const handler = handlers.get('workspace:trashFile') as TrashFileHandler
+
+    expect(await handler({}, workspaceState.root, 'build/latest')).toEqual({ ok: true })
+    expect(trashItem).toHaveBeenLastCalledWith(link)
+  })
+
+  it('refuses a path that is not there before asking about it', async () => {
+    const handler = handlers.get('workspace:trashFile') as TrashFileHandler
+
+    expect((await handler({}, workspaceState.root, 'gone.txt')).ok).toBe(false)
+    expect(authorize).not.toHaveBeenCalled()
+    expect(trashItem).not.toHaveBeenCalled()
+  })
+
   it('refuses a path through a link out of the project', async () => {
     const outside = await mkdtemp(join(tmpdir(), 'sidekick-outside-workspace-'))
     try {

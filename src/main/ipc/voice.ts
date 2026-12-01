@@ -38,9 +38,16 @@ export function registerVoiceHandlers(service: VoiceService): () => void {
     assertAppSender(event)
     const id = boundedId(sessionId)
     const sender = event.sender
-    return service.startDictation(id, (text, final) => {
-      if (!sender.isDestroyed()) sender.send('voice:dictation:text', { sessionId: id, text, final })
-    })
+    return service.startDictation(
+      id,
+      (text, final) => {
+        if (!sender.isDestroyed())
+          sender.send('voice:dictation:text', { sessionId: id, text, final })
+      },
+      (message) => {
+        if (!sender.isDestroyed()) sender.send('voice:dictation:error', { sessionId: id, message })
+      }
+    )
   })
 
   ipcMain.on('voice:dictation:audio', (event, sessionId: unknown, samples: unknown) => {
