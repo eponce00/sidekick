@@ -86,6 +86,7 @@ describe('Sidebar scheduled runs', () => {
           onDeleteConversation={vi.fn()}
           onDeleteAllConversations={vi.fn()}
           onForkConversation={vi.fn()}
+          onExportConversation={vi.fn()}
           onRenameConversation={vi.fn()}
           onMoveConversation={vi.fn()}
           onMoveProject={vi.fn()}
