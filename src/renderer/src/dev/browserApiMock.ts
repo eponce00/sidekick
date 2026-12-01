@@ -1029,6 +1029,7 @@ export function installBrowserApiMock(): void {
         conversationId === 'preview-1'
           ? previewMessages
           : ((previewSessionTranscripts[conversationId] ?? []) as typeof previewMessages),
+      exportMarkdown: async () => ({ success: true }),
       getLatestCompaction: async () => null,
       saveCompaction: async (input) => ({
         id: `preview-compaction-${Date.now()}`,
@@ -1166,6 +1167,10 @@ export function installBrowserApiMock(): void {
               }
             ]
           : []
+      },
+      compact: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1200))
+        return { compacted: true, message: 'Summarized the chat.' }
       },
       browserWorkspace: async () => null,
       browserAnnotations: async () => [],
