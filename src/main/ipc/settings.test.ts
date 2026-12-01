@@ -96,6 +96,37 @@ describe('provider secret persistence', () => {
     expect(dialog.showMessageBox).toHaveBeenCalled()
     vi.mocked(dialog.showMessageBox).mockReset()
   })
+  it('asks whenever command permissions loosen, and names the Office interpreter', async () => {
+    vi.mocked(dialog.showMessageBox).mockReset()
+    vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: false })
+    expect(
+      await confirmSensitiveSettingsChange(
+        { commandPermissionMode: 'always-ask' },
+        { commandPermissionMode: 'sensitive-only' },
+        {} as WebContents
+      )
+    ).toBe(false)
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(1)
+
+    vi.mocked(dialog.showMessageBox).mockClear()
+    expect(
+      await confirmSensitiveSettingsChange(
+        { commandPermissionMode: 'sensitive-only' },
+        { commandPermissionMode: 'always-ask' },
+        {} as WebContents
+      )
+    ).toBe(true)
+    expect(dialog.showMessageBox).not.toHaveBeenCalled()
+
+    await confirmSensitiveSettingsChange(
+      {},
+      { officeHelperInterpreter: process.execPath },
+      {} as WebContents
+    )
+    const options = vi.mocked(dialog.showMessageBox).mock.calls.at(-1)?.at(-1) as { detail: string }
+    expect(options.detail).toContain(process.execPath)
+    vi.mocked(dialog.showMessageBox).mockReset()
+  })
   it('rotates the main-owned identity across A to cleared to A and ignores supplied identities', async () => {
     vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 1, checkboxChecked: false })
     registerSettingsHandlers()

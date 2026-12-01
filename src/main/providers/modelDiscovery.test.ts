@@ -181,7 +181,7 @@ describe('discoverOllamaModels', () => {
     const fetchImpl = server([])
     await expect(
       resolveOllamaContext(instance('ollama', 'http://localhost:11434'), 'gemma3:4b', fetchImpl)
-    ).resolves.toBe(131_072)
+    ).resolves.toBe(32_768)
     await expect(
       resolveOllamaContext(instance('ollama', 'http://localhost:11434'), 'missing', fetchImpl)
     ).resolves.toBeUndefined()

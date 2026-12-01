@@ -132,10 +132,13 @@ export function createScheduledConversationLauncher(
           `INSERT INTO messages (id, conversation_id, role, content, run_mode, timestamp)
            VALUES (?, ?, 'user', ?, 'conversation', ?)`
         ).run(randomUUID(), conversationId, schedule.prompt, timestamp)
-        db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(
-          timestamp,
-          conversationId
-        )
+        // Each run applies what the schedule says now, not what it said when the chat began.
+        db.prepare(
+          'UPDATE conversations SET updated_at = ?, permission_ceiling = ?, model_id = ? WHERE id = ?'
+        ).run(timestamp, schedule.permissionCeiling ?? null, schedule.modelId, conversationId)
+        db.prepare(
+          'UPDATE conversations SET permission_ceiling = ? WHERE started_by_conversation_id = ?'
+        ).run(schedule.permissionCeiling ?? null, conversationId)
       })(),
     ...(options.isRunQueued ? { isRunQueued: options.isRunQueued } : {}),
     createConversation: (

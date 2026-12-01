@@ -142,13 +142,17 @@ export function openRouterModelChats(model: OpenRouterCatalogModel): boolean {
   return !outputs || outputs.includes('text')
 }
 
-interface LMStudioNativeModel {
+export interface LMStudioNativeModel {
   /** `/api/v1/models` names a model by `key`; `/api/v0/models` by `id`. */
   key?: string
   id?: string
   display_name?: string
   type?: string
   max_context_length?: number
+  /** `/api/v0/models`: the context the model is loaded with, present while it is loaded. */
+  loaded_context_length?: number
+  /** `/api/v1/models`: one entry per loaded copy, each with the context it was loaded with. */
+  loaded_instances?: Array<{ config?: { context_length?: number } }>
   capabilities?: {
     vision?: boolean
     trained_for_tool_use?: boolean
@@ -191,6 +195,24 @@ export async function fetchLMStudioModelDetails(
   return new Map()
 }
 
+/**
+ * The window a chat can use: what the model is loaded with when LM Studio says so, else the most
+ * it supports. LM Studio often loads a long-context model at 4096 or 8192.
+ */
+export function lmStudioContextLength(
+  details: LMStudioNativeModel | undefined
+): number | undefined {
+  if (!details) return undefined
+  const loadedInstance = details.loaded_instances
+    ?.map((instance) => positiveInteger(instance.config?.context_length))
+    .find((length) => length !== undefined)
+  return (
+    positiveInteger(details.loaded_context_length) ??
+    loadedInstance ??
+    positiveInteger(details.max_context_length)
+  )
+}
+
 /** Whether an LM Studio model can hold a chat; embedding models cannot. */
 export function lmStudioModelChats(details: LMStudioNativeModel | undefined): boolean {
   return !details?.type || !details.type.toLowerCase().startsWith('embedding')
@@ -205,7 +227,12 @@ export function withLMStudioDetails(
   const enriched: ProviderInstanceModel = {
     ...model,
     name: details.display_name || model.name,
-    contextLength: model.contextLength ?? positiveInteger(details.max_context_length),
+    // The maximum, not the loaded length: the model may be unloaded now and loaded differently
+    // later, so a run reads the loaded length when it starts.
+    contextLength:
+      model.contextLength ??
+      positiveInteger(details.max_context_length) ??
+      lmStudioContextLength(details),
     supportsVision:
       model.supportsVision ??
       boolean(capabilities?.vision) ??

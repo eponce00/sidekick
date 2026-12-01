@@ -40,6 +40,12 @@ export function applicationMenuTemplate(
     ]
   }
 
+  const helpShortcutsItem: MenuItemConstructorOptions = {
+    label: 'Keyboard Shortcuts…',
+    accelerator: shortcutAccelerator('show-shortcuts'),
+    click: actions['show-shortcuts']
+  }
+
   const commonMenus: MenuItemConstructorOptions[] = [
     fileMenu,
     { role: 'editMenu' },
@@ -70,6 +76,8 @@ export function applicationMenuTemplate(
       {
         label: 'Help',
         submenu: [
+          helpShortcutsItem,
+          { type: 'separator' },
           { label: 'Check for Updates…', click: actions['check-for-updates'] },
           { type: 'separator' },
           { role: 'about' }
@@ -101,7 +109,8 @@ export function applicationMenuTemplate(
         { role: 'quit' }
       ]
     },
-    ...commonMenus
+    ...commonMenus,
+    { label: 'Help', role: 'help', submenu: [helpShortcutsItem] }
   ]
 }
 

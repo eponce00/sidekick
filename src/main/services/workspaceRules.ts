@@ -2,6 +2,7 @@ import { promises as fs } from 'fs'
 import { homedir } from 'os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import type {
+  GlobalInstructions,
   WorkspaceInstructionResolution,
   WorkspaceInstructionSource,
   WorkspaceRulesResult
@@ -17,6 +18,46 @@ const GLOBAL_RULE_CANDIDATES = [
   join('.sidekick', 'AGENTS.md'),
   join('.agents', 'AGENTS.md')
 ] as const
+
+/** The user-wide file the agent loads: the first that exists, else the one Settings creates. */
+async function globalInstructionsFile(home: string): Promise<string> {
+  return (
+    (await firstExistingFile(home, GLOBAL_RULE_CANDIDATES)) ?? join(home, '.sidekick', 'AGENTS.md')
+  )
+}
+
+export async function readGlobalInstructions(home = homedir()): Promise<GlobalInstructions> {
+  const path = await globalInstructionsFile(home)
+  let text = ''
+  try {
+    text = await fs.readFile(path, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  return {
+    text,
+    displayPath: `~/${relative(home, path).replace(/\\/g, '/')}`,
+    maxChars: MAX_RULE_FILE_CHARS
+  }
+}
+
+/**
+ * Blank text empties the file instead of deleting it, so it keeps shadowing a lower-priority global
+ * file that would otherwise take effect; an empty file adds nothing to the agent's context.
+ */
+export async function writeGlobalInstructions(
+  text: string,
+  home = homedir()
+): Promise<GlobalInstructions> {
+  if (typeof text !== 'string' || text.length > MAX_RULE_FILE_CHARS) {
+    throw new Error(`Custom instructions can be at most ${MAX_RULE_FILE_CHARS} characters.`)
+  }
+  const path = await globalInstructionsFile(home)
+  await fs.mkdir(dirname(path), { recursive: true })
+  await fs.writeFile(path, text.trim() ? text : '', 'utf8')
+  instructionFileCache.delete(resolve(path))
+  return readGlobalInstructions(home)
+}
 
 interface InstructionCandidate {
   path: string
@@ -138,7 +179,7 @@ export async function loadWorkspaceRules(
   for (const candidate of candidates) {
     try {
       const loaded = await readInstructionFile(candidate.path)
-      if (!loaded.isFile) continue
+      if (!loaded.isFile || !loaded.content.trim()) continue
 
       let content = loaded.content
       let sourceTruncated = false

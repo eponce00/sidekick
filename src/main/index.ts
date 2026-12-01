@@ -7,6 +7,7 @@ import {
   installArtifactProtocol
 } from './bootstrap/artifactProtocol'
 import { openApplicationDatabase } from './bootstrap/database'
+import { applyLoginShellPath } from './bootstrap/loginShellPath'
 import { addMessageCheckpoints } from './services/messageCheckpoints'
 import { ProjectStore } from './services/projectStore'
 import { setWorkspaceFolderLookup } from './utils/workspacePaths'
@@ -26,6 +27,7 @@ import {
   recoverInterruptedCheckpointCaptures
 } from './services/checkpoints'
 import { configureChatFoldersRoot, removeOrphanChatFolders } from './services/chatFolders'
+import { configureCommandOutputRoot } from './services/conversationActions'
 import { installApplicationMenu } from './bootstrap/applicationMenu'
 import appIcon from '../../resources/icon.png?asset'
 import trayIcon from '../../resources/tray.png?asset'
@@ -219,6 +221,8 @@ if (!ownsSingleInstance) {
 }
 
 async function bootstrapApplication(): Promise<void> {
+  // Runs alongside the rest of startup and is awaited before anything that runs git or another command.
+  const loginShellPath = applyLoginShellPath()
   configureBrowserArtifactRoot(join(app.getPath('userData'), 'browser-artifacts'))
   await installArtifactProtocol()
 
@@ -236,10 +240,13 @@ async function bootstrapApplication(): Promise<void> {
   appState.db = openApplicationDatabase(join(app.getPath('userData'), 'conversations.db'))
   configureCheckpointStorageRoot(join(app.getPath('userData'), 'history'))
   configureChatFoldersRoot(join(app.getPath('userData'), 'chat-folders'))
+  configureCommandOutputRoot(join(app.getPath('userData'), 'command-outputs'))
   const projects = new ProjectStore(appState.db)
   setWorkspaceFolderLookup((root) => projects.foldersForRoot(root))
   // Chats deleted while SideKick was closed, or by a path that does not clean up, leave folders.
   setImmediate(() => removeOrphanChatFolders(appState.db!))
+  // Checkpoint recovery and the git check below both run git, so they need the repaired PATH.
+  await loginShellPath
   const recoveredCaptures = await recoverInterruptedCheckpointCaptures()
   if (recoveredCaptures.length) {
     for (const recovered of recoveredCaptures) {
@@ -321,6 +328,7 @@ async function bootstrapApplication(): Promise<void> {
     'open-settings': () => dispatchAppCommand('open-settings'),
     'new-chat': () => dispatchAppCommand('new-chat'),
     'open-project': () => dispatchAppCommand('open-project'),
+    'show-shortcuts': () => dispatchAppCommand('show-shortcuts'),
     'check-for-updates': () => void appUpdateService?.check(),
     'text-larger': () => stepTextScale(textScaleSetting, 'in'),
     'text-smaller': () => stepTextScale(textScaleSetting, 'out'),

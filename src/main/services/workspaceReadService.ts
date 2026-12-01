@@ -1,11 +1,10 @@
 import { createReadStream, promises as fs } from 'fs'
-import { basename, join, relative, sep } from 'path'
+import { join, relative, sep } from 'path'
 import { createInterface } from 'readline'
 import { estimateTextTokens } from '../../shared/contextBudget'
 import { workspaceFileVersion } from '../utils/workspaceFileVersion'
 import {
   locateWorkspacePath,
-  projectRelativePath,
   resolveSecureWorkspacePath,
   workspacePathSpeller
 } from '../utils/workspacePaths'
@@ -20,8 +19,6 @@ const DEFAULT_READ_LINES = 500
 const MAX_READ_LINES = 2_000
 const DEFAULT_READ_BYTES = 50 * 1024
 const MAX_LIST_RESULTS = 2_000
-const MAX_SEARCH_RESULTS = 300
-const MAX_SEARCH_FILE_BYTES = 2 * 1024 * 1024
 /**
  * Directories that are generated, enormous, or both. Everything else is shown,
  * including dot-directories: a project's `.github`, `.claude`, and `.vscode`
@@ -72,23 +69,9 @@ export interface WorkspaceListResult {
   nextCursor: number | null
 }
 
-export interface WorkspaceSearchResult {
-  output: string
-  matchCount: number
-  matchedFiles: string[]
-  truncated: boolean
-}
-
 export type WorkspacePathReadResult =
   | ({ kind: 'file'; path: string } & WorkspaceReadResult)
   | ({ kind: 'directory'; path: string } & WorkspaceListResult)
-
-export class WorkspaceSearchArgumentError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'WorkspaceSearchArgumentError'
-  }
-}
 
 function abortIfNeeded(signal?: AbortSignal): void {
   if (signal?.aborted) throw new DOMException('Workspace operation cancelled', 'AbortError')
@@ -352,106 +335,5 @@ export class WorkspaceReadService {
     const files = collected.slice(cursor, cursor + maxResults)
     const truncated = collected.length > cursor + files.length || pending.length > 0
     return { files, truncated, nextCursor: truncated ? cursor + files.length : null }
-  }
-
-  async searchFiles(
-    workspaceRoot: string,
-    options: {
-      regex: string
-      path?: string
-      filePattern?: string
-      contextLines?: number
-      signal?: AbortSignal
-    }
-  ): Promise<WorkspaceSearchResult> {
-    abortIfNeeded(options.signal)
-    if (!options.regex || options.regex.length > 10_000) {
-      throw new WorkspaceSearchArgumentError(
-        'Search regular expression must contain between 1 and 10,000 characters'
-      )
-    }
-    let expression: RegExp
-    try {
-      expression = new RegExp(options.regex, 'i')
-    } catch (error) {
-      throw new WorkspaceSearchArgumentError(
-        `Invalid search regular expression: ${error instanceof Error ? error.message : String(error)}`
-      )
-    }
-    const contextLines = Math.max(0, Math.min(5, Math.trunc(options.contextLines ?? 0)))
-    let listed: WorkspaceListResult
-    if (options.path) {
-      const target = await resolveSecureWorkspacePath(workspaceRoot, options.path)
-      let stat
-      try {
-        stat = await fs.stat(target)
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-          throw new WorkspaceSearchArgumentError(`Search path does not exist: ${options.path}`)
-        }
-        throw error
-      }
-      if (stat.isFile()) {
-        const relativePath = projectRelativePath(workspaceRoot, target)
-        const pattern = options.filePattern ? globToRegex(options.filePattern) : null
-        const matchesPattern =
-          !pattern || pattern.test(basename(target)) || pattern.test(relativePath)
-        listed = {
-          files: matchesPattern ? [relativePath] : [],
-          truncated: false,
-          nextCursor: null
-        }
-      } else if (stat.isDirectory()) {
-        listed = await this.listFiles(workspaceRoot, {
-          subPath: options.path,
-          glob: options.filePattern,
-          maxResults: MAX_LIST_RESULTS,
-          signal: options.signal
-        })
-      } else {
-        throw new WorkspaceSearchArgumentError(
-          `Search path is neither a regular file nor a directory: ${options.path}`
-        )
-      }
-    } else {
-      listed = await this.listFiles(workspaceRoot, {
-        glob: options.filePattern,
-        maxResults: MAX_LIST_RESULTS,
-        signal: options.signal
-      })
-    }
-    const output: string[] = []
-    const matchedFiles = new Set<string>()
-    let matchCount = 0
-    let truncated = listed.truncated
-    for (const filePath of listed.files) {
-      abortIfNeeded(options.signal)
-      if (filePath.endsWith('/')) continue
-      const absolute = await resolveSecureWorkspacePath(workspaceRoot, filePath)
-      const stat = await fs.stat(absolute)
-      if (!stat.isFile() || stat.size > MAX_SEARCH_FILE_BYTES) continue
-      const buffer = await fs.readFile(absolute)
-      const encoding = sampleTextEncoding(buffer.subarray(0, TEXT_SAMPLE_BYTES))
-      if (!encoding) continue
-      const raw = buffer.subarray(byteOrderMarkLength(buffer, encoding)).toString(encoding)
-      const lines = raw.replace(/\r\n?/g, '\n').split('\n')
-      for (let index = 0; index < lines.length; index++) {
-        expression.lastIndex = 0
-        if (!expression.test(lines[index])) continue
-        matchedFiles.add(filePath)
-        matchCount++
-        const first = Math.max(0, index - contextLines)
-        const last = Math.min(lines.length - 1, index + contextLines)
-        output.push(`${filePath}:${index + 1}`)
-        for (let line = first; line <= last; line++) output.push(`${line + 1}: ${lines[line]}`)
-        if (matchCount >= MAX_SEARCH_RESULTS) {
-          truncated = true
-          break
-        }
-      }
-      if (matchCount >= MAX_SEARCH_RESULTS) break
-    }
-    if (truncated) output.push(`… results truncated after ${matchCount} matches …`)
-    return { output: output.join('\n'), matchCount, matchedFiles: [...matchedFiles], truncated }
   }
 }

@@ -662,6 +662,7 @@ export class CompanionApi {
     if (requestedModel && !model) throw new Error('That model is no longer available')
     let message: PreparedMessage
     try {
+      if (created && !model) throw new Error('This chat has no model. Choose one first.')
       message = this.prepare(input, deviceId, model)
     } catch (error) {
       if (created)
@@ -696,7 +697,17 @@ export class CompanionApi {
       return { conversationId, runId: latest.id, steered: false, queued: true }
     }
     if (!model) throw new Error('This chat has no model. Choose one first.')
-    const runId = await this.start(conversationId, message, model)
+    let runId: string
+    try {
+      runId = await this.start(conversationId, message, model)
+    } catch (error) {
+      // A new chat whose first run did not start would otherwise stay in the lists, empty.
+      if (created) {
+        await this.deps.deleteChat(conversationId).catch(() => undefined)
+        this.deps.chatChanged(conversationId, true)
+      }
+      throw error
+    }
     return { conversationId, runId, steered: false, queued: false }
   }
 
@@ -918,12 +929,8 @@ export class CompanionApi {
       [project.workspaceRoot, ...project.folders.map(({ path }) => path)]
     )
     if (!targets.length) return
-    try {
-      await this.deps.restoreFiles(targets)
-    } catch (error) {
-      // As in the window: the chat is answered again even when its files could not go back.
-      console.warn('[Companion] Files could not be put back:', error)
-    }
+    // As in the window, a failed restore stops here: no message is deleted and no run starts.
+    await this.deps.restoreFiles(targets)
   }
 
   /** Saves the user's message and starts a run on the same path the window uses. */

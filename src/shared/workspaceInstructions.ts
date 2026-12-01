@@ -11,6 +11,15 @@ export interface WorkspaceInstructionSource {
   truncated: boolean
 }
 
+/** The user-wide instructions the Settings box edits: the file the agent loads for every chat. */
+export interface GlobalInstructions {
+  text: string
+  /** Where the text lives, such as `~/.sidekick/AGENTS.md`. */
+  displayPath: string
+  /** Longer text would be cut when the agent loads it. */
+  maxChars: number
+}
+
 export interface WorkspaceRulesResult {
   content: string
   sources: string[]

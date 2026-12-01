@@ -10,6 +10,7 @@ import {
   Container,
   Download,
   FileCode2,
+  FileText,
   FolderOpen,
   Globe,
   Hand,
@@ -31,6 +32,7 @@ import {
   Plus,
   Workflow
 } from 'lucide-react'
+import type { GlobalInstructions } from '../../../shared/workspaceInstructions'
 import type { ProviderSettings } from '../types/app.types'
 import {
   DEFAULT_TOOL_CALL_LIMIT,
@@ -145,9 +147,27 @@ function SettingsModal({
     kind: 'success' | 'error'
     message: string
   } | null>(null)
+  // The custom instructions live in a file in main, not in the settings, so they have a draft here.
+  const [instructions, setInstructions] = useState<GlobalInstructions | null>(null)
+  const [instructionsDraft, setInstructionsDraft] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    window.api.workspace
+      .getGlobalInstructions()
+      .then((loaded) => {
+        if (cancelled) return
+        setInstructions(loaded)
+        setInstructionsDraft(loaded.text)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  const instructionsChanged = instructions !== null && instructionsDraft !== instructions.text
   const unsaved = useMemo(
-    () => JSON.stringify(settings) !== JSON.stringify(initialSettings),
-    [settings, initialSettings]
+    () => instructionsChanged || JSON.stringify(settings) !== JSON.stringify(initialSettings),
+    [instructionsChanged, settings, initialSettings]
   )
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
   // Esc, Back to app and Cancel ask first when closing would drop the draft.
@@ -206,6 +226,15 @@ function SettingsModal({
     setSaveError(null)
     setSaving(true)
     try {
+      if (instructionsChanged) {
+        try {
+          setInstructions(await window.api.workspace.setGlobalInstructions(instructionsDraft))
+        } catch {
+          setActiveSection('agent')
+          setSaveError('Custom instructions could not be saved.')
+          return
+        }
+      }
       const prepared = (value: ProviderSettings): ProviderSettings =>
         syncLegacyProviderSettings({
           ...value,
@@ -446,6 +475,23 @@ function SettingsModal({
             title="Agent"
             description="How the agent works on long tasks and what it may do without asking."
           />
+          {instructions && (
+            <SettingsSection
+              icon={FileText}
+              title="Custom instructions"
+              description={`Standing instructions the agent follows in every chat, such as the language to answer in. Saved in ${instructions.displayPath}; a project's own instructions come after these.`}
+            >
+              <textarea
+                className="settings-instructions-input"
+                aria-label="Custom instructions"
+                rows={6}
+                maxLength={instructions.maxChars}
+                value={instructionsDraft}
+                onChange={(event) => setInstructionsDraft(event.target.value)}
+                placeholder="Always answer in Spanish. Keep replies short."
+              />
+            </SettingsSection>
+          )}
           <SettingsSection
             icon={Workflow}
             title="Long tasks"

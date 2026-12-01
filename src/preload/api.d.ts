@@ -315,6 +315,12 @@ interface WorkspaceAPI {
     truncated: boolean
     error?: string
   }>
+  /** The user-wide instructions every chat gets, as the Settings box shows them. */
+  getGlobalInstructions: () => Promise<import('../shared/workspaceInstructions').GlobalInstructions>
+  /** Saves them; blank text removes the file. Rejects text over the size the agent loads. */
+  setGlobalInstructions: (
+    text: string
+  ) => Promise<import('../shared/workspaceInstructions').GlobalInstructions>
   resolveRulesForPath: (
     workspaceRoot: string,
     targetPath: string,
@@ -330,11 +336,6 @@ interface WorkspaceAPI {
   resetRuleScope: (scopeId: string) => Promise<{ ok: boolean }>
   clearRuleScope: (scopeId: string) => Promise<{ ok: boolean }>
   setPath: (folderPath: string | null) => Promise<{ success: boolean }>
-  listFiles: (
-    workspaceRoot: string,
-    subPath?: string,
-    glob?: string
-  ) => Promise<{ ok: boolean; files: string[]; error?: string }>
   /**
    * Every folder of the project the root is the primary folder of, and their files: the primary's
    * by their own paths, another folder's starting with its name.
@@ -365,19 +366,6 @@ interface WorkspaceAPI {
     fileReference: string,
     workspaceRoot?: string
   ) => Promise<{ ok: boolean; matches: string[] }>
-  searchFiles: (
-    workspaceRoot: string,
-    searchPath: string,
-    regexPattern: string,
-    filePattern?: string,
-    contextLines?: number
-  ) => Promise<{
-    ok: boolean
-    error?: string
-    output: string
-    matchCount: number
-    matchedFiles: string[]
-  }>
   /** Asks first unless the permission mode is Full access. */
   trashFile: (workspaceRoot: string, filePath: string) => Promise<{ ok: boolean; error?: string }>
   /** Whether Git could be run when last checked, or now if told to look again. */

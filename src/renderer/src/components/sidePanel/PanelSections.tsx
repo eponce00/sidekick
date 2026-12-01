@@ -29,6 +29,9 @@ export interface PanelAppInfo {
 
 const DRAG_TYPE = 'application/x-sidekick-panel-tab'
 
+const tabButtonId = (tabId: string): string => `panel-tab-${tabId}`
+const sectionBodyId = (sectionId: string): string => `panel-section-body-${sectionId}`
+
 /** Where a drag over a section's page would land: beside it, above or below, or among its tabs. */
 type BodyZone = 'above' | 'below' | 'tabs'
 
@@ -161,6 +164,37 @@ export function PanelSections({
                 className={`panel-tabs${zone?.type === 'tabs' && !zone.beforeTabId ? ' is-drop-end' : ''}`}
                 role="tablist"
                 aria-label="Panel tabs"
+                onKeyDown={(event) => {
+                  // The tab pattern: one Tab stop, arrows move between tabs, Delete closes one.
+                  const focused = event.target instanceof HTMLElement ? event.target : null
+                  if (focused?.getAttribute('role') !== 'tab') return
+                  const from = section.tabs.findIndex((tab) => tabButtonId(tab.id) === focused.id)
+                  if (from < 0) return
+                  if (event.key === 'Delete') {
+                    event.preventDefault()
+                    onChange(closeTab(layout, section.tabs[from].id))
+                    return
+                  }
+                  const last = section.tabs.length - 1
+                  const to =
+                    event.key === 'ArrowRight'
+                      ? (from + 1) % (last + 1)
+                      : event.key === 'ArrowLeft'
+                        ? (from + last) % (last + 1)
+                        : event.key === 'Home'
+                          ? 0
+                          : event.key === 'End'
+                            ? last
+                            : -1
+                  if (to < 0) return
+                  event.preventDefault()
+                  const next = section.tabs[to]
+                  onChange(selectTab(layout, section.id, next.id))
+                  // Focus follows once the strip has re-rendered.
+                  requestAnimationFrame(() =>
+                    document.getElementById(tabButtonId(next.id))?.focus()
+                  )
+                }}
                 onDragOver={(event) => {
                   if (!dragging) return
                   event.preventDefault()
@@ -218,8 +252,11 @@ export function PanelSections({
                     >
                       <button
                         type="button"
+                        id={tabButtonId(tab.id)}
                         role="tab"
                         aria-selected={selected}
+                        aria-controls={sectionBodyId(section.id)}
+                        tabIndex={selected ? 0 : -1}
                         className="panel-tab-select"
                         title={info.description ? `${info.label}: ${info.description}` : info.label}
                         onClick={() => onChange(selectTab(layout, section.id, tab.id))}
@@ -250,6 +287,7 @@ export function PanelSections({
                         className="panel-tab-close"
                         aria-label={`Close ${info.label}`}
                         title="Close"
+                        tabIndex={selected ? 0 : -1}
                         onClick={() => onChange(closeTab(layout, tab.id))}
                       >
                         <X size={12} />
@@ -293,6 +331,9 @@ export function PanelSections({
                 )}
               </div>
               <div
+                id={sectionBodyId(section.id)}
+                role="tabpanel"
+                aria-labelledby={active ? tabButtonId(active.id) : undefined}
                 className="panel-section-body"
                 onDragOver={(event) => {
                   if (!dragging) return

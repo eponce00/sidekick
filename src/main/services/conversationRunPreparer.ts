@@ -875,13 +875,19 @@ export class ConversationRunPreparer {
       : ''
     const conversation = this.db
       .prepare(
-        'SELECT active_skills, active_mcp_tools, permission_ceiling FROM conversations WHERE id = ?'
+        `SELECT c.active_skills, c.active_mcp_tools, c.permission_ceiling,
+                c.schedule_id IS NOT NULL OR c.started_by_kind = 'schedule'
+                  OR s.schedule_id IS NOT NULL OR s.started_by_kind = 'schedule' AS scheduled
+         FROM conversations c
+         LEFT JOIN conversations s ON s.id = c.started_by_conversation_id
+         WHERE c.id = ?`
       )
       .get(input.conversationId) as
       | {
           active_skills: string | null
           active_mcp_tools: string | null
           permission_ceiling: string | null
+          scheduled: number
         }
       | undefined
     if (!conversation) throw new Error('Conversation not found')
@@ -926,7 +932,7 @@ export class ConversationRunPreparer {
       process.platform === 'win32' &&
       surface === 'conversation' &&
       currentSettings.computerUseEnabled === true &&
-      !conversation.permission_ceiling
+      !conversation.scheduled
         ? (await import('./computerUseHost')).computerUseService()
         : null
     // Never in a scheduled chat, for the same reason.
@@ -934,7 +940,7 @@ export class ConversationRunPreparer {
       process.platform === 'win32' &&
       surface === 'conversation' &&
       currentSettings.chromeUseEnabled === true &&
-      !conversation.permission_ceiling
+      !conversation.scheduled
         ? (await import('./chromeUseHost')).chromeBrowser()
         : null
     const toolSession = await this.tools.createSession({

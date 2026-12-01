@@ -144,45 +144,13 @@ describe('WorkspaceReadService', () => {
     ])
   })
 
-  it('bounds regex search and honors cancellation', async () => {
+  it('honors cancellation', async () => {
     const root = await workspace()
-    await writeFile(join(root, 'one.ts'), 'alpha\nbeta\nalpha')
-    const service = new WorkspaceReadService()
-    const result = await service.searchFiles(root, { regex: 'alpha' })
-    expect(result.matchCount).toBe(2)
-    expect(result.matchedFiles).toEqual(['one.ts'])
-
+    await writeFile(join(root, 'one.ts'), 'alpha')
     const controller = new AbortController()
     controller.abort()
-    await expect(service.listFiles(root, { signal: controller.signal })).rejects.toMatchObject({
-      name: 'AbortError'
-    })
-  })
-
-  it('accepts a file path as the search scope', async () => {
-    const root = await workspace()
-    await mkdir(join(root, 'src'))
-    await writeFile(join(root, 'src', 'one.ts'), 'needle\nonly this file')
-    await writeFile(join(root, 'other.ts'), 'needle\nnot this file')
-
-    const result = await new WorkspaceReadService().searchFiles(root, {
-      regex: 'needle',
-      path: 'src/one.ts'
-    })
-
-    expect(result.matchCount).toBe(1)
-    expect(result.matchedFiles).toEqual(['src/one.ts'])
-  })
-
-  it('returns actionable search argument errors', async () => {
-    const root = await workspace()
-    const service = new WorkspaceReadService()
-
-    await expect(service.searchFiles(root, { regex: '[invalid' })).rejects.toThrow(
-      'Invalid search regular expression'
-    )
-    await expect(service.searchFiles(root, { regex: 'valid', path: 'missing.ts' })).rejects.toThrow(
-      'Search path does not exist'
-    )
+    await expect(
+      new WorkspaceReadService().listFiles(root, { signal: controller.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' })
   })
 })
