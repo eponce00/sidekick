@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { ipcErrorMessage } from '../utils/ipcError'
 import { ExternalLink, FolderGit2, FolderOpen, Loader2, Trash2, X } from 'lucide-react'
 import { useModalDialog } from '../hooks/useModalDialog'
 import { worktreeBranchLabel, type ManagedWorktreeSummary } from '../../../shared/worktrees'
@@ -78,7 +79,7 @@ export function WorktreesDialog({
     } catch (error) {
       setErrors((current) => ({
         ...current,
-        [id]: error instanceof Error ? error.message : String(error)
+        [id]: ipcErrorMessage(error)
       }))
     } finally {
       setWorking(null)

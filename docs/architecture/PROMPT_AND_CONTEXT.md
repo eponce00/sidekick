@@ -86,6 +86,11 @@ slots only when they are free and nobody waits (`RunSlots.tryAcquire`), and stop
 joins the slot queue, trying again later up to three times. A run starting in the chat waits for
 a summary already underway instead of writing its own, and a rewind or edit cancels it.
 
+The `/compact` command asks the coordinator for the same summary at once (`compactConversation`,
+over the `agentRuns:compact` channel, which carries only the conversation id). It refuses while the
+chat has a run or another summary underway, resolves the model like a chat another chat starts,
+ignores the compaction threshold and `autoCompactEnabled`, and takes a slot only when one is free.
+
 At request time, the main-process `ConversationRunPreparer` emits:
 
 1. the composed system prompt;

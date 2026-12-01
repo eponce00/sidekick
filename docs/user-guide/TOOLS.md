@@ -39,10 +39,14 @@ recognition, so they stay in the conversation: the recognizer built into Windows
 Tesseract on Linux when it is installed. It runs on your computer, and the pages never leave it for
 that.
 
+`view_image` shows a PNG, JPEG, WebP or GIF file of up to 100 MB to a model that can see images, in
+the project or elsewhere on this computer. An image outside the project folders asks first, for
+that one file, in every permission mode except Full access.
+
 ## Computer use
 
-On Windows, the agent can operate other apps on this computer when you turn this on in
-**Settings › Computer use**. It is off by default, and there is nothing else to install.
+On Windows, the agent can operate other apps on this computer, with its `computer` tool, when you
+turn this on in **Settings → General → Computer use**. It is off by default, and there is nothing else to install.
 
 - **You approve each app.** The agent asks, and SideKick shows you the app and its path. Allow it
   for this chat, or always. An app you always allow asks again if its program changes, and you can
@@ -110,7 +114,7 @@ ends or 30 seconds pass. A held key lets go as soon as the app stops being in fr
 ## Your own Chrome
 
 On Windows, the agent can also work in your own Chrome, with your sign-ins and saved details, while you
-keep using your computer. Turn this on in **Settings › Chrome**, which is off by default. It uses the same
+keep using your computer. Turn this on in **Settings → General → Chrome**, which is off by default. It uses the same
 browser tools as SideKick's built-in browser, so it can do the same things there, and a chat stays in the
 browser it picked until it picks the other. It needs a model that can see images, as the built-in browser
 does. A PDF opens in Chrome's own viewer, where the agent can scroll it, see its pages, and read or search
@@ -118,7 +122,7 @@ its text.
 
 - **One yes sets it up.** The first time, SideKick asks, then opens a Chrome window, turns on Developer
   mode and loads its extension from your computer. There's no store and nothing to maintain, and it updates by itself along with SideKick. It takes about 10 seconds, with the same glow and pointer as when the agent works in an app, and Esc stops it. Work profiles aren't offered. If it can't
-  finish, SideKick shows you the steps. **Disconnect** in Settings removes the extension from Chrome,
+  finish, SideKick shows you the steps. **Disconnect** in **Settings → General → Chrome** removes the extension from Chrome,
   or the next time Chrome is open if it's closed. Developer mode stays on, in case you use it yourself.
 - **It goes where your Chrome goes,** plain HTTP sites included, though not to addresses on your own network without asking.
 - **It works in one tab group named 🤖 SideKick, in your Chrome window,** behind the tab you're on, so you stay on what you're doing. If Chrome has no window open, it opens one. Say
@@ -167,7 +171,7 @@ the outline and reads the rest as it needs it.
 
 The native browser catalog includes `browser_open`, `browser_observe`, `browser_screenshot`,
 `browser_batch`, `browser_click`, `browser_type`, `browser_sign_in`, `browser_select`, `browser_fill_form`, `browser_scroll`, `browser_hover`,
-`browser_wait`, `browser_navigate`, `browser_tabs`, `browser_console`, `browser_network`,
+`browser_hold`, `browser_resize`, `browser_wait`, `browser_navigate`, `browser_tabs`, `browser_console`, `browser_network`,
 inspection-only `browser_evaluate`, `browser_verify`, `browser_list_webmcp_tools` and
 `browser_call_webmcp_tool` for [tools a website offers](BROWSER.md#tools-that-websites-offer), and
 `browser_close`. Browser pages run in an
