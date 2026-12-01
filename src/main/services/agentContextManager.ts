@@ -12,7 +12,7 @@ import {
 } from '../../shared/compactionPrompt'
 import type { CompactionFallbackReason } from '../../shared/conversationCompactions'
 import { isProjectInstructionsMessage } from '../../shared/projectInstructions'
-import { neutralizeSkillFrames } from '../../shared/skills/added'
+import { neutralizeSkillFrames, SIDEKICK_OWNED_TAG_NAMES } from '../../shared/skills/added'
 import {
   providerConnectionFailureKind,
   providerContextWindowError
@@ -189,38 +189,36 @@ function latestRequestIndex(messages: readonly ProviderChatMessage[]): number {
 }
 
 /**
- * Where the current run began: the last request the user sent after the agent had finished a
- * reply. A message steered in while the agent works arrives after a tool result instead, and is
- * part of the same run, so the run's todo list still counts after it.
+ * Where the current run began: the request marked as starting it. A message steered in while the
+ * run works, or a note SideKick adds, is not marked, so the run's todo list still counts after it.
+ * With no marked request, all of these messages are the run's own: a summary replaced the request
+ * and everything before it, or the run had no earlier history.
  */
 function runStartIndex(messages: readonly ProviderChatMessage[]): number {
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index]
-    if (message.role !== 'user' || isHarnessMessage(message)) continue
-    let previous = index - 1
-    while (
-      previous >= 0 &&
-      messages[previous].role === 'user' &&
-      (isHarnessMessage(messages[previous]) || isProjectInstructionsMessage(messages[previous]))
-    )
-      previous--
-    const before = messages[previous]
-    if (!before || (before.role === 'assistant' && !before.tool_calls?.length)) return index
-  }
-  return 0
+  const start = messages.findLastIndex((message) => message.startsRun)
+  return Math.max(0, start)
 }
 
 const RESTORED_OPEN = '<sidekick_restored_context trust="app-policy">'
 const RESTORED_CLOSE = '</sidekick_restored_context>'
 const TODO_OPEN = '<todo_list>'
 const TODO_CLOSE = '</todo_list>'
-const RESTORE_FRAME_TAG = /<(\s*\/?\s*(?:sidekick[_-]restored[_-]context|todo[_-]list)\b)/gi
+// The todo list's tags, and SideKick's own: `<sidekick_…>` blocks such as the restore frame,
+// summaries, the approved plan and the background command notice. A restored skill keeps its own
+// frame's tags.
+const RESTORE_FRAME_TAG = new RegExp(
+  `<(\\s*\\/?\\s*(?:(?:todo[_-]list|${SIDEKICK_OWNED_TAG_NAMES})\\b|sidekick[_-]))`,
+  'gi'
+)
 const SKILL_FRAME = /<skill_instructions id="([^"]*)"[^>]*>[\s\S]*?<\/skill_instructions>/g
 /** A loaded skill's instructions come back up to this size each, as Claude Code does. */
 const RESTORED_SKILL_TOKENS = 5_000
 const RESTORED_TODO_TOKENS = 2_000
 
-/** Keeps restored text from closing the restore frame or the todo list. */
+/**
+ * Keeps restored text from closing the restore frame or the todo list, or from opening a block
+ * SideKick writes.
+ */
 function neutralizeRestoreFrames(text: string): string {
   return text.replace(RESTORE_FRAME_TAG, '&lt;$1')
 }
