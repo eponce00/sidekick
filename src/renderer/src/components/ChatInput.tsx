@@ -54,6 +54,7 @@ import { BrowserMarkChip } from './BrowserMarkChip'
 import { ImageAttachmentPreview } from './ImageAttachmentPreview'
 import { DictationButton } from './DictationButton'
 import { useDictating } from '../services/voice/dictationControl'
+import { useMenuKeyboard } from '../hooks/useMenuKeyboard'
 import { PastedTextAttachmentCard } from './PastedTextAttachment'
 import {
   caretAllowsPromptHistoryStep,
@@ -768,6 +769,9 @@ export function ChatInput({
     if (recallPrompt(event)) return
     onKeyDown(event)
   }
+  const plusButtonRef = React.useRef<HTMLButtonElement>(null)
+  const { menuRef: featuresMenuListRef, onKeyDown: onFeaturesMenuKeyDown } =
+    useMenuKeyboard<HTMLDivElement>(isFeaturesMenuOpen, onToggleFeaturesMenu, plusButtonRef)
   const runFeatureAction = (action: () => void): void => {
     action()
     onToggleFeaturesMenu()
@@ -1204,6 +1208,7 @@ export function ChatInput({
               }}
             />
             <button
+              ref={plusButtonRef}
               type="button"
               className={`input-plus-button ${isFeaturesMenuOpen ? 'menu-open' : ''}`}
               onClick={onToggleFeaturesMenu}
@@ -1222,6 +1227,8 @@ export function ChatInput({
                 id="composer-features-menu"
                 role="menu"
                 aria-label="Add to message"
+                ref={featuresMenuListRef}
+                onKeyDown={onFeaturesMenuKeyDown}
               >
                 <section className="features-menu-section" role="group" aria-label="Add">
                   <div className="features-menu-section-label section-heading">Add</div>

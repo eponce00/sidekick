@@ -63,6 +63,7 @@ export default function ScheduledRunGroupRow({
         {status && (
           <span
             className={`conversation-run-indicator ${status}`}
+            role="img"
             title={CONVERSATION_RUN_STATUS_LABELS[status]}
             aria-label={CONVERSATION_RUN_STATUS_LABELS[status]}
           />

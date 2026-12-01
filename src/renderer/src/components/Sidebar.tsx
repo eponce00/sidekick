@@ -2,6 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import {
   Archive,
   ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
   CalendarClock,
   Check,
   ChevronDown,
@@ -67,6 +69,8 @@ import PhoneCompanionPanel from './PhoneCompanionPanel'
 import { usePhoneCompanionStatus } from '../hooks/usePhoneCompanionStatus'
 import ScheduledRunGroupRow from './ScheduledRunGroupRow'
 import { groupScheduledConversations } from '../utils/scheduledRunGroups'
+import { useRefocusAfterMove } from '../hooks/useRefocusAfterMove'
+import { KeyboardMenu } from './KeyboardMenu'
 import { Reveal } from './Reveal'
 import { WrittenTitle } from './WrittenTitle'
 import './AppMenuHost.css'
@@ -584,6 +588,37 @@ function Sidebar({
     )
   }
 
+  // The keyboard moves a chat or project by the calls a drop makes: beside the neighbor it
+  // passes. As with a drop, pinned and unpinned ones stay apart.
+  const neighborOf = <T extends { id: string; is_pinned?: number }>(
+    list: readonly T[],
+    item: T,
+    direction: -1 | 1
+  ): T | undefined => {
+    const index = list.findIndex(({ id }) => id === item.id)
+    const neighbor = index < 0 ? undefined : list[index + direction]
+    return neighbor && !!neighbor.is_pinned === !!item.is_pinned ? neighbor : undefined
+  }
+  // The runs of a schedule show as one row, so a neighbor is the next shown row. A group counts
+  // as its first run, where it sits in the list.
+  const conversationNeighbor = (
+    conversation: Conversation,
+    direction: -1 | 1
+  ): Conversation | undefined => {
+    const list = conversation.project_id
+      ? (conversationsByProject.get(conversation.project_id) ?? [])
+      : standaloneConversations
+    const shown = groupScheduledConversations(list, scheduleNames).map((entry) =>
+      entry.kind === 'conversation'
+        ? entry.conversation
+        : (list.find((run) => run.schedule_id === entry.group.scheduleId && !run.is_pinned) ??
+          entry.group.conversations[0])
+    )
+    return neighborOf(shown, conversation, direction)
+  }
+
+  const requestRefocus = useRefocusAfterMove(conversations, projects)
+
   const finishDrop = (target: NonNullable<typeof dropTarget>): void => {
     if (!draggingConversationId || !target.allowed) return
     const conversation = conversationById.get(draggingConversationId)
@@ -646,6 +681,13 @@ function Sidebar({
   ): React.JSX.Element => {
     const isConversationBusy = busyConversationIds.has(conversation.id)
     const actionsMenuKey = `conversation:${conversation.id}`
+    // The same rows a drag can reorder. A schedule's runs sit in one group, ordered by run number.
+    const canReorder =
+      view === 'folders' &&
+      !filtering &&
+      !options.worker &&
+      !isConversationBusy &&
+      !(conversation.schedule_id && !conversation.is_pinned)
     const workers = familyWorkers(families, conversation.id)
     const descendants = workers.length ? familyDescendants(families, conversation.id) : []
     const familyCollapsed = workers.length > 0 && isFamilyCollapsed(conversation.id)
@@ -763,6 +805,7 @@ function Sidebar({
                 className="conversation-select-button conversation-content"
                 onClick={() => onSelectConversation(conversation.id)}
                 onDoubleClick={() => beginConversationRename(conversation)}
+                aria-current={currentConversationId === conversation.id ? 'true' : undefined}
                 title={`${conversation.title}${projectTag ? ` · in ${projectTag}` : ''} — double-click to rename`}
               >
                 <span className="conversation-title">
@@ -826,6 +869,7 @@ function Sidebar({
           {dot && (
             <span
               className={`conversation-run-indicator ${dot}`}
+              role="img"
               title={SIDEBAR_DOT_LABELS[dot]}
               aria-label={SIDEBAR_DOT_LABELS[dot]}
             />
@@ -856,6 +900,7 @@ function Sidebar({
                   )
                 }}
                 title="Chat actions"
+                data-actions-trigger={actionsMenuKey}
                 aria-label={`Actions for ${conversation.title}`}
                 aria-haspopup="menu"
                 aria-expanded={openActionsMenu === actionsMenuKey}
@@ -863,7 +908,10 @@ function Sidebar({
                 <MoreHorizontal size={15} />
               </button>
               {openActionsMenu === actionsMenuKey && (
-                <div className="app-menu sidebar-overflow-menu" role="menu">
+                <KeyboardMenu
+                  className="app-menu sidebar-overflow-menu"
+                  onClose={() => setOpenActionsMenu(null)}
+                >
                   <MenuItem
                     icon={<Pencil size={14} />}
                     label="Rename"
@@ -880,6 +928,30 @@ function Sidebar({
                       onToggleConversationPin(conversation.id, !conversation.is_pinned)
                     }}
                   />
+                  {canReorder &&
+                    ([-1, 1] as const).map((direction) => {
+                      const neighbor = conversationNeighbor(conversation, direction)
+                      return (
+                        <MenuItem
+                          key={direction}
+                          icon={direction < 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+                          label={direction < 0 ? 'Move up' : 'Move down'}
+                          disabled={!neighbor}
+                          onClick={() => {
+                            setOpenActionsMenu(null)
+                            if (!neighbor) return
+                            requestRefocus(actionsMenuKey)
+                            onMoveConversation({
+                              conversationId: conversation.id,
+                              projectId: conversation.project_id,
+                              anchorConversationId: neighbor.id,
+                              placement: direction < 0 ? 'before' : 'after',
+                              expectedProjectContextVersion: conversation.project_context_version
+                            })
+                          }}
+                        />
+                      )
+                    })}
                   <MenuItem
                     icon={<FolderInput size={14} />}
                     label="Move to"
@@ -915,15 +987,15 @@ function Sidebar({
                       void window.api.sessions.archive(conversation.id)
                     }}
                   />
-                </div>
+                </KeyboardMenu>
               )}
             </span>
           </span>
           {movingConversationId === conversation.id && (
-            <div
+            <KeyboardMenu
               className="app-menu conversation-move-menu"
-              role="menu"
               aria-label="Move to"
+              onClose={() => setMovingConversationId(null)}
               onMouseLeave={() => setMovingConversationId(null)}
             >
               <div className="app-menu-heading section-heading" role="presentation">
@@ -966,7 +1038,7 @@ function Sidebar({
                     }}
                   />
                 ))}
-            </div>
+            </KeyboardMenu>
           )}
         </>
       </div>
@@ -1073,7 +1145,7 @@ function Sidebar({
         <MoreHorizontal size={16} />
       </button>
       {isMenuOpen && (
-        <div className="app-menu sidebar-menu" role="menu">
+        <KeyboardMenu className="app-menu sidebar-menu" onClose={() => setIsMenuOpen(false)}>
           <MenuItem
             icon={<SquarePen size={14} />}
             label="New chat"
@@ -1138,7 +1210,7 @@ function Sidebar({
               />
             </>
           )}
-        </div>
+        </KeyboardMenu>
       )}
     </div>
   )
@@ -1261,7 +1333,10 @@ function Sidebar({
                     )}
                   </button>
                   {isFilterMenuOpen && (
-                    <div className="app-menu sidebar-menu sidebar-filter-menu" role="menu">
+                    <KeyboardMenu
+                      className="app-menu sidebar-menu sidebar-filter-menu"
+                      onClose={() => setIsFilterMenuOpen(false)}
+                    >
                       {SIDEBAR_STATUS_FILTERS.map((filter) => (
                         <MenuItem
                           role="menuitemradio"
@@ -1283,7 +1358,7 @@ function Sidebar({
                           }}
                         />
                       ))}
-                    </div>
+                    </KeyboardMenu>
                   )}
                 </div>
               </>
@@ -1568,6 +1643,7 @@ function Sidebar({
                                         )
                                       }
                                       title="Project actions"
+                                      data-actions-trigger={`project:${project.id}`}
                                       aria-label={`Actions for ${project.name}`}
                                       aria-haspopup="menu"
                                       aria-expanded={openActionsMenu === `project:${project.id}`}
@@ -1575,7 +1651,10 @@ function Sidebar({
                                       <MoreHorizontal size={15} />
                                     </button>
                                     {openActionsMenu === `project:${project.id}` && (
-                                      <div className="app-menu sidebar-overflow-menu" role="menu">
+                                      <KeyboardMenu
+                                        className="app-menu sidebar-overflow-menu"
+                                        onClose={() => setOpenActionsMenu(null)}
+                                      >
                                         <MenuItem
                                           icon={<Pencil size={14} />}
                                           label="Rename"
@@ -1608,6 +1687,38 @@ function Sidebar({
                                             onToggleProjectPin(project.id, !project.is_pinned)
                                           }}
                                         />
+                                        {!filtering &&
+                                          ([-1, 1] as const).map((direction) => {
+                                            const neighbor = neighborOf(
+                                              projects,
+                                              project,
+                                              direction
+                                            )
+                                            return (
+                                              <MenuItem
+                                                key={direction}
+                                                icon={
+                                                  direction < 0 ? (
+                                                    <ArrowUp size={14} />
+                                                  ) : (
+                                                    <ArrowDown size={14} />
+                                                  )
+                                                }
+                                                label={direction < 0 ? 'Move up' : 'Move down'}
+                                                disabled={!neighbor}
+                                                onClick={() => {
+                                                  setOpenActionsMenu(null)
+                                                  if (!neighbor) return
+                                                  requestRefocus(`project:${project.id}`)
+                                                  onMoveProject({
+                                                    projectId: project.id,
+                                                    anchorProjectId: neighbor.id,
+                                                    placement: direction < 0 ? 'before' : 'after'
+                                                  })
+                                                }}
+                                              />
+                                            )
+                                          })}
                                         <div className="app-menu-separator" role="separator" />
                                         <MenuItem
                                           danger
@@ -1623,7 +1734,7 @@ function Sidebar({
                                             busyConversationIds.has(conversation.id)
                                           )}
                                         />
-                                      </div>
+                                      </KeyboardMenu>
                                     )}
                                   </span>
                                 </span>
