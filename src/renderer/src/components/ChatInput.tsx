@@ -209,6 +209,8 @@ interface ChatInputProps {
   selectedModel: string
   /** This chat's model, when it is no longer set up; the chat asks for another before sending. */
   unavailableModelName?: string | null
+  /** The chosen model cannot call tools, so the agent answers in text only. */
+  modelHasNoTools?: boolean
   onChooseModel?: () => void
   pinnedModels: PinnedModel[]
   queuedMessages: PendingRunMessageItem[]
@@ -314,6 +316,7 @@ export function ChatInput({
   isModelMenuOpen,
   selectedModel,
   unavailableModelName,
+  modelHasNoTools = false,
   onChooseModel,
   pinnedModels,
   queuedMessages,
@@ -827,6 +830,12 @@ export function ChatInput({
               <button type="button" onClick={onChooseModel}>
                 Choose model
               </button>
+            </div>
+          )}
+          {modelHasNoTools && !unavailableModelName && (
+            <div className="composer-editing-bar" role="status">
+              <AlertTriangle size={13} aria-hidden="true" />
+              <span>This model cannot use tools, so it can only answer in text.</span>
             </div>
           )}
           {compaction && (

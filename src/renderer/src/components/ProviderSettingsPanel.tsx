@@ -675,6 +675,14 @@ export function ProviderSettingsPanel({
                                           {tag}
                                         </em>
                                       )}
+                                      {model.supportsTools === false && (
+                                        <em
+                                          className="provider-model-tag"
+                                          title="This model cannot call tools, so it answers in text only and cannot read files, run commands or browse"
+                                        >
+                                          No tools
+                                        </em>
+                                      )}
                                     </span>
                                     <small title={`${display.fullId} · ${modelLimitsLabel(model)}`}>
                                       {display.vendor ? `${display.vendor} · ` : ''}

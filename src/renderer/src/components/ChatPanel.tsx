@@ -34,6 +34,7 @@ import { SessionTodoList } from './SessionTodoList'
 import { AgentTaskMessage } from './AgentTaskMessage'
 import { SessionMessageRow, WorkerChatHeader } from './WorkerChatParts'
 import { SidekickPeek } from './SidekickPeek'
+import { decideSend } from './sendDecision'
 import { workerWorkplace } from '../utils/sessionLabels'
 import { WorkerChatContext } from './sessionChatContext'
 import {
@@ -1005,8 +1006,7 @@ function ChatPanel({
   ): Promise<void> => {
     const chatModel = chatModelRef.current
     if (!chatModel.id) {
-      alert('Please select a model first')
-      return
+      throw new Error('Choose a model for this chat first.')
     }
     const model = chatModel.model
     if (!model) {
@@ -1346,7 +1346,13 @@ function ChatPanel({
       !browserMarks.length
     )
       return
-    if (unavailableModelName) {
+    // No model yet (a first launch, before any provider): keep the draft and show where to get one.
+    const decision = decideSend(selectedPinnedModel, pinnedModels.length, unavailableModelName)
+    if (decision === 'open-providers') {
+      onOpenModelSearch()
+      return
+    }
+    if (decision === 'open-model-menu') {
       setIsModelMenuOpen(true)
       return
     }
@@ -2156,6 +2162,7 @@ function ChatPanel({
         isModelMenuOpen={isModelMenuOpen}
         selectedModel={selectedModel}
         unavailableModelName={unavailableModelName}
+        modelHasNoTools={selectedPinnedModel?.supportsTools === false}
         onChooseModel={() => setIsModelMenuOpen(true)}
         pinnedModels={pinnedModels}
         queuedMessages={messageQueue}

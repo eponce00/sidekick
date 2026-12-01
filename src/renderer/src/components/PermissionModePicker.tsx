@@ -1,34 +1,20 @@
 import { useRef, useState } from 'react'
 import { Check, ChevronDown, ShieldCheck, ShieldOff, ShieldQuestion } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { PERMISSION_MODE_LABELS, type PermissionMode } from '../../../shared/permissions'
+import {
+  PERMISSION_MODE_DESCRIPTIONS,
+  PERMISSION_MODE_LABELS,
+  type PermissionMode
+} from '../../../shared/permissions'
 import { useMenuKeyboard } from '../hooks/useMenuKeyboard'
 import { useOutsideClick } from '../hooks/useOutsideClick'
 
-const MODES: ReadonlyArray<{
-  mode: PermissionMode
-  chip: string
-  icon: LucideIcon
-  description: string
-}> = [
-  {
-    mode: 'full-access',
-    chip: 'Full access',
-    icon: ShieldOff,
-    description: 'Never asks.'
-  },
-  {
-    mode: 'sensitive-only',
-    chip: 'Ask first',
-    icon: ShieldCheck,
-    description: 'Asks before changes and commands.'
-  },
-  {
-    mode: 'always-ask',
-    chip: 'Always ask',
-    icon: ShieldQuestion,
-    description: 'Asks before everything.'
-  }
+// Names and descriptions come from the shared contract, so the menu, Settings and the guides
+// call each mode the same thing.
+const MODES: ReadonlyArray<{ mode: PermissionMode; icon: LucideIcon }> = [
+  { mode: 'full-access', icon: ShieldOff },
+  { mode: 'sensitive-only', icon: ShieldCheck },
+  { mode: 'always-ask', icon: ShieldQuestion }
 ]
 
 /**
@@ -68,7 +54,9 @@ export function PermissionModePicker({
         aria-expanded={open}
       >
         <Icon size={13} aria-hidden="true" />
-        <span className="permission-selector-inline-label">{current.chip}</span>
+        <span className="permission-selector-inline-label">
+          {PERMISSION_MODE_LABELS[current.mode]}
+        </span>
         <ChevronDown size={12} aria-hidden="true" />
       </button>
       {open && (
@@ -99,8 +87,8 @@ export function PermissionModePicker({
                   <EntryIcon size={14} aria-hidden="true" />
                 </span>
                 <span className="permission-menu-option-text">
-                  <strong>{entry.chip}</strong>
-                  <small>{entry.description}</small>
+                  <strong>{PERMISSION_MODE_LABELS[entry.mode]}</strong>
+                  <small>{PERMISSION_MODE_DESCRIPTIONS[entry.mode]}</small>
                 </span>
                 {selected && <Check size={14} className="permission-menu-option-check" />}
               </button>
