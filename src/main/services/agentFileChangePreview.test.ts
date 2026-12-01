@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { link, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -41,6 +41,31 @@ describe('fileChangeApprovalPreview', () => {
       { label: 'Size', value: '5 bytes' }
     ])
     expect(deleted?.diff).toBeUndefined()
+  })
+
+  it('describes a binary or very large file without reading it into a diff', async () => {
+    await writeFile(join(root, 'pic.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0xff, 0xfe, 0]))
+    const binary = await fileChangeApprovalPreview(root, 'write', {
+      file_path: 'pic.png',
+      content: 'text'
+    })
+    expect(binary?.diff).toBeUndefined()
+    expect(binary?.facts).toContainEqual({ label: 'Note', value: 'Replaces a binary file' })
+    await writeFile(join(root, 'big.log'), 'x'.repeat(3 * 1024 * 1024))
+    const large = await fileChangeApprovalPreview(root, 'write', {
+      file_path: 'big.log',
+      content: 'text'
+    })
+    expect(large?.diff).toBeUndefined()
+    expect(large?.facts).toContainEqual({ label: 'Note', value: 'Too large to show a diff' })
+  })
+
+  it('shows no delete card for a file with more than one name', async () => {
+    await writeFile(join(root, 'real.txt'), 'data')
+    await link(join(root, 'real.txt'), join(root, 'alias.txt'))
+    expect(
+      await fileChangeApprovalPreview(root, 'delete_file', { file_path: 'alias.txt' })
+    ).toBeUndefined()
   })
 
   it('shows nothing for a path outside the project or text that does not match', async () => {

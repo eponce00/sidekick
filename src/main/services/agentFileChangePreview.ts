@@ -1,15 +1,21 @@
-import { stat } from 'node:fs/promises'
+import { lstat, readFile } from 'node:fs/promises'
 import type { AgentApprovalPreview } from '../../shared/agentRuntime'
 import {
   workspaceMutationRequestFromTool,
-  type WorkspaceFileChangeAction
+  workspaceMutationTargetPaths,
+  type WorkspaceFileChangeAction,
+  type WorkspaceMutationRequest
 } from '../../shared/workspaceMutations'
-import { resolveSecureWorkspacePath } from '../utils/workspacePaths'
+import { projectRelativePath, resolveSecureWorkspacePath } from '../utils/workspacePaths'
+import { decodeWorkspaceText } from '../utils/workspaceText'
 import { credentialRedactor } from './credentialRedaction'
 import { previewWorkspaceMutation } from './workspaceMutationService'
 
 /** Longest diff put on an approval card; the full change is still reviewable after it runs. */
 export const MAX_APPROVAL_DIFF_CHARACTERS = 48_000
+
+/** Largest existing file a diff is worked out for; bigger ones show only their path and size. */
+const MAX_DIFFED_FILE_BYTES = 2 * 1024 * 1024
 
 const VERBS: Record<WorkspaceFileChangeAction, string> = {
   add: 'Creates',
@@ -23,6 +29,33 @@ function size(bytes: number): string {
   return bytes < 1024 * 1024
     ? `${(bytes / 1024).toFixed(1)} KB`
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/** A target file that is too large or not text, which the card describes without a diff. */
+async function undiffableTarget(
+  workspaceRoot: string,
+  request: WorkspaceMutationRequest
+): Promise<AgentApprovalPreview | undefined> {
+  for (const target of workspaceMutationTargetPaths(request)) {
+    const relativePath = projectRelativePath(workspaceRoot, target)
+    const absolutePath = await resolveSecureWorkspacePath(workspaceRoot, relativePath, {
+      rejectLinks: true
+    })
+    const info = await lstat(absolutePath).catch(() => undefined)
+    if (!info?.isFile()) continue
+    const tooLarge = info.size > MAX_DIFFED_FILE_BYTES
+    if (!tooLarge && decodeWorkspaceText(await readFile(absolutePath))) continue
+    return {
+      summary: 'The agent asks to change this file.',
+      changes: [],
+      facts: [
+        { label: 'File', value: relativePath.replaceAll('\\', '/') },
+        { label: 'Size', value: size(info.size) },
+        { label: 'Note', value: tooLarge ? 'Too large to show a diff' : 'Replaces a binary file' }
+      ]
+    }
+  }
+  return undefined
 }
 
 /**
@@ -40,7 +73,10 @@ export async function fileChangeApprovalPreview(
     const request = workspaceMutationRequestFromTool(name, args)
     if (request.kind === 'delete') {
       // The file's contents are not needed to approve removing it, so none are read.
-      const info = await stat(await resolveSecureWorkspacePath(workspaceRoot, request.filePath))
+      const relativePath = projectRelativePath(workspaceRoot, request.filePath)
+      const info = await lstat(
+        await resolveSecureWorkspacePath(workspaceRoot, relativePath, { rejectLinks: true })
+      )
       if (!info.isFile()) return undefined
       return {
         summary: 'The agent asks to delete this file.',
@@ -51,6 +87,8 @@ export async function fileChangeApprovalPreview(
         ]
       }
     }
+    const withoutDiff = await undiffableTarget(workspaceRoot, request)
+    if (withoutDiff) return withoutDiff
     const result = await previewWorkspaceMutation(workspaceRoot, request)
     if (!result.ok || !result.changed) return undefined
     const [first] = result.files
