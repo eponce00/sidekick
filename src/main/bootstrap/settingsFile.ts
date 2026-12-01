@@ -1,5 +1,6 @@
 import { readFileSync, renameSync } from 'fs'
 import { basename, dirname, extname, join } from 'path'
+import { normalizePermissionMode } from '../../shared/permissions'
 
 /** The settings that decide how much the agent may do without asking. */
 export interface KeptSecuritySettings {
@@ -23,8 +24,15 @@ export function readKeptSecuritySettings(setAsidePath: string): KeptSecuritySett
     return found && values.includes(found) ? found : undefined
   }
   const kept: KeptSecuritySettings = {}
-  const mode = find('commandPermissionMode', ['always-ask', 'sensitive-only', 'full-access'])
-  if (mode) kept.commandPermissionMode = mode
+  // Older settings can still hold the two historical mode names, which read as their current ones.
+  const mode = find('commandPermissionMode', [
+    'always-ask',
+    'sensitive-only',
+    'full-access',
+    'agent-decides',
+    'bypass'
+  ])
+  if (mode) kept.commandPermissionMode = normalizePermissionMode(mode)
   const isolation = find('shellIsolation', ['host', 'docker'])
   if (isolation) kept.shellIsolation = isolation
   return kept

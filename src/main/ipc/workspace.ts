@@ -85,8 +85,13 @@ async function projectReference(
 
 /** A symbolic link or junction whose target no longer exists. */
 async function isBrokenLink(path: string): Promise<boolean> {
+  // A path that is not there at all is not a link, so it fails later like any other missing path.
+  const link = await fs.lstat(path).then(
+    (stat) => stat.isSymbolicLink(),
+    () => false
+  )
+  if (!link) return false
   try {
-    if (!(await fs.lstat(path)).isSymbolicLink()) return false
     await fs.stat(path)
     return false
   } catch (error) {

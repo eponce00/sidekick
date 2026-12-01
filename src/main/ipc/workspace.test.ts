@@ -222,6 +222,14 @@ describe('workspace file IPC', () => {
     expect(trashItem).toHaveBeenLastCalledWith(link)
   })
 
+  it('refuses a path that is not there before asking about it', async () => {
+    const handler = handlers.get('workspace:trashFile') as TrashFileHandler
+
+    expect((await handler({}, workspaceState.root, 'gone.txt')).ok).toBe(false)
+    expect(authorize).not.toHaveBeenCalled()
+    expect(trashItem).not.toHaveBeenCalled()
+  })
+
   it('refuses a path through a link out of the project', async () => {
     const outside = await mkdtemp(join(tmpdir(), 'sidekick-outside-workspace-'))
     try {

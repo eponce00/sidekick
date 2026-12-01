@@ -49,6 +49,11 @@ describe('openSettingsStore', () => {
     expect(kept).toEqual({ commandPermissionMode: 'always-ask' })
     expect(settingsSetAsideDetail('x', kept ?? {})).toContain('permission mode was kept')
 
+    const older = settingsFolder('{"settings":{"commandPermissionMode":"agent-decides","shell')
+    expect(openSettingsStore(open(older.path), older.path).kept).toEqual({
+      commandPermissionMode: 'sensitive-only'
+    })
+
     const empty = settingsFolder('')
     const lost = openSettingsStore(open(empty.path), empty.path).kept
     expect(lost).toEqual({})
