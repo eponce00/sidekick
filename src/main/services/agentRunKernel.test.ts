@@ -3423,6 +3423,57 @@ describe('AgentRunKernel', () => {
     expect(sampler).toHaveBeenCalledTimes(2)
   })
 
+  it('asks again when the reply after a progress note is empty and the to-do list has steps left', async () => {
+    // A long run stopped on the note, taking "the CLI is next" for the answer.
+    const progress = sampledTurn({
+      content: 'Models are done; the CLI is next.',
+      toolCalls: [
+        {
+          id: 'todo-1',
+          function: {
+            name: 'manage_todo_list',
+            arguments: {
+              operation: 'write',
+              todoList: [
+                { id: 1, title: 'Models', description: '', status: 'completed' },
+                { id: 2, title: 'CLI', description: '', status: 'in-progress' }
+              ]
+            }
+          }
+        }
+      ]
+    })
+    const sampler = vi.fn(
+      sequence(progress, sampledTurn({}), sampledTurn({ content: 'All done.' }))
+    )
+    const router = { execute: vi.fn(async () => ({ content: 'ok' })) }
+
+    const result = await new AgentRunKernel(store, undefined, sampler).start(input(router))
+
+    expect(result).toMatchObject({ phase: 'completed', finalResponse: 'All done.' })
+  })
+
+  it('asks again for each empty reply that follows new tool work, ending only on two in a row', async () => {
+    // A second empty reply, however much later in a long run, failed it as "twice".
+    const step = (id: string) =>
+      sampledTurn({
+        toolCalls: [{ id, function: { name: 'tool_output', arguments: { handle: id } } }]
+      })
+    const sampler = vi.fn(
+      sequence(
+        step('a'),
+        sampledTurn({}),
+        step('b'),
+        sampledTurn({}),
+        sampledTurn({ content: 'Done.' })
+      )
+    )
+
+    const result = await new AgentRunKernel(store, undefined, sampler).start(input())
+
+    expect(result).toMatchObject({ phase: 'completed', finalResponse: 'Done.' })
+  })
+
   describe('with a verification pass', () => {
     const summary = {
       status: 'unverified' as const,

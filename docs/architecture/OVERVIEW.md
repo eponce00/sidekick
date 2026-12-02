@@ -289,9 +289,12 @@ partial text, thinking and tool previews it streamed. A provider that is busy or
 (429, 503, 529, including Anthropic's overloaded and rate-limit errors inside a stream) is asked
 again up to five times, after 2 to 40 seconds or the `Retry-After` it sent; its event
 (`provider_unavailable`) also discards the partial turn. A `Retry-After` over a minute, or a 429
-that names an exhausted quota or billing (`insufficient_quota`), fails at once. A run that would
-complete without having written any text, its last reply empty or only thinking, asks for that
-reply again once (`empty_reply`); a second such reply fails the run.
+that names an exhausted quota or billing (`insufficient_quota`), fails at once. A reply that comes
+back empty or only thinking, before the run has written any text or after tool work, is asked for
+again (`empty_reply`); after tool work the model is told its reply was empty, to go on with the
+task or, if it is done, to answer. Text sent with only to-do or goal updates is the answer unless
+the to-do list it writes still has steps to do. A turn of tool work allows the next empty reply
+another try, so only two empty replies in a row fail the run.
 
 The renderer bridge exposes run start, stop, event reads, recovery, and durable interaction resolution. For agent commands it exposes only the user's own terminal controls: list and read a conversation's commands, stop one, move one to the background, and type into one. The user's own shells have a separate `userTerminal` bridge, described under [User terminals](#user-terminals). It does not expose raw provider streaming, model-initiated command execution, workspace mutation, MCP execution, or web search. Shared `projectAgentRunEvents` is the only event-to-message projection for streamed text, thinking, tools, artifacts, permissions, questions, tool limits, compaction, usage, and terminal state.
 
