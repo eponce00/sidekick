@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.27.17 — 2026-12-02
+
+- Accept what a connector's tool allows: when part of its input names no type, as a list of Jira
+  field names can, SideKick no longer refuses the call with "fields[0] must be object" before it
+  reaches the connector, and a Python connector's optional arguments are offered as their own type.
+- Name connector tools on their steps and approval cards, such as
+  atlassian · searchJiraIssuesUsingJql, instead of SideKick's encoded name, and the connector tool
+  search as "Find connector tools for" its query.
+- Update ws, which web search's page reader brings in through jsdom, for its fix to unbounded
+  automatic pong replies.
+
 ## 0.27.16 — 2026-12-01
 
 - Redraw every icon in SideKick's own set, each drawn as what it does: forking a chat is a table
