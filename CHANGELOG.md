@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.27.18 — 2026-12-02
+
+- Keep long tasks going when the model's reply comes back empty partway through, as a local model's
+  can when it leaves a tool call in its thinking: SideKick asks it to continue or to give its
+  result, instead of telling it to wrap up, and only two empty replies in a row end a run. A
+  progress note sent with a to-do update no longer counts as the final answer while steps are open.
+- Update the libraries SideKick ships with, among them better-sqlite3, mathjs, recharts and axios,
+  whose update takes follow-redirects' security fix.
+
 ## 0.27.17 — 2026-12-02
 
 - Accept what a connector's tool allows: when part of its input names no type, as a list of Jira
