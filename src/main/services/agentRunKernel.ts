@@ -401,6 +401,20 @@ function parsedToolArguments(call: ProviderToolCall): {
   }
 }
 
+/** A to-do list write that still has steps not done, so the text sent with it reports progress. */
+function leavesStepsOpen(call: ProviderToolCall): boolean {
+  if (call.function.name !== 'manage_todo_list') return false
+  try {
+    const { todoList } = parsedToolArguments(call).arguments
+    return (
+      Array.isArray(todoList) &&
+      todoList.some((item) => (item as { status?: unknown } | null)?.status !== 'completed')
+    )
+  } catch {
+    return false
+  }
+}
+
 function objectArguments(call: ProviderToolCall): Record<string, unknown> {
   return parsedToolArguments(call).arguments
 }
@@ -520,7 +534,10 @@ function outputLimitAdvice(limit: number | undefined, maxOutputTokens: number | 
     : "Raise the model's maximum output in Settings → Providers, or ask it to continue."
 }
 
-const EMPTY_REPLY_NUDGE = 'Reply to the user now with the result, in plain text.'
+// Mid-task an empty reply is often a step the model lost, not its last word. Asked only for the
+// result, a model wrapped up work it had not finished, so it may go on as well as answer.
+const EMPTY_REPLY_NUDGE =
+  'Your reply was empty. If the task still needs work, continue with your next step; if it is done, reply to the user with the result in plain text.'
 
 function toolRequestedAccess(
   catalog: AgentToolCatalogOptions,
@@ -1455,6 +1472,7 @@ The user approved this exact plan revision. Act capabilities are now available a
     let providerBusyRetries = 0
     // Whether any turn of this run wrote text; until one does, an empty reply is asked again once.
     let repliedWithText = false
+    // An empty reply is asked again once; a turn of tool work after it allows the next one another.
     let emptyReplyRetryAttempted = false
     // A reply a verification or plan pass held back is not the answer, so an empty closing reply
     // after it leaves the user with none.
@@ -2137,16 +2155,20 @@ The user approved this exact plan revision. Act capabilities are now available a
           }
         }
 
-        // Text sent with only to-do or goal updates is the answer itself, already on screen.
+        // Text sent with only to-do or goal updates is the answer itself, already on screen,
+        // unless the to-do list it writes still has steps to do.
         if (
           turn.content.trim() &&
           turn.toolCalls.every((call) =>
             ['manage_todo_list', 'update_goal'].includes(call.function.name)
-          )
+          ) &&
+          !turn.toolCalls.some(leavesStepsOpen)
         ) {
           answeredWithBookkeeping = true
           draftHeldBack = false
         } else answeredWithBookkeeping = false
+        // An empty reply long ago does not count against one now: only two in a row end the run.
+        emptyReplyRetryAttempted = false
 
         toolRounds++
         // A sub-agent never asks to go on: nobody sees its questions while the
