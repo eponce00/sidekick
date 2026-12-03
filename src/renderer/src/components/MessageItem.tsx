@@ -78,6 +78,7 @@ const RETRY_LABELS: Record<string, string> = {
   stream_dropped: 'Lost the connection to the model server; asking again',
   provider_unavailable: 'The model server is busy or limiting requests; asking again shortly',
   empty_reply: 'The model replied with nothing to show; asking again',
+  announced_next_step: 'The model said what it would do next but stopped; asking it to go on',
   research_source_required: 'Source verification required; continuing research',
   workspace_verification_required: 'Workspace changed; running a fresh verification',
   goal_continuation: 'Continuing the active goal',
