@@ -317,11 +317,12 @@ describe('projectAgentRunEvents', () => {
     ])
   })
 
-  it('keeps tool-guard recovery hints out of the user-facing timeline', () => {
+  it('keeps tool-guard and go-on nudges out of the user-facing timeline', () => {
     const projection = projectAgentRunEvents([
       event(1, 'assistant.completed', { content: 'Before.', toolCalls: [] }),
       event(2, 'run.retrying', { reason: 'tool_guard_same_tool_failure', count: 3 }),
-      event(3, 'assistant.completed', { content: 'After.', toolCalls: [] })
+      event(3, 'run.retrying', { reason: 'announced_next_step' }),
+      event(4, 'assistant.completed', { content: 'After.', toolCalls: [] })
     ])
 
     expect(projection.segments).toEqual([{ type: 'text', content: 'Before.After.' }])

@@ -308,7 +308,7 @@ partway, as when a local server restarts or swaps models, is asked again once a 
 What it had written is replaced by the new attempt, and a row in the reply says the connection was
 lost.
 When a reply after tool work says what the model will do next, but its turn ends before it does
-it, SideKick tells it to go on, and a row in the reply says so.
+it, SideKick tells it to go on.
 
 ## Keyboard
 
