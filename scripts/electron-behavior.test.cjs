@@ -69,6 +69,9 @@ let streamDropped = false
 const SUMMARY = 'Summary: fixture notes, nothing decided yet.'
 const isCompaction = (messages) =>
   messages.some((message) => text(message.content).includes('<previous_summary'))
+// SideKick asks whether a reply after tool work announced a step it did not take.
+const isContinuationCheck = (messages) =>
+  text(messages.at(-1)?.content).includes('sidekick_continuation_check')
 const kind = (record) => (isCompaction(record.messages) ? 'compaction' : 'reply')
 const isWorker = (messages) =>
   messages.some(
@@ -79,6 +82,7 @@ const isWorker = (messages) =>
 function reply(messages, request) {
   const all = messages.map((message) => text(message.content)).join('\n')
   if (isCompaction(messages)) return { content: SUMMARY }
+  if (isContinuationCheck(messages)) return { content: 'DONE' }
   if (all.includes('REFUSAL-FIXTURE')) {
     // Groq's own words when a reply limit is above its cap.
     const message = `\`max_tokens\` must be less than or equal to \`${HOSTED_REPLY_CAP}\`, the maximum value for \`max_tokens\` is less than the \`context_window\` for this model`
@@ -197,10 +201,12 @@ test(
       reply
     })
     // The app names chats in the background on a timer of its own, so a title request can land
-    // inside any scenario. The scenarios count the chats' own requests.
+    // inside any scenario, as can the check after a reply. The scenarios count the chats' own
+    // requests.
     const isTitle = (record) =>
       text(record.messages[0]?.content).startsWith('Name the concrete topic')
-    const requests = () => model.requests.filter((record) => !isTitle(record))
+    const requests = () =>
+      model.requests.filter((record) => !isTitle(record) && !isContinuationCheck(record.messages))
     let application
     try {
       application = await electron.launch({

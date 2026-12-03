@@ -2601,6 +2601,7 @@ describe('AgentRunKernel', () => {
         toolCalls: [{ id: 'a', function: { name: 'shell', arguments: { command: 'make' } } }]
       }),
       sampledTurn({ content: 'Done' }),
+      sampledTurn({ content: 'DONE' }),
       sampledTurn({
         toolCalls: [{ id: 'b', function: { name: 'shell', arguments: { command: 'make' } } }]
       }),
@@ -3474,6 +3475,29 @@ describe('AgentRunKernel', () => {
     expect(result).toMatchObject({ phase: 'completed', finalResponse: 'Done.' })
   })
 
+  it('tells the model to take a step its reply announced, once until it does tool work', async () => {
+    // A local model ended its turn on "Writing the generator now." and the run looked finished.
+    const sampler = vi.fn(
+      sequence(
+        sampledTurn({
+          toolCalls: [{ id: 'a', function: { name: 'tool_output', arguments: { handle: 'a' } } }]
+        }),
+        sampledTurn({ content: 'Writing the generator now.' }),
+        sampledTurn({ content: 'CONTINUE' }),
+        sampledTurn({ content: 'Writing it now.' })
+      )
+    )
+
+    const result = await new AgentRunKernel(store, undefined, sampler).start(input())
+
+    expect(result).toMatchObject({ phase: 'completed', finalResponse: 'Writing it now.' })
+    expect(sampler).toHaveBeenCalledTimes(4)
+    const check = sampler.mock.calls[2][0]
+    expect(check).toMatchObject({ reasoningLevel: 'off' })
+    expect(String(check.messages.at(-1)?.content)).toContain('sidekick_continuation_check')
+    expect(String(sampler.mock.calls[3][0].messages.at(-1)?.content)).toContain('sidekick_continue')
+  })
+
   describe('with a verification pass', () => {
     const summary = {
       status: 'unverified' as const,
@@ -3776,7 +3800,8 @@ describe('AgentRunKernel', () => {
       const result = await settle(running)
 
       expect(result).toMatchObject({ phase: 'completed', finalResponse: 'Read it.' })
-      expect(sampler).toHaveBeenCalledTimes(4)
+      // The fifth asks whether "Read it." left a step undone.
+      expect(sampler).toHaveBeenCalledTimes(5)
       expect(router.execute).toHaveBeenCalledTimes(1)
       // The turn after the tool is asked again with the tool's result, not by running it again.
       expect(sampler.mock.calls[3][0].messages).toEqual(sampler.mock.calls[2][0].messages)

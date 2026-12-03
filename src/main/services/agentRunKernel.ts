@@ -539,6 +539,26 @@ function outputLimitAdvice(limit: number | undefined, maxOutputTokens: number | 
 const EMPTY_REPLY_NUDGE =
   'Your reply was empty. If the task still needs work, continue with your next step; if it is done, reply to the user with the result in plain text.'
 
+// A local model sometimes ends its turn on "Now I'll write the generator." without the call, and the
+// run looked finished. As in Gemini CLI's next-speaker check, the model is asked whether that reply
+// ended the task or announced a step it has not taken, and told to go on when it did.
+const CONTINUATION_CHECK = `<sidekick_continuation_check trust="app-policy">
+Look only at your last reply. If it says what you will do next and you have not done it, or it stops mid-thought, answer CONTINUE. If it finishes the task, reports the result, asks the user something, or waits for something it cannot do itself, answer DONE. Answer with that one word.
+</sidekick_continuation_check>`
+
+const CONTINUE_NUDGE = `<sidekick_continue trust="app-policy">Your last reply said what you would do next, but your turn ended before you did it. Take that step now.</sidekick_continue>`
+
+/** Whether the model, asked about its last reply, says it stopped before a step it announced. */
+function announcedUntakenStep(turn: AgentKernelModelTurn): boolean {
+  if (turn.toolCalls.length) return true
+  return (
+    turn.content
+      .toUpperCase()
+      .match(/\b(?:CONTINUE|DONE)\b/g)
+      ?.at(-1) === 'CONTINUE'
+  )
+}
+
 function toolRequestedAccess(
   catalog: AgentToolCatalogOptions,
   name: string,
@@ -672,6 +692,36 @@ export class AgentRunKernel {
     private readonly publish: (event: AgentRunEvent) => void = () => undefined,
     private readonly publishArtifactDraft: (draft: AgentArtifactDraft) => void = () => undefined
   ) {}
+
+  /**
+   * Asks the model, without thinking and out of the user's sight, whether its last reply announced
+   * a step it did not take. Asked with the run's own prompt and tools, so a prompt cache still
+   * holds; a check that fails leaves the run to end as it would have.
+   */
+  private async announcedUntakenStep(
+    request: Omit<ProviderChatRequest, 'messages' | 'tools'> & { tools?: unknown[] },
+    conversationId: string,
+    messages: ProviderChatMessage[],
+    signal: AbortSignal
+  ): Promise<boolean> {
+    try {
+      const { turn } = await this.sample(
+        {
+          ...request,
+          conversationId,
+          reasoningLevel: 'off',
+          maxOutputTokens: 256,
+          messages: [...messages, { role: 'user', content: CONTINUATION_CHECK }]
+        },
+        signal,
+        () => undefined
+      )
+      return announcedUntakenStep(turn)
+    } catch (error) {
+      if (signal.aborted) throw error
+      return false
+    }
+  }
 
   start(input: StartAgentKernelRunInput): Promise<AgentKernelRunResult> {
     if (this.active.has(input.id)) throw new Error(`Agent run is already active: ${input.id}`)
@@ -1481,6 +1531,8 @@ The user approved this exact plan revision. Act capabilities are now available a
     let answeredWithBookkeeping = false
     // A reply that ran away is stopped and the model told once; a second one ends the run.
     let runawayStopped = false
+    // Told to take a step its reply announced; a turn of tool work after it allows another.
+    let continuationRequested = false
     // Learned from a provider's image-count rejection and enforced on every
     // later request, so one screenshot-heavy session does not fail the same way
     // turn after turn. Seeded from what earlier runs on this model learned.
@@ -2143,6 +2195,25 @@ The user approved this exact plan revision. Act capabilities are now available a
               : requestMessages
             continue
           }
+          // A plan or goal already judged whether the work is done.
+          if (
+            toolRounds > 0 &&
+            !continuationRequested &&
+            !planDecision &&
+            !input.goalController &&
+            turn.content.trim() &&
+            (await this.announcedUntakenStep(
+              { ...activeRequest, tools: toolDefinitions },
+              input.threadId,
+              messages,
+              signal
+            ))
+          ) {
+            continuationRequested = true
+            this.append(input.id, 'run.retrying', { reason: 'announced_next_step' })
+            messages = [...messages, { role: 'user', content: CONTINUE_NUDGE }]
+            continue
+          }
           this.transition(input.id, 'completed')
           return {
             runId: input.id,
@@ -2169,6 +2240,7 @@ The user approved this exact plan revision. Act capabilities are now available a
         } else answeredWithBookkeeping = false
         // An empty reply long ago does not count against one now: only two in a row end the run.
         emptyReplyRetryAttempted = false
+        continuationRequested = false
 
         toolRounds++
         // A sub-agent never asks to go on: nobody sees its questions while the

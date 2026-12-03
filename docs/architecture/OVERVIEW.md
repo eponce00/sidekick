@@ -294,7 +294,11 @@ back empty or only thinking, before the run has written any text or after tool w
 again (`empty_reply`); after tool work the model is told its reply was empty, to go on with the
 task or, if it is done, to answer. Text sent with only to-do or goal updates is the answer unless
 the to-do list it writes still has steps to do. A turn of tool work allows the next empty reply
-another try, so only two empty replies in a row fail the run.
+another try, so only two empty replies in a row fail the run. When a run that did tool work ends on
+a text reply, the model is asked, with thinking off and out of sight, whether that reply finished
+the task or announced a step it has not taken, as in Gemini CLI's next-speaker check; a local model
+ended turns on "Writing the generator now." If it announced one, it is told to take it
+(`announced_next_step`), once until it does tool work again. A plan or goal decides that itself.
 
 The renderer bridge exposes run start, stop, event reads, recovery, and durable interaction resolution. For agent commands it exposes only the user's own terminal controls: list and read a conversation's commands, stop one, move one to the background, and type into one. The user's own shells have a separate `userTerminal` bridge, described under [User terminals](#user-terminals). It does not expose raw provider streaming, model-initiated command execution, workspace mutation, MCP execution, or web search. Shared `projectAgentRunEvents` is the only event-to-message projection for streamed text, thinking, tools, artifacts, permissions, questions, tool limits, compaction, usage, and terminal state.
 

@@ -40,6 +40,8 @@ function reply(messages) {
     .map((m) => text(m.content))
     .join('\n')
   const last = messages.at(-1)
+  // SideKick asks whether a reply after tool work announced a step it did not take.
+  if (text(last.content).includes('sidekick_continuation_check')) return { content: 'DONE' }
   if (system.includes('This chat was started by another chat')) {
     const brief = text(
       messages.find((m) => m.role === 'user' && /^Brief for /.test(text(m.content)))?.content
