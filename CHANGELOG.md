@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.19 — 2026-12-03
+
+- Keep long tasks going when the model says what it will do next and ends its turn without doing
+  it, as a local model did with "Writing the generator now.": SideKick asks the model whether that
+  reply finished the task, and if it announced a step, tells it to take it.
+
 ## 0.27.18 — 2026-12-02
 
 - Keep long tasks going when the model's reply comes back empty partway through, as a local model's
