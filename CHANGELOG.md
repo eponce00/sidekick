@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.20 — 2026-12-03
+
+- Keep the nudge that tells a model to take a step it announced out of the chat: the reply no longer
+  shows a row saying the model stopped, on the desktop or the phone.
+
 ## 0.27.19 — 2026-12-03
 
 - Keep long tasks going when the model says what it will do next and ends its turn without doing
