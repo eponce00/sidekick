@@ -543,7 +543,7 @@ const EMPTY_REPLY_NUDGE =
 // run looked finished. As in Gemini CLI's next-speaker check, the model is asked whether that reply
 // ended the task or announced a step it has not taken, and told to go on when it did.
 const CONTINUATION_CHECK = `<sidekick_continuation_check trust="app-policy">
-Look only at your last reply. If it says what you will do next and you have not done it, or it stops mid-thought, answer CONTINUE. If it finishes the task, reports the result, or asks the user something, answer DONE. Answer with that one word.
+Look only at your last reply. If it says what you will do next and you have not done it, or it stops mid-thought, answer CONTINUE. If it finishes the task, reports the result, asks the user something, or waits for something it cannot do itself, answer DONE. Answer with that one word.
 </sidekick_continuation_check>`
 
 const CONTINUE_NUDGE = `<sidekick_continue trust="app-policy">Your last reply said what you would do next, but your turn ended before you did it. Take that step now.</sidekick_continue>`
