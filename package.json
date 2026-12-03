@@ -110,7 +110,7 @@
     "anser": "^2.3.5",
     "axios": "^1.21.1",
     "better-sqlite3": "13.2.0",
-    "chart.js": "^4.6.1",
+    "chart.js": "^4.6.2",
     "d3": "^7.9.2",
     "date-fns": "^4.4.0",
     "electron-log": "5.4.4",
