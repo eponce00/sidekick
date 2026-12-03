@@ -814,10 +814,10 @@ export function projectAgentRunEvents(events: readonly AgentRunEvent[]): Project
         streamedTurnContent = ''
         streamedTurnThinking = ''
         turnSegmentStart = 0
-      } else if (!reason.startsWith('tool_guard_')) {
-        // Tool-guard hints are model-facing recovery policy, not useful user-facing
-        // timeline events. Keep durable events for diagnosis while avoiding noisy
-        // banners in both live and historical message projections.
+      } else if (!reason.startsWith('tool_guard_') && reason !== 'announced_next_step') {
+        // Tool-guard hints and telling the model to take a step it announced are model-facing
+        // recovery policy, not useful user-facing timeline events. Keep durable events for
+        // diagnosis while avoiding noisy banners in both live and historical message projections.
         segments.push(marker)
         if (event.payload.discardsPartialTurn === true) turnSegmentStart = segments.length
       }
