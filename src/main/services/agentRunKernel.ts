@@ -76,6 +76,7 @@ import {
 import { agentPermissionScope } from './agentPermissionScope'
 import { commandCanRunWithoutApproval } from './commandPermissionClassifier'
 import { streamProviderChat } from '../providers/providerRuntime'
+import { writtenToolName } from '../providers/textToolCalls'
 import { previewToolCallArguments } from '../providers/toolCallPreview'
 import { AgentRunStore } from './agentRunStore'
 import {
@@ -1533,6 +1534,7 @@ The user approved this exact plan revision. Act capabilities are now available a
     let runawayStopped = false
     // Told to take a step its reply announced; a turn of tool work after it allows another.
     let continuationRequested = false
+    let retriedConnectorMarkup = false
     // Learned from a provider's image-count rejection and enforced on every
     // later request, so one screenshot-heavy session does not fail the same way
     // turn after turn. Seeded from what earlier runs on this model learned.
@@ -1680,10 +1682,9 @@ The user approved this exact plan revision. Act capabilities are now available a
           ]
           requestMessages = messages
         }
+        const turnCatalog = currentCatalog(input)
         const toolDefinitions =
-          reportOnly && input.provider !== 'anthropic'
-            ? []
-            : getAgentToolDefinitions(currentCatalog(input))
+          reportOnly && input.provider !== 'anthropic' ? [] : getAgentToolDefinitions(turnCatalog)
         if (activeContextManager?.shouldCompact(requestMessages, toolDefinitions)) {
           const prepared = await this.compactContext(
             input,
@@ -1989,6 +1990,44 @@ The user approved this exact plan revision. Act capabilities are now available a
           toolDefinitions,
           turn.usage.promptTokens
         )
+        // A model may copy a connector's display name before search_tools exposes its
+        // callable name. Ask once for a real call without replaying any untrusted arguments.
+        if (
+          !reportOnly &&
+          !hitOutputLimit &&
+          !turn.toolCalls.length &&
+          turnCatalog.mcpDirectory?.length &&
+          toolDefinitions.some((tool) => tool.function.name === 'search_tools')
+        ) {
+          const name = writtenToolName(turn.content)
+          if (
+            name &&
+            (name.startsWith('mcp__') ||
+              turnCatalog.mcpDirectory.some((entry) => entry.tools.includes(name)))
+          ) {
+            this.append(input.id, 'usage.updated', { ...turn.usage, estimatedPromptTokens })
+            input.goalController?.onUsage?.(turn.usage)
+            this.append(input.id, 'run.retrying', {
+              reason: 'tool_guard_connector_markup',
+              discardsPartialTurn: true
+            })
+            if (retriedConnectorMarkup) {
+              throw new AgentToolLoopError(
+                'The model kept writing MCP tool tags in chat. The requested connector call did not run. Try a model with native tool calling.'
+              )
+            }
+            retriedConnectorMarkup = true
+            messages = [
+              ...requestMessages,
+              {
+                role: 'user',
+                content:
+                  'Your reply printed a connector call as text. It did not run. If needed for the request, use a native call to search_tools, then call the exact mcp__ function it enables. Otherwise answer in plain text.'
+              }
+            ]
+            continue
+          }
+        }
         const assistantMessage: ProviderChatMessage = {
           role: 'assistant',
           content: turn.content || null,

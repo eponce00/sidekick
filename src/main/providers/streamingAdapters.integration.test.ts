@@ -3,7 +3,8 @@ import type { ProviderChatRequest, ProviderStreamChunk } from '../../shared/prov
 import type { ProviderInstance } from '../../shared/settings'
 import { streamOpenAICompatibleChat } from './openAIStreamingClient'
 import { completeAnthropicChat, streamAnthropicChat, toAnthropicMessages } from './anthropicClient'
-import { streamOllamaChat, toOllamaMessages } from './ollamaClient'
+import { completeOllamaChat, streamOllamaChat, toOllamaMessages } from './ollamaClient'
+import { completeOpenAICompatibleChat } from './openAICompatibleClient'
 import { toOpenAICompatibleMessages } from './providerRuntime'
 import { readIncompleteToolInputError } from '../../shared/toolCalls'
 
@@ -183,6 +184,67 @@ describe('provider streaming adapters', () => {
     expect(chunks.flatMap((chunk) => chunk.message?.tool_calls ?? [])).toMatchObject([
       { function: { name: 'lookup', arguments: { query: '42' } } }
     ])
+  })
+
+  it.each([
+    '<tool>{"name":"lookup","arguments":{"query":"42"}}</tool>',
+    '<tool name="lookup">{"query":"42"}</tool>',
+    '<tool><name>lookup</name><arguments>{"query":"42"}</arguments></tool>',
+    '<tool><function=lookup><parameter=query>42</parameter></function></tool>'
+  ])('recovers an offered standalone call split across tokens: %s', async (written) => {
+    const content = ' \n' + written + '\n'
+    const parts = [...content].map((content) => ({ content }))
+    const openAI: ProviderStreamChunk[] = []
+    const ollama: ProviderStreamChunk[] = []
+    await streamOpenAICompatibleChat(
+      'https://provider.test/v1',
+      { tools: request.tools },
+      {},
+      (chunk) => openAI.push(chunk),
+      async () =>
+        streamingResponse([
+          ...parts.map((delta) => 'data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n'),
+          'data: [DONE]\n'
+        ])
+    )
+    await streamOllamaChat(
+      ollamaInstance,
+      request,
+      (chunk) => ollama.push(chunk),
+      async () =>
+        streamingResponse([
+          ...parts.map((message) => JSON.stringify({ message }) + '\n'),
+          '{"done":true}\n'
+        ])
+    )
+    for (const chunks of [openAI, ollama]) {
+      expect(text(chunks, 'content')).toBe('')
+      expect(chunks.flatMap((chunk) => chunk.message?.tool_calls ?? [])).toMatchObject([
+        { id: expect.any(String), function: { name: 'lookup', arguments: { query: '42' } } }
+      ])
+      expect(chunks.at(-1)?.done).toBe(true)
+    }
+  })
+
+  it('uses the same fallback for non-streaming completions', async () => {
+    const message = { content: '<tool>{"name":"lookup","input":{"query":"42"}}</tool>' }
+    const openAI = await completeOpenAICompatibleChat(
+      'https://provider.test/v1',
+      { tools: request.tools },
+      {},
+      async () => Response.json({ choices: [{ message }] })
+    )
+    const ollama = await completeOllamaChat(ollamaInstance, request, async () =>
+      Response.json({ message })
+    )
+    expect(openAI.data?.message).toMatchObject({
+      content: '',
+      tool_calls: [{ function: { name: 'lookup', arguments: '{"query":"42"}' } }]
+    })
+    expect(ollama.data?.message).toMatchObject({
+      content: '',
+      tool_calls: [{ function: { name: 'lookup', arguments: { query: '42' } } }]
+    })
   })
 
   it('runs a call once when the stream has native calls and the reply also wrote it out', async () => {
@@ -1030,6 +1092,25 @@ describe('provider streaming adapters', () => {
       { type: 'redacted_thinking', data: 'encrypted' }
     ])
     expect(result.data?.message.tool_calls?.[0]).toMatchObject({ id: 'tool-1' })
+  })
+
+  it('keeps one stable ID for an Ollama call even when a written call preceded it', async () => {
+    const chunks: ProviderStreamChunk[] = []
+    const written = '<tool name="lookup">{"query":"42"}</tool>'
+    const native = { function: { name: 'lookup', arguments: { query: '42' } } }
+    await streamOllamaChat(
+      ollamaInstance,
+      request,
+      (chunk) => chunks.push(chunk),
+      async () =>
+        streamingResponse([
+          JSON.stringify({ message: { content: written } }) + '\n',
+          JSON.stringify({ message: { tool_calls: [native] }, done: true }) + '\n'
+        ])
+    )
+    const calls = chunks.flatMap((chunk) => chunk.message?.tool_calls ?? [])
+    expect(calls).toEqual([{ ...native, id: expect.any(String) }])
+    expect(chunks.flatMap((chunk) => chunk.message?.closed_tool_calls ?? [])).toEqual(calls)
   })
 
   it('preserves fragmented Ollama NDJSON records', async () => {

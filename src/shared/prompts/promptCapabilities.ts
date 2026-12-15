@@ -27,7 +27,7 @@ export function capabilitiesFromTools(tools: readonly AgentToolDefinition[]): Pr
     imageSearch: names.has('web_image_search'),
     browser: availableToolNames.some((name) => name.startsWith('browser_')),
     workspace: hasAny('read', ...WORKSPACE_MUTATION_TOOL_NAMES),
-    mcp: availableToolNames.some((name) => name.startsWith('mcp__'))
+    mcp: names.has('search_tools') || availableToolNames.some((name) => name.startsWith('mcp__'))
   }
 }
 

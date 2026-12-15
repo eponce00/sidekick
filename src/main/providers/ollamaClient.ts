@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type {
   ProviderChatMessage,
   ProviderChatRequest,
@@ -13,6 +14,7 @@ import { providerConnectionFailureMessage } from '../../shared/providerErrors'
 import { OLLAMA_DEFAULT_CONTEXT } from '../../shared/providerInstances'
 import { applyProviderModelOverrides, hasReportedMetadata, positiveInteger } from './modelCatalog'
 import { ollamaReasoning } from './reasoningCapabilities'
+import { createTextToolCallRouter, extractTextToolCalls, type TextToolCall } from './textToolCalls'
 
 type FetchImplementation = typeof fetch
 type Emit = (chunk: ProviderStreamChunk) => void
@@ -156,6 +158,15 @@ export async function streamOllamaChat(
     let buffer = ''
     let streamError: string | undefined
     let terminal = false
+    let nativeCalls = false
+    const written: TextToolCall[] = []
+    const router = request.tools?.length
+      ? createTextToolCallRouter(
+          request.tools,
+          (content) => emit({ message: { content }, done: false }),
+          written
+        )
+      : undefined
     const consume = (line: string): void => {
       if (signal?.aborted || terminal || streamError) return
       if (!line.trim()) return
@@ -169,9 +180,39 @@ export async function streamOllamaChat(
       if (!chunk || typeof chunk !== 'object') return
       if (chunk.error) streamError = chunk.error
       terminal = chunk.done === true
-      // Ollama sends each tool call whole.
-      if (chunk.message?.tool_calls?.length)
+      // Ollama sends whole calls, often without an ID. The preview and the completed
+      // step must share an ID or the chat shows an extra pending tool.
+      if (chunk.message?.tool_calls?.length) {
+        nativeCalls = true
+        for (const call of chunk.message.tool_calls) if (!call.id) call.id = randomUUID()
         chunk.message.closed_tool_calls = chunk.message.tool_calls
+      }
+      if (router && chunk.message?.content) {
+        router.push(chunk.message.content)
+        delete chunk.message.content
+        if (
+          !terminal &&
+          !streamError &&
+          !chunk.message.thinking &&
+          !chunk.message.tool_calls?.length
+        )
+          return
+      }
+      if (router && terminal && !streamError) {
+        router.finish(nativeCalls)
+        if (!nativeCalls && written.length) {
+          emit({
+            done: false,
+            message: {
+              tool_calls: written.map((call, index) => ({
+                id: randomUUID(),
+                index,
+                function: call
+              }))
+            }
+          })
+        }
+      }
       emit(chunk)
     }
     while (!terminal && !streamError && !signal?.aborted) {
@@ -234,14 +275,21 @@ export async function completeOllamaChat(
       eval_count?: number
       done_reason?: string
     }
+    const content = data.message?.content || ''
+    const written =
+      request.tools?.length && !data.message?.tool_calls?.length
+        ? extractTextToolCalls(content, request.tools)
+        : undefined
     return {
       ok: true,
       data: {
         message: {
           role: data.message?.role || 'assistant',
-          content: data.message?.content || '',
+          content: written?.calls.length ? written.content : content,
           thinking: data.message?.thinking,
-          tool_calls: data.message?.tool_calls
+          tool_calls: written?.calls.length
+            ? written.calls.map((call) => ({ function: call }))
+            : data.message?.tool_calls
         },
         promptTokens: Number(data.prompt_eval_count) || 0,
         completionTokens: Number(data.eval_count) || 0,

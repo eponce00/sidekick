@@ -1,16 +1,13 @@
-// Local models sometimes write a tool call into their reply instead of making it, when the server
-// in front of them leaves it unparsed: a Hermes-style `<tool_call>{"name": …, "arguments": …}`, or
-// Qwen3-Coder's `<tool_call><function=name><parameter=key>value</parameter></function>`. Either
-// becomes a real call here, so the run goes on and the reply doesn't show the markup.
+// Some servers leave a model's Hermes or Qwen calls in the assistant text. Recover only
+// calls for tools offered on this turn. The normal runtime still validates and authorizes them.
 
 const OPEN = '<tool_call>'
 const CLOSE = '</tool_call>'
+const SHORT_OPEN = ['<tool>', '<tool name="', "<tool name='"]
 
 export interface TextToolCall {
   name: string
   arguments: Record<string, unknown>
-  /** The text the model wrote, kept so a reply that is not turned into a call can show it. */
-  source?: string
 }
 
 function parameterTypes(tools: unknown, name: string): Record<string, unknown> {
@@ -46,28 +43,64 @@ function xmlArgumentValue(raw: string, schema: unknown): unknown {
   }
 }
 
-/** The call a `<tool_call>` body describes, or null when it is not one. */
-export function parseTextToolCall(body: string, tools: unknown): TextToolCall | null {
-  const text = body.trim()
-  const xml = /^<function=([^>\s]+)>([\s\S]*?)(?:<\/function>)?$/.exec(text)
-  if (xml) {
-    const types = parameterTypes(tools, xml[1])
-    const args: Record<string, unknown> = {}
-    for (const parameter of xml[2].matchAll(/<parameter=([^>\s]+)>([\s\S]*?)<\/parameter>/g)) {
-      args[parameter[1]] = xmlArgumentValue(parameter[2], types[parameter[1]])
-    }
-    return { name: xml[1], arguments: args }
-  }
+function jsonArguments(name: string, raw: unknown): TextToolCall | null {
   try {
-    const parsed = JSON.parse(text) as { name?: unknown; arguments?: unknown; parameters?: unknown }
-    if (typeof parsed?.name !== 'string' || !parsed.name) return null
-    let args = parsed.arguments ?? parsed.parameters ?? {}
-    if (typeof args === 'string') args = JSON.parse(args)
+    const args = typeof raw === 'string' ? JSON.parse(raw) : raw
     if (!args || typeof args !== 'object' || Array.isArray(args)) return null
-    return { name: parsed.name, arguments: args as Record<string, unknown> }
+    return { name, arguments: args as Record<string, unknown> }
   } catch {
     return null
   }
+}
+
+function parseTextToolCall(body: string, tools: unknown): TextToolCall | null {
+  const text = body.trim()
+  const xml = /^<function=([^>\s]+)>([\s\S]*)<\/function>$/.exec(text)
+  if (xml) {
+    const types = parameterTypes(tools, xml[1])
+    const args: Record<string, unknown> = Object.create(null)
+    let end = 0
+    for (const parameter of xml[2].matchAll(/<parameter=([^>\s]+)>([\s\S]*?)<\/parameter>/g)) {
+      if (xml[2].slice(end, parameter.index).trim() || Object.hasOwn(args, parameter[1]))
+        return null
+      args[parameter[1]] = xmlArgumentValue(parameter[2], types[parameter[1]])
+      end = parameter.index + parameter[0].length
+    }
+    if (xml[2].slice(end).trim()) return null
+    return { name: xml[1], arguments: args }
+  }
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>
+    if (typeof parsed?.name !== 'string' || !parsed.name) return null
+    const fields = ['arguments', 'parameters', 'input'].filter((key) => Object.hasOwn(parsed, key))
+    if (fields.length > 1 || (!fields.length && Object.keys(parsed).length !== 1)) return null
+    return jsonArguments(parsed.name, fields.length ? parsed[fields[0]] : {})
+  } catch {
+    return null
+  }
+}
+
+// A generic <tool> tag also occurs in documentation. Accept only a complete standalone
+// request, never an example inside prose, a Markdown fence, or an unfinished stream.
+function standaloneTool(text: string, tools: unknown): TextToolCall | null {
+  const match = /^<tool(?: name=(["'])([\w.-]+)\1)?>([\s\S]*)<\/tool>$/.exec(text.trim())
+  if (!match) return null
+  const body = match[3].trim()
+  const named = match[2]
+    ? null
+    : /^<name>([\w.-]+)<\/name>\s*<arguments>([\s\S]*)<\/arguments>$/.exec(body)
+  const name = match[2] ?? named?.[1]
+  if (!name) return parseTextToolCall(body, tools)
+  return jsonArguments(name, named?.[2] ?? body)
+}
+
+/** For a corrective prompt only. A directory name is never authority to execute a call. */
+export function writtenToolName(content: string): string | undefined {
+  const text = content.trim()
+  if (text.startsWith(OPEN) && text.endsWith(CLOSE)) {
+    return parseTextToolCall(text.slice(OPEN.length, -CLOSE.length), [])?.name
+  }
+  return standaloneTool(text, [])?.name
 }
 
 /** Finds the calls written into a whole reply and returns the reply without them. */
@@ -92,10 +125,8 @@ export function suffixPrefixLength(value: string, marker: string): number {
 }
 
 /**
- * Passes streamed reply text through to `emit`, holding back each `<tool_call>` block until it
- * closes. A block that parses and names an offered tool goes into `calls`; any other is emitted as
- * the text it was, so a reply that quotes the format keeps its example. Once a call has been taken,
- * the rest of the reply waits for `finish`, which knows whether the written calls stay as text
+ * Hold a generic `<tool>` until the end of the reply, or each `<tool_call>` until it closes.
+ * After a call, the rest of the reply waits for `finish`, which knows whether the calls stay as text
  * (`keepWrittenCalls`, when the stream also made native calls) and so keeps the reply in order.
  */
 export function createTextToolCallRouter(
@@ -104,21 +135,46 @@ export function createTextToolCallRouter(
   calls: TextToolCall[]
 ): { push: (content: string) => void; finish: (keepWrittenCalls?: boolean) => void } {
   let buffer = ''
+  let mode: 'start' | 'standalone' | 'inline' = 'start'
   let inCall = false
+  let prefix = ''
   const deferred: Array<{ text: string; call: boolean }> = []
   const out = (text: string): void => {
+    prefix += text
     if (calls.length) deferred.push({ text, call: false })
     else emit(text)
   }
   const settle = (body: string, closed: boolean): void => {
     const source = `${OPEN}${body}${closed ? CLOSE : ''}`
-    const call = parseTextToolCall(body, tools)
+    // The Markdown delimiters may arrive split across chunks. Never lift a call out
+    // of a code sample, block quote or inline reasoning.
+    const quoted =
+      /["'“‘>`:]$/.test(prefix.trimEnd()) ||
+      (prefix.match(/```|~~~/g)?.length ?? 0) % 2 !== 0 ||
+      prefix.lastIndexOf('<think>') > prefix.lastIndexOf('</think>')
+    const call = quoted ? null : parseTextToolCall(body, tools)
     if (call && isOfferedTool(tools, call.name)) {
-      calls.push({ ...call, source })
+      prefix = ''
+      calls.push(call)
       deferred.push({ text: source, call: true })
     } else out(source)
   }
   const route = (final: boolean): void => {
+    if (mode === 'start') {
+      const start = buffer.trimStart()
+      if (!final && SHORT_OPEN.some((tag) => tag.startsWith(start))) return
+      mode = SHORT_OPEN.some((tag) => start.startsWith(tag)) ? 'standalone' : 'inline'
+    }
+    if (mode === 'standalone') {
+      if (!final) return
+      const call = standaloneTool(buffer, tools)
+      if (call && isOfferedTool(tools, call.name)) {
+        calls.push(call)
+        deferred.push({ text: buffer, call: true })
+      } else out(buffer)
+      buffer = ''
+      return
+    }
     while (buffer) {
       if (inCall) {
         const index = buffer.indexOf(CLOSE)
@@ -157,6 +213,7 @@ export function createTextToolCallRouter(
     },
     finish(keepWrittenCalls = false) {
       route(true)
+      if (keepWrittenCalls) calls.length = 0
       for (const piece of deferred) if (keepWrittenCalls || !piece.call) emit(piece.text)
       deferred.length = 0
     }
