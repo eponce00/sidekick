@@ -97,6 +97,7 @@ beforeEach(() => {
     credentialStorage: vi.fn(() => ({ secure: true, backend: 'gnome_libsecret' })),
     confirmSensitiveChange: vi.fn(async () => true),
     settingsChanged: vi.fn(),
+    mcpAuthenticate: vi.fn(),
     mcpStatuses: vi.fn(async () => [
       { serverId: 'files', serverName: 'Files', status: 'connected' as const, toolCount: 3 }
     ]),

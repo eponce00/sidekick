@@ -66,6 +66,23 @@ export interface ControlSettingChange {
   changed: boolean
 }
 
+export interface ControlMcpHealth {
+  id: string
+  name: string
+  transport: 'stdio' | 'streamable-http'
+  enabled: boolean
+  /** Whether the user approved this exact content. */
+  approved: boolean
+  status: string
+  toolCount: number
+  error?: string
+  endpoint?: string
+  catalogMatch?: boolean
+  nextAction?: string
+  events?: string[]
+  reachable?: boolean
+}
+
 export interface ControlDoctorReport {
   appVersion: string
   protocol: number
@@ -83,25 +100,11 @@ export interface ControlDoctorReport {
     enabled: boolean
     apiKeyConfigured: boolean
   }>
-  mcpServers: Array<{
-    id: string
-    name: string
-    transport: string
-    enabled: boolean
-    /** Whether the user approved this connector's current content. */
-    approved: boolean
-    status: string
-    toolCount: number
-    error?: string
-  }>
+  mcpServers: ControlMcpHealth[]
 }
 
 /** A configured MCP server as the CLI reports it; environment values are never included. */
-export interface ControlMcpServer {
-  id: string
-  name: string
-  transport: 'stdio' | 'streamable-http'
-  enabled: boolean
+export interface ControlMcpServer extends ControlMcpHealth {
   approvalMode: 'prompt' | 'reads-auto'
   command?: string
   args?: string[]
@@ -109,11 +112,6 @@ export interface ControlMcpServer {
   envKeys?: string[]
   url?: string
   authentication?: 'none' | 'oauth'
-  /** Whether the user approved this exact content; an edited server must be approved again. */
-  approved: boolean
-  status: string
-  toolCount: number
-  error?: string
 }
 
 /** What `mcp add` sends. `env` values travel only to the app, which encrypts them. */
@@ -166,6 +164,11 @@ export interface ControlMethods {
   }
   doctor: { params: Record<string, never>; result: ControlDoctorReport }
   'mcp.list': { params: Record<string, never>; result: { servers: ControlMcpServer[] } }
+  'mcp.status': {
+    params: Record<string, never>
+    result: { servers: ControlDoctorReport['mcpServers'] }
+  }
+  'mcp.auth': { params: { id: string }; result: { server: ControlMcpServer } }
   'mcp.add': {
     params: ControlMcpAddParams
     result: { server: ControlMcpServer; replaced: boolean }

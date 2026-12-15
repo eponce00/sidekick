@@ -39,6 +39,16 @@ function server(): McpHttpServerConfig {
 }
 
 describe('MCP OAuth', () => {
+  it('fails immediately on an incomplete callback with valid state', async () => {
+    const callback = await createMcpOAuthCallback()
+    try {
+      const response = await fetch(callback.redirectUrl + '?state=' + callback.state)
+      expect(response.status).toBe(400)
+      await expect(callback.waitForCode()).rejects.toThrow('callback')
+    } finally {
+      await callback.close()
+    }
+  })
   it('accepts only a loopback callback with the expected state', async () => {
     const callback = await createMcpOAuthCallback(2_000)
     try {
@@ -97,6 +107,31 @@ describe('MCP OAuth', () => {
     await expect(resumed?.clientInformation()).resolves.toMatchObject({
       client_id: 'sidekick-client'
     })
+  })
+
+  it('keeps PKCE in memory and refuses old tokens when an id is reused for a new endpoint', async () => {
+    const vault = credentials()
+    const store = new McpOAuthSessionStore(vault)
+    const callback = await createMcpOAuthCallback()
+    try {
+      const provider = await store.providerForInteractiveSession(server(), callback, vi.fn())
+      await provider.saveCodeVerifier('private-verifier')
+      await provider.saveClientInformation({ client_id: 'pending' })
+      expect(await vault.get('mcp-oauth:atlassian')).toBeUndefined()
+      expect(
+        await new McpOAuthSessionStore(vault).providerForExistingSession(server())
+      ).toBeUndefined()
+      await provider.saveTokens({ access_token: 'original', token_type: 'Bearer' })
+      expect(
+        await store.providerForExistingSession({ ...server(), url: 'https://other.example/mcp' })
+      ).toBeUndefined()
+      await expect(
+        provider.saveTokens({ access_token: 'late', token_type: 'Bearer' })
+      ).rejects.toThrow('changed')
+      expect(await vault.get('mcp-oauth:atlassian')).toBeUndefined()
+    } finally {
+      await callback.close()
+    }
   })
 
   it('rejects an insecure authorization endpoint before opening a browser', () => {

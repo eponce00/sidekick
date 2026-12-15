@@ -32,6 +32,7 @@ beforeEach(() => {
     },
     settingsChanged: vi.fn(),
     credentialStorage: vi.fn(() => ({ secure: true })),
+    mcpAuthenticate: vi.fn(),
     mcpStatuses: vi.fn(async () => [
       { serverId: 'files', serverName: 'Files', status: 'connected' as const, toolCount: 2 }
     ]),
@@ -72,11 +73,92 @@ describe('mcp.list', () => {
         args: ['-y', 'server-files'],
         envKeys: ['TOKEN'],
         approved: false,
-        status: 'connected',
-        toolCount: 2
+        status: 'needs_approval',
+        toolCount: 0
       })
     ])
     expect(JSON.stringify(result)).not.toContain('ENCRYPTED')
+  })
+})
+
+describe('OAuth control', () => {
+  const remote = {
+    id: 'team',
+    name: 'Work',
+    transport: 'streamable-http',
+    authentication: 'oauth',
+    catalogId: 'atlassian',
+    url: 'https://mcp.atlassian.com/v1/mcp/authv2',
+    enabled: true,
+    approvalMode: 'prompt'
+  } as const
+  beforeEach(() => {
+    stored = { mcpServers: [remote] }
+    deps.mcpStatuses = async () => [
+      { serverId: 'team', serverName: 'Work', status: 'needs_auth', toolCount: 0 }
+    ]
+    deps.probeMcp = vi.fn(async () => 401)
+  })
+  it('does not probe or start OAuth for an unapproved connector', async () => {
+    expect((await handlers()['mcp.status']({})).servers[0].status).toBe('needs_approval')
+    expect((await rejection(handlers()['mcp.auth']({ id: 'team' }))).code).toBe('denied')
+    expect(deps.mcpAuthenticate).not.toHaveBeenCalled()
+    expect(deps.probeMcp).not.toHaveBeenCalled()
+  })
+  it('reports a reachable OAuth challenge and authenticates only the stored id', async () => {
+    deps.mcpTrust.isApproved.mockReturnValue(true)
+    deps.mcpAuthenticate = vi.fn(async () => ({
+      serverId: 'team',
+      serverName: 'Work',
+      status: 'connected' as const,
+      toolCount: 4
+    }))
+    expect((await handlers()['mcp.status']({})).servers[0]).toMatchObject({
+      nextAction: 'Connect',
+      catalogMatch: true,
+      reachable: true,
+      status: 'needs_auth',
+      error: 'Reachable. OAuth required.'
+    })
+    expect((await handlers()['mcp.auth']({ id: 'team' })).server).toMatchObject({
+      status: 'connected',
+      toolCount: 4
+    })
+    expect(deps.mcpAuthenticate).toHaveBeenCalledWith('team')
+  })
+  it('omits URL credentials, query and fragment and reports a timeout explicitly', async () => {
+    stored = {
+      mcpServers: [
+        {
+          ...remote,
+          catalogId: undefined,
+          url: 'https://user:password@tools.example/mcp?token=secret#code'
+        }
+      ]
+    }
+    deps.mcpTrust.isApproved.mockReturnValue(true)
+    deps.mcpStatuses = () => new Promise(() => undefined)
+    deps.mcpStatusTimeoutMs = 10
+    const report = await handlers()['mcp.status']({})
+    expect(report.servers[0]).toMatchObject({
+      endpoint: 'tools.example/mcp',
+      status: 'error',
+      catalogMatch: false
+    })
+    expect(JSON.stringify(report)).not.toMatch(/secret|password|#code/)
+    expect(deps.probeMcp).not.toHaveBeenCalled()
+  })
+  it('shows and approves the native target when the CLI supplies a stdio proxy', async () => {
+    const result = await handlers()['mcp.add']({
+      id: 'other',
+      command: 'npx',
+      args: ['-y', 'mcp-remote', 'https://mcp.atlassian.com/v2/mcp']
+    })
+    expect(deps.mcpTrust.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ catalogId: 'atlassian', url: remote.url, authentication: 'oauth' }),
+      false
+    )
+    expect(result.server).toMatchObject({ transport: 'streamable-http', status: 'needs_auth' })
   })
 })
 

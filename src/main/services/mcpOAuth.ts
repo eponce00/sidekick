@@ -20,7 +20,7 @@ interface McpOAuthBundle {
   redirectUrl?: string
   clientInformation?: OAuthClientInformationMixed
   tokens?: OAuthTokens
-  codeVerifier?: string
+  endpoint?: string
   discoveryState?: OAuthDiscoveryState
 }
 
@@ -74,6 +74,8 @@ export async function createMcpOAuthCallback(
     resolveCode = resolve
     rejectCode = reject
   })
+  // A rejection can arrive before the transport has reported the OAuth challenge.
+  void code.catch(() => undefined)
   const server = createServer((request, response) => {
     const headers = {
       'Content-Type': 'text/html; charset=utf-8',
@@ -105,21 +107,24 @@ export async function createMcpOAuthCallback(
       response
         .writeHead(400, headers)
         .end(callbackPage('Sign-in cancelled', 'SideKick did not receive authorization.'))
-      rejectCode(new Error(`OAuth authorization failed: ${oauthError}`))
+      rejectCode(new Error('OAuth sign-in was declined or cancelled.'))
       void closeServer(server)
       return
     }
     const authorizationCode = requestUrl.searchParams.get('code')
     if (!authorizationCode) {
+      settled = true
       response
         .writeHead(400, headers)
         .end(callbackPage('Sign-in incomplete', 'No authorization code was returned.'))
+      rejectCode(new Error('OAuth callback did not return a code.'))
+      void closeServer(server)
       return
     }
     settled = true
     response
       .writeHead(200, headers)
-      .end(callbackPage('Connected to SideKick', 'You can close this tab and return to the app.'))
+      .end(callbackPage('Authorization received', 'Return to SideKick to check the connection.'))
     resolveCode(authorizationCode)
     void closeServer(server)
   })
@@ -147,12 +152,24 @@ export async function createMcpOAuthCallback(
     waitForCode: () => code.finally(() => clearTimeout(timer)),
     close: async () => {
       clearTimeout(timer)
+      if (!settled) rejectCode(new Error('OAuth sign-in cancelled.'))
+      settled = true
       await closeServer(server)
     }
   }
 }
 
 export class McpOAuthProvider implements OAuthClientProvider {
+  private verifier?: string
+  private pending?: McpOAuthBundle
+  private active = true
+
+  cancel(): void {
+    this.active = false
+    this.pending = undefined
+    this.verifier = undefined
+  }
+
   readonly clientMetadata: OAuthClientMetadata
 
   constructor(
@@ -162,6 +179,8 @@ export class McpOAuthProvider implements OAuthClientProvider {
     private readonly oauthState: string,
     private readonly onAuthorization: (url: URL) => void | Promise<void>
   ) {
+    // A killed browser flow must leave no partial registration or verifier on disk.
+    if (oauthState) this.pending = { version: 1, endpoint: server.url, redirectUrl }
     this.clientMetadata = {
       redirect_uris: [redirectUrl],
       token_endpoint_auth_method: 'none',
@@ -174,13 +193,30 @@ export class McpOAuthProvider implements OAuthClientProvider {
   }
 
   private async bundle(): Promise<McpOAuthBundle> {
-    return parseBundle(await this.credentials.get(credentialId(this.server.id)))
+    if (this.pending) return this.pending
+    const bundle = parseBundle(await this.credentials.get(credentialId(this.server.id)))
+    return this.active &&
+      bundle.endpoint === this.server.url &&
+      bundle.redirectUrl === this.redirectUrl
+      ? bundle
+      : emptyBundle()
   }
 
   private update(updater: (bundle: McpOAuthBundle) => McpOAuthBundle): Promise<void> {
-    return this.credentials.modify(credentialId(this.server.id), async (current) =>
-      JSON.stringify(updater(parseBundle(current)))
-    )
+    if (this.pending) {
+      this.pending = updater(this.pending)
+      return Promise.resolve()
+    }
+    return this.credentials.modify(credentialId(this.server.id), async (current) => {
+      const bundle = parseBundle(current)
+      if (
+        !this.active ||
+        bundle.endpoint !== this.server.url ||
+        bundle.redirectUrl !== this.redirectUrl
+      )
+        throw new Error('OAuth session changed.')
+      return JSON.stringify(updater(bundle))
+    })
   }
 
   state(): string {
@@ -200,10 +236,17 @@ export class McpOAuthProvider implements OAuthClientProvider {
   }
 
   saveTokens(tokens: OAuthTokens): Promise<void> {
+    this.verifier = undefined
+    if (this.pending) {
+      const bundle = { ...this.pending, tokens }
+      this.pending = undefined
+      return this.credentials.set(credentialId(this.server.id), JSON.stringify(bundle))
+    }
     return this.update((bundle) => ({ ...bundle, tokens }))
   }
 
   redirectToAuthorization(authorizationUrl: URL): void | Promise<void> {
+    if (!this.active || !this.oauthState) throw new Error('OAuth refresh failed. Reconnect.')
     if (!isSecureMcpUrl(authorizationUrl.toString())) {
       throw new Error('OAuth authorization URL must use HTTPS or a loopback address.')
     }
@@ -211,11 +254,12 @@ export class McpOAuthProvider implements OAuthClientProvider {
   }
 
   saveCodeVerifier(codeVerifier: string): Promise<void> {
-    return this.update((bundle) => ({ ...bundle, codeVerifier }))
+    this.verifier = codeVerifier
+    return Promise.resolve()
   }
 
   async codeVerifier(): Promise<string> {
-    const verifier = (await this.bundle()).codeVerifier
+    const verifier = this.verifier
     if (!verifier) throw new Error('OAuth PKCE verifier is missing.')
     return verifier
   }
@@ -231,12 +275,17 @@ export class McpOAuthProvider implements OAuthClientProvider {
   invalidateCredentials(
     scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery'
   ): Promise<void> {
-    if (scope === 'all') return this.credentials.delete(credentialId(this.server.id))
+    if (scope === 'all' || scope === 'verifier') this.verifier = undefined
+    if (scope === 'all')
+      return this.update(({ version, endpoint, redirectUrl }) => ({
+        version,
+        endpoint,
+        redirectUrl
+      }))
     return this.update((bundle) => {
       const next = { ...bundle }
       if (scope === 'client') delete next.clientInformation
       if (scope === 'tokens') delete next.tokens
-      if (scope === 'verifier') delete next.codeVerifier
       if (scope === 'discovery') delete next.discoveryState
       return next
     })
@@ -250,6 +299,31 @@ export class McpOAuthSessionStore {
     server: McpHttpServerConfig
   ): Promise<McpOAuthProvider | undefined> {
     const bundle = parseBundle(await this.credentials.get(credentialId(server.id)))
+    // Older sessions did not store the endpoint separately. Only keep a token if
+    // its protected resource metadata identifies the exact same destination.
+    if (
+      !bundle.endpoint &&
+      bundle.discoveryState?.resourceMetadata?.resource === server.url &&
+      bundle.tokens?.access_token
+    ) {
+      const { version, clientInformation, tokens, discoveryState, redirectUrl } = bundle
+      bundle.endpoint = server.url
+      await this.credentials.set(
+        credentialId(server.id),
+        JSON.stringify({
+          version,
+          clientInformation,
+          tokens,
+          discoveryState,
+          redirectUrl,
+          endpoint: server.url
+        })
+      )
+    }
+    if (bundle.endpoint !== server.url) {
+      if (bundle.tokens || bundle.clientInformation) await this.disconnect(server.id)
+      return undefined
+    }
     if (!bundle.tokens?.access_token || !bundle.redirectUrl) return undefined
     return new McpOAuthProvider(server, this.credentials, bundle.redirectUrl, '', () => undefined)
   }
@@ -259,14 +333,7 @@ export class McpOAuthSessionStore {
     callback: McpOAuthCallback,
     onAuthorization: (url: URL) => void | Promise<void>
   ): Promise<McpOAuthProvider> {
-    await this.credentials.modify(credentialId(server.id), async (current) => {
-      const bundle = parseBundle(current)
-      return JSON.stringify({
-        version: 1,
-        redirectUrl: callback.redirectUrl,
-        discoveryState: bundle.discoveryState
-      } satisfies McpOAuthBundle)
-    })
+    await this.disconnect(server.id)
     return new McpOAuthProvider(
       server,
       this.credentials,

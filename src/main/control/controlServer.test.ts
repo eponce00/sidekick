@@ -65,6 +65,8 @@ beforeEach(async () => {
     'config.reference': vi.fn(),
     'auth.set': vi.fn(),
     'mcp.list': vi.fn(),
+    'mcp.auth': vi.fn(),
+    'mcp.status': vi.fn(),
     'mcp.add': vi.fn(),
     'mcp.remove': vi.fn(),
     'provider.list': vi.fn(),

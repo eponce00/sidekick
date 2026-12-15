@@ -48,14 +48,13 @@ import { AgentToolRuntime } from './agentToolRuntime'
 import { backgroundNoticeMessage, CommandService } from './commandService'
 import { TerminalSessionStore } from './terminalSessions'
 import type { TerminalSessionEvent } from '../../shared/terminalSessions'
-import { McpClientManager } from './mcpClientManager'
+import { desktopMcp } from './desktopMcp'
 import { ToolOutputStore } from './toolOutputStore'
 import { WorkspaceReadService } from './workspaceReadService'
 import { AgentContextManager } from './agentContextManager'
 import { clearWorkspaceInstructionScope } from './workspaceRules'
 import type { AgentChildRunLauncher, ArtifactBuildResult } from './agentToolRuntime'
 import { getBundledSkillAssetsPath } from './bundledSkillAssets'
-import { mainProcessMcpTrust } from './mcpServerTrust'
 import { OfficeHelperService } from './officeHelperService'
 import { ConversationGoalStore } from './conversationGoalStore'
 import {
@@ -150,7 +149,6 @@ export class AgentRuntimeCoordinator {
   readonly conversationModels: ConversationModelStore
   private readonly messages: AgentMessageMaterializer
   private readonly admissions: PromptAdmissionStore
-  private readonly mcp = new McpClientManager(undefined, undefined, undefined, mainProcessMcpTrust)
   readonly commands: CommandService
   private readonly outputs: ToolOutputStore
   private readonly activeConversations = new Map<string, ActiveConversationRun>()
@@ -231,7 +229,7 @@ export class AgentRuntimeCoordinator {
       new WorkspaceReadService(),
       this.commands,
       this.outputs,
-      this.mcp,
+      desktopMcp,
       undefined,
       undefined,
       this.browser,
@@ -364,8 +362,7 @@ export class AgentRuntimeCoordinator {
 
   private threadTitle(threadId: string): string | null {
     const row = this.db.prepare('SELECT title FROM conversations WHERE id = ?').get(threadId) as
-      | { title: string }
-      | undefined
+      { title: string } | undefined
     return row?.title ?? null
   }
 
@@ -1594,7 +1591,7 @@ export class AgentRuntimeCoordinator {
     // A synchronous start-event observer can initiate shutdown before the kernel
     // registers its active promise. Drain only after preparation handoffs finish.
     await this.kernel.stopAll()
-    await Promise.all([this.tools.close(), this.mcp.close()])
+    await this.tools.close()
     if (errors.length) throw errors[0]
   }
 }

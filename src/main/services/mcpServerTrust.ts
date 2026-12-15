@@ -6,6 +6,7 @@
  */
 import { createHash } from 'node:crypto'
 import { safeStorage } from 'electron'
+import { catalogRepair } from '../../shared/mcp'
 import type { McpServerConfig } from '../../shared/types'
 import type { McpServerTrust } from './mcpClientManager'
 import { getStore } from '../ipc/state'
@@ -19,6 +20,7 @@ type EncryptedMcpEnvironment = Record<string, Record<string, string>>
 interface ApprovalRecord {
   version: 1
   fingerprints: Record<string, string>
+  repairs?: Record<string, string>
 }
 
 function sha256(value: string): string {
@@ -141,15 +143,23 @@ export function isMcpServerApproved(config: McpServerConfig): boolean {
 
 export function approveMcpServers(configs: McpServerConfig[]): void {
   const settings = storedSettings()
-  const fingerprints = { ...(approvals()?.fingerprints ?? {}) }
-  for (const config of configs) fingerprints[config.id] = mcpServerFingerprint(config, settings)
-  getStore().set(APPROVALS_KEY, { version: 1, fingerprints })
+  const record = approvals()
+  const fingerprints = { ...record?.fingerprints }
+  const repairs = { ...record?.repairs }
+  for (const config of configs) {
+    fingerprints[config.id] = mcpServerFingerprint(config, settings)
+    delete repairs[config.id]
+  }
+  getStore().set(APPROVALS_KEY, { version: 1, fingerprints, repairs })
 }
 
 export function forgetMcpServerApproval(serverId: string): void {
-  const fingerprints = { ...(approvals()?.fingerprints ?? {}) }
+  const record = approvals()
+  const fingerprints = { ...record?.fingerprints }
+  const repairs = { ...record?.repairs }
   delete fingerprints[serverId]
-  getStore().set(APPROVALS_KEY, { version: 1, fingerprints })
+  delete repairs[serverId]
+  getStore().set(APPROVALS_KEY, { version: 1, fingerprints, repairs })
 }
 
 function storedServers(): McpServerConfig[] {
@@ -167,7 +177,30 @@ function storedServers(): McpServerConfig[] {
  * dialog; record them once so upgrading does not switch every connector off.
  */
 export function seedMcpApprovals(): void {
-  if (!approvals()) approveMcpServers(storedServers())
+  const original = storedServers()
+  if (!approvals()) approveMcpServers(original)
+  const repaired = original.map(catalogRepair)
+  const changed = repaired.filter((server, index) => server !== original[index])
+  if (!changed.length) return
+  const store = getStore()
+  const settings = storedSettings()
+  const credentials = { ...(store.get('connectorCredentials', {}) as Record<string, string>) }
+  // Invalidate before replacing. A crash during migration must never approve the new target.
+  const record = approvals()
+  const fingerprints = { ...record?.fingerprints }
+  const repairs = { ...record?.repairs }
+  for (const server of changed) {
+    delete fingerprints[server.id]
+    repairs[server.id] = mcpServerFingerprint(server, settings)
+    delete credentials[`mcp-oauth:${server.id}`]
+  }
+  store.set(APPROVALS_KEY, { version: 1, fingerprints, repairs })
+  store.set('connectorCredentials', credentials)
+  store.set('settings', {
+    ...settings,
+    mcpServers: repaired,
+    [MCP_ENV_SECRETS_KEY]: retainedMcpEnvironment(settings, repaired)
+  })
 }
 
 /** Servers in `next` that are new or whose content differs from `previous`. */
@@ -189,6 +222,7 @@ export function changedMcpServers(previous: unknown, next: unknown): McpServerCo
 /** The policy every MCP client manager in the running app uses. */
 export const mainProcessMcpTrust: McpServerTrust = {
   isApproved: isMcpServerApproved,
+  needsRepair: (config) => approvals()?.repairs?.[config.id] === mcpServerFingerprint(config),
   // Any change to the stored config or to an encrypted value restarts the server.
   identity: (config) => `${mcpServerFingerprint(config)}:${JSON.stringify(config)}`,
   environment: mcpServerEnvironment

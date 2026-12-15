@@ -56,6 +56,8 @@ Commands:
   provider add <id> ...     Add a provider instance
   provider set <id> ...     Rename, enable, or move a provider; a new address needs approval
   provider remove <id>      Remove a provider instance and its key
+  mcp status [--json]       Show connector health and next steps
+  mcp auth <id>             Connect through browser sign-in
   mcp list                  List MCP connectors and whether each is approved
   mcp add <id> ...          Add a connector; SideKick asks you to allow it
   mcp remove <id>           Remove a connector
@@ -299,17 +301,32 @@ function renderDoctor(report: ControlDoctorReport): string {
   }
   lines.push('', 'MCP servers:')
   if (!report.mcpServers.length) lines.push('  none configured')
-  for (const server of report.mcpServers) {
-    lines.push(
-      `  ${server.id}  ${server.name} (${server.transport})  ${server.approved ? '' : 'NEEDS APPROVAL, '}${server.status}${server.toolCount ? `, ${server.toolCount} tools` : ''}${server.error ? `: ${server.error}` : ''}`
-    )
-  }
+  if (report.mcpServers.length) lines.push(renderMcpHealth(report.mcpServers))
   lines.push(
     '',
     `Unknown stored keys: ${report.unknownKeys.length ? report.unknownKeys.join(', ') : 'none'}`,
     `Invalid settings: ${report.invalidSettings.length ? report.invalidSettings.map((item) => `${item.key} (${item.reason})`).join(', ') : 'none'}`
   )
   return lines.join('\n')
+}
+
+function renderMcpHealth(servers: ControlDoctorReport['mcpServers']): string {
+  return (
+    servers
+      .map((server) =>
+        [
+          `  ${server.id}  ${server.name} (${server.transport})  ${server.approved ? 'approved' : 'NEEDS APPROVAL'}, ${server.status}${server.status === 'connected' ? `, ${server.toolCount} tools` : ''}`,
+          server.endpoint &&
+            `    ${server.endpoint}  ${server.catalogMatch ? 'catalog match' : 'custom'}`,
+          server.error && `    ${server.error}`,
+          server.nextAction && `    ${server.nextAction}`,
+          server.events?.length && `    ${server.events.join(' → ')}`
+        ]
+          .filter(Boolean)
+          .join('\n')
+      )
+      .join('\n') || 'No MCP connectors configured.'
+  )
 }
 
 async function withClient<T>(
@@ -452,6 +469,26 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       throw new UsageError(PROVIDER_HELP)
     }
     if (group === 'mcp') {
+      if (action === 'status') {
+        if (parsed.positionals.length !== 2)
+          throw new UsageError('Usage: sidekick mcp status [--json]')
+        const result = await withClient(parsed, io, (client) => client.call('mcp.status', {}))
+        return succeed(result, renderMcpHealth(result.servers))
+      }
+      if (action === 'auth') {
+        const id = parsed.positionals[2]
+        if (!id || parsed.positionals.length !== 3)
+          throw new UsageError('Usage: sidekick mcp auth <id>')
+        if (!json) io.stderr('Complete sign-in in your browser. Waiting for SideKick…\n')
+        const result = await withClient(parsed, io, (client) =>
+          client.call('mcp.auth', { id }, APPROVAL_TIMEOUT_MS)
+        )
+        if (result.server.status === 'connected')
+          return succeed(result, renderMcpServer(result.server))
+        if (json) io.stdout(JSON.stringify({ ok: false, result }) + '\n')
+        else io.stderr(renderMcpServer(result.server) + '\n')
+        return 1
+      }
       if (action === 'list') {
         const result = await withClient(parsed, io, (client) => client.call('mcp.list', {}))
         return succeed(result, renderMcpList(result.servers))

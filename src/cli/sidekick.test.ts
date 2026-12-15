@@ -92,6 +92,8 @@ beforeEach(() => {
       apiKeyConfigured: true
     })),
     'mcp.list': vi.fn(),
+    'mcp.auth': vi.fn(),
+    'mcp.status': vi.fn(),
     'mcp.add': vi.fn(),
     'mcp.remove': vi.fn(),
     'provider.list': vi.fn(),
@@ -333,6 +335,31 @@ describe('mcp commands', () => {
       }
     }))
     await startApp()
+  })
+
+  it('reports connector status as JSON and waits for browser authorization', async () => {
+    const server = {
+      id: 'atlassian',
+      name: 'Atlassian',
+      transport: 'streamable-http',
+      enabled: true,
+      approved: true,
+      status: 'needs_auth',
+      toolCount: 0
+    }
+    handlers['mcp.status'].mockResolvedValue({ servers: [server] })
+    handlers['mcp.auth']
+      .mockResolvedValueOnce({ server: { ...server, status: 'connected', toolCount: 2 } })
+      .mockResolvedValueOnce({ server: { ...server, status: 'auth_failed' } })
+    expect(JSON.parse((await run(['mcp', 'status', '--json'])).stdout).result.servers).toEqual([
+      server
+    ])
+    const auth = await run(['mcp', 'auth', 'atlassian', '--json'])
+    expect(JSON.parse(auth.stdout).result.server.status).toBe('connected')
+    expect(handlers['mcp.auth']).toHaveBeenCalledWith({ id: 'atlassian' })
+    const failed = await run(['mcp', 'auth', 'atlassian', '--json'])
+    expect(failed.code).not.toBe(0)
+    expect(JSON.parse(failed.stdout).result.server.status).toBe('auth_failed')
   })
 
   it('copies --env values from its own environment and never prints them', async () => {

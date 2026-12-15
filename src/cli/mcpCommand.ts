@@ -6,7 +6,13 @@ import {
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
 
-export const MCP_HELP = `Usage: sidekick mcp <list|add|remove> [options]
+export const MCP_HELP = `Usage: sidekick mcp <list|status|auth|add|remove> [options]
+
+  mcp status [--json]
+      Connector health, tool counts and next steps, without commands or credentials.
+
+  mcp auth <id> [--json]
+      Open the browser for an approved OAuth connector and wait for sign-in.
 
   mcp list [--json]
       Every connector, what it runs or contacts, whether you approved that exact content, and
@@ -148,6 +154,7 @@ export function renderMcpServer(server: ControlMcpServer): string {
   if (server.envKeys?.length) lines.push(`  env: ${server.envKeys.join(', ')} (values hidden)`)
   if (server.approvalMode === 'reads-auto') lines.push('  read-only tools run without asking')
   if (server.error) lines.push(`  ${server.error}`)
+  if (server.nextAction) lines.push(`  ${server.nextAction}`)
   return lines.join('\n')
 }
 

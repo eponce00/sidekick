@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Plug, ChevronDown, CircleAlert, Globe, Plus, Refresh, Terminal, Trash } from '../icons'
 import { createCatalogMcpConfig, MCP_CONNECTOR_CATALOG } from '../../../shared/connectorCatalog'
 import {
+  catalogRepair,
+  mcpNextAction,
   joinCommandLine,
   mcpConfigFromInput,
   splitCommandLine,
@@ -86,6 +88,7 @@ export function McpServerSettings({
     setChecking(true)
     try {
       const result = await window.api.mcp.listTools()
+      setActionError(result.ok ? null : (result.error ?? 'Could not check connectors.'))
       setStatuses(result.statuses)
       setTools(result.tools)
     } finally {
@@ -100,16 +103,32 @@ export function McpServerSettings({
     setActingOn(serverId)
     setActionError(null)
     try {
-      const result =
+      let result =
         action === 'connect'
           ? await window.api.mcp.authenticate(serverId)
           : action === 'approve'
             ? await window.api.mcp.approve(serverId)
             : await window.api.mcp.disconnect(serverId)
+      if (
+        action === 'approve' &&
+        result.ok &&
+        servers.some(
+          (item) =>
+            item.id === serverId &&
+            item.transport === 'streamable-http' &&
+            item.catalogId === 'atlassian'
+        ) &&
+        result.statuses.some((item) => item.serverId === serverId && item.status === 'needs_auth')
+      ) {
+        result = await window.api.mcp.authenticate(serverId)
+      }
       setStatuses(result.statuses)
       setTools(result.tools)
       // A cancelled approval is not an error; the status still says it needs approval.
-      if (!result.ok && result.error) setActionError(result.error)
+      if (!result.ok && result.error)
+        setActionError(
+          result.statuses.some((item) => item.error === result.error) ? null : result.error
+        )
       else if (!result.ok && action !== 'approve') {
         setActionError(`Could not ${action} this connector.`)
       }
@@ -119,8 +138,15 @@ export function McpServerSettings({
   }
 
   useEffect(() => {
-    void refreshStatuses()
+    const timer = window.setTimeout(() => void refreshStatuses(), 0)
+    return () => window.clearTimeout(timer)
   }, [refreshStatuses])
+
+  useEffect(() => {
+    if (!statuses?.some((item) => item.status === 'authenticating') || actingOn) return
+    const timer = window.setTimeout(() => void refreshStatuses(), 2500)
+    return () => window.clearTimeout(timer)
+  }, [statuses, actingOn, refreshStatuses])
 
   const update = (index: number, updater: (server: McpServerConfig) => McpServerConfig): void => {
     onChange(servers.map((server, itemIndex) => (itemIndex === index ? updater(server) : server)))
@@ -188,7 +214,10 @@ export function McpServerSettings({
             </button>
           </div>
           <p className="mcp-hint">
-            Paste a connector&apos;s web address, or the command that starts it on this computer.
+            {pastedConnector?.transport === 'streamable-http' &&
+            pastedConnector.catalogId === 'atlassian'
+              ? 'SideKick will use the official Atlassian connector and open your browser for sign-in when you connect.'
+              : 'Paste a connector’s web address or a command that starts it on this computer.'}
           </p>
           {suggestions.length > 0 && (
             <div className="mcp-suggestions">
@@ -197,9 +226,11 @@ export function McpServerSettings({
                 <button
                   type="button"
                   key={connector.id}
+                  title={connector.endpoint}
                   onClick={() => add(createCatalogMcpConfig(connector.id, servers))}
                 >
-                  <Plus size={12} aria-hidden="true" /> {connector.name}
+                  <Plus size={12} aria-hidden="true" />{' '}
+                  {connector.id === 'atlassian' ? 'Atlassian · Jira + Confluence' : connector.name}
                 </button>
               ))}
             </div>
@@ -214,11 +245,14 @@ export function McpServerSettings({
         />
       )}
       {servers.map((server, index) => {
+        const repaired = catalogRepair(server)
         const enabled = server.enabled !== false
         const validationError = enabled ? validateMcpServerConfig(server) : null
         const status = statuses?.find((item) => item.serverId === server.id)
         const remote = server.transport === 'streamable-http'
         const oauth = remote && server.authentication === 'oauth'
+        const atlassian = remote && server.catalogId === 'atlassian'
+        const authState = status?.status
         const open = openIndex === index
         const busy = actingOn === server.id
         const serverTools = tools.filter((tool) => tool.serverId === server.id)
@@ -239,12 +273,27 @@ export function McpServerSettings({
                 <span className="mcp-connector-copy">
                   <strong>
                     {name}
-                    {remote && server.catalogId && <em>Official</em>}
+                    {remote && server.catalogId && !atlassian && <em>Official</em>}
                   </strong>
-                  <small>{connectorSummary(server) || 'Not set up yet'}</small>
+                  {atlassian && (
+                    <span className="mcp-hint">
+                      Official Atlassian Remote MCP (Jira + Confluence)
+                    </span>
+                  )}
+                  <small title={connectorSummary(server)}>
+                    {atlassian ? server.url : connectorSummary(server) || 'Not set up yet'}
+                  </small>
                 </span>
               </button>
-              {validationError ? (
+              {repaired !== server ? (
+                <button
+                  type="button"
+                  className="settings-secondary-action is-small"
+                  onClick={() => update(index, () => repaired)}
+                >
+                  Repair
+                </button>
+              ) : validationError ? (
                 <span className="mcp-status mcp-status-error">
                   <i aria-hidden="true" />
                   Needs a fix
@@ -255,18 +304,33 @@ export function McpServerSettings({
                   className="settings-secondary-action is-small"
                   disabled={busy}
                   onClick={() => void runAuthAction(server.id, 'approve')}
-                  title="Review exactly what this connector runs, then allow it"
+                  title={
+                    status.repair
+                      ? 'Review the new official endpoint and connect again'
+                      : 'Review exactly what this connector runs, then allow it'
+                  }
                 >
-                  {busy ? 'Waiting…' : 'Review and allow'}
+                  {busy
+                    ? 'Waiting…'
+                    : status.repair && atlassian
+                      ? 'Repair'
+                      : atlassian
+                        ? 'Review and connect'
+                        : 'Review and allow'}
                 </button>
-              ) : status?.status === 'needs_auth' && oauth ? (
+              ) : authState === 'authenticating' ? (
+                <span className="mcp-status">Finish in browser…</span>
+              ) : oauth &&
+                (authState === 'needs_auth' ||
+                  authState === 'auth_expired' ||
+                  authState === 'auth_failed') ? (
                 <button
                   type="button"
                   className="settings-secondary-action is-small"
                   disabled={busy}
                   onClick={() => void runAuthAction(server.id, 'connect')}
                 >
-                  {busy ? 'Opening…' : 'Sign in'}
+                  {busy ? 'Finish in browser…' : mcpNextAction(authState)}
                 </button>
               ) : status?.status === 'needs_auth' ? (
                 <span className="mcp-status mcp-status-needs_auth">
@@ -303,6 +367,18 @@ export function McpServerSettings({
                 <ChevronDown size={14} aria-hidden="true" />
               </button>
             </div>
+            {enabled && status?.repair && (
+              <p className="mcp-hint">
+                The connector address changed. Review the new address and sign in again.
+              </p>
+            )}
+            {enabled &&
+              (authState === 'auth_failed' || authState === 'auth_expired') &&
+              status?.error && (
+                <p role="alert" className="settings-note error">
+                  {status.error}
+                </p>
+              )}
             {open && (
               <div className="mcp-connector-details">
                 {[validationError, status?.status === 'error' ? status.error : null]
@@ -433,11 +509,24 @@ export function McpServerSettings({
                       type="button"
                       className="settings-ghost-action is-small"
                       disabled={busy}
-                      onClick={() => void runAuthAction(server.id, 'disconnect')}
+                      onClick={() => void runAuthAction(server.id, 'connect')}
                     >
-                      Sign out
+                      Reconnect
                     </button>
                   )}
+                  {oauth &&
+                    (status?.status === 'connected' ||
+                      status?.status === 'authenticating' ||
+                      status?.status === 'error') && (
+                      <button
+                        type="button"
+                        className="settings-ghost-action is-small"
+                        disabled={busy}
+                        onClick={() => void runAuthAction(server.id, 'disconnect')}
+                      >
+                        Disconnect
+                      </button>
+                    )}
                   <button
                     type="button"
                     className="settings-ghost-action is-small is-flush-end settings-remove-action"

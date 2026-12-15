@@ -52,6 +52,35 @@ describe('MCP connector policy', () => {
 })
 
 describe('a connector from pasted text', () => {
+  it.each([
+    'https://mcp.atlassian.com/v1/sse',
+    'https://mcp.atlassian.com/v2/mcp?tools=all',
+    'https://mcp.atlassian.com/v1/mcp/authv2',
+    '{"mcp":{"atlassian":{"type":"local","command":["npx","-y","mcp-remote","https://mcp.atlassian.com/v2/mcp"]}}}',
+    '{"command":"npx","args":["mcp-remote","https://mcp.atlassian.com/v1/sse"]}',
+    'npx -y mcp-remote https://mcp.atlassian.com/v2/mcp --transport http-first',
+    'npx.cmd -y mcp-remote@latest "https://mcp.atlassian.com/v1/sse"'
+  ])('uses native catalog OAuth for %s', (input) => {
+    expect(mcpConfigFromInput(input, [])).toMatchObject({
+      id: 'atlassian',
+      catalogId: 'atlassian',
+      authentication: 'oauth',
+      transport: 'streamable-http',
+      url: 'https://mcp.atlassian.com/v1/mcp/authv2'
+    })
+  })
+
+  it.each([
+    'https://mcp.atlassian.com.example.org/v2/mcp',
+    'https://mcp.atlassian.com@other.example/v2/mcp',
+    'https://other.example/?url=https://mcp.atlassian.com/v1/sse',
+    'npx -y mcp-remote https://other.example/mcp',
+    'npx -y mcp-remote https://other.example/mcp --header https://mcp.atlassian.com/v2/mcp',
+    'node different-client.js https://mcp.atlassian.com/v2/mcp'
+  ])('does not claim a different target as official: %s', (input) => {
+    expect(mcpConfigFromInput(input, [])).not.toHaveProperty('catalogId')
+  })
+
   it('reads a web address as remote and anything else as a program, naming each', () => {
     expect(mcpConfigFromInput('https://mcp.deepwiki.com/mcp', [])).toMatchObject({
       id: 'deepwiki',
