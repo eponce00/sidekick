@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.21 — 2026-12-15
+
+- Recover standalone `<tool>` calls that OpenAI-compatible and Ollama models write in chat.
+  SideKick checks that the tool is available and applies the usual permissions. If a model uses
+  an MCP connector's display name too early, SideKick asks it once to search for the tool.
+- Keep quoted tool examples in the reply and prevent duplicate tool steps in Ollama chats.
+
 ## 0.27.20 — 2026-12-03
 
 - Keep the nudge that tells a model to take a step it announced out of the chat: the reply no longer

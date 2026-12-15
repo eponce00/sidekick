@@ -3475,6 +3475,54 @@ describe('AgentRunKernel', () => {
     expect(result).toMatchObject({ phase: 'completed', finalResponse: 'Done.' })
   })
 
+  it('recovers a written directory name without dispatching it or replaying its arguments', async () => {
+    catalog.mcpDirectory = [{ server: 'Paper', tools: ['find_note'] }]
+    const content = '<tool>{"name":"find_note","arguments":{"id":"untrusted-value"}}</tool>'
+    const sampler = vi.fn(
+      sequence(
+        sampledTurn({ content }, [{ message: { content } }]),
+        sampledTurn({
+          toolCalls: [
+            { id: 'find', function: { name: 'search_tools', arguments: { query: 'find_note' } } }
+          ]
+        }),
+        sampledTurn({ content: 'Found the tool.' }),
+        sampledTurn({ content: 'DONE' })
+      )
+    )
+    const execute = vi.fn(async () => ({ content: 'Enabled find_note' }))
+    const result = await new AgentRunKernel(store, undefined, sampler).start(input({ execute }))
+    expect(result).toMatchObject({ phase: 'completed', content: 'Found the tool.' })
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(execute).toHaveBeenCalledWith('search_tools', { query: 'find_note' }, expect.anything())
+    const retry = sampler.mock.calls[1][0].messages
+    expect(retry.at(-1)?.content).toContain('search_tools')
+    expect(JSON.stringify(retry)).not.toContain('untrusted-value')
+    expect(projectAgentRunEvents(store.listEvents('run-1')).content).toBe('Found the tool.')
+  })
+
+  it('stops repeated written MCP names after a single retry', async () => {
+    catalog.mcpDirectory = [{ server: 'Paper', tools: ['find_note'] }]
+    const content = '<tool_call>{"name":"mcp__unknown__find_note","arguments":{}}</tool_call>'
+    const sampler = sampledTurn({ content }, [{ message: { content } }])
+    const execute = vi.fn()
+    const result = await new AgentRunKernel(store, undefined, sampler).start(input({ execute }))
+    expect(result.phase).toBe('failed')
+    expect(sampler).toHaveBeenCalledTimes(2)
+    expect(execute).not.toHaveBeenCalled()
+    expect(projectAgentRunEvents(store.listEvents('run-1')).content).not.toContain('<tool_call>')
+  })
+
+  it('leaves connector examples alone when discovery is not permitted', async () => {
+    catalog.mcpDirectory = [{ server: 'Paper', tools: ['find_note'] }]
+    catalog.capabilities = []
+    const content = '<tool name="find_note">{"id":"42"}</tool>'
+    const sampler = sampledTurn({ content })
+    const result = await new AgentRunKernel(store, undefined, sampler).start(input())
+    expect(result).toMatchObject({ phase: 'completed', content })
+    expect(sampler).toHaveBeenCalledTimes(1)
+  })
+
   it('tells the model to take a step its reply announced, once until it does tool work', async () => {
     // A local model ended its turn on "Writing the generator now." and the run looked finished.
     const sampler = vi.fn(

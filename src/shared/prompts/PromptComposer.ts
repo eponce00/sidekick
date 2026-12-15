@@ -53,6 +53,11 @@ function executionSection(input: PromptComposerInput): string {
     'Use only tools that are actually available in this request and follow each tool schema exactly.'
   ]
 
+  if (input.capabilities.availableToolNames.includes('search_tools')) {
+    lines.push(
+      'For an MCP connector, call search_tools first if the function is missing. On the next turn, call the exact mcp__ function it enabled. Use native tool calls. Never print tool tags or JSON as a substitute for calling a tool.'
+    )
+  }
   if (input.capabilities.todoList) {
     lines.push(
       'Use the todo list for substantial multi-step work, not for trivial questions. Keep one item in progress and update it as work changes.'
