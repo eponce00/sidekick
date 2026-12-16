@@ -102,6 +102,16 @@ const previewSettings = {
   ]
 }
 
+/** A neutral placeholder connector icon, drawn for each background. */
+function previewConnectorIcon(fill: string, mark: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="${fill}"/><path d="M7 12h10M12 7v10" stroke="${mark}" stroke-width="2.5" stroke-linecap="round"/></svg>`
+  return `data:image/svg+xml;base64,${btoa(svg)}`
+}
+const previewSlackIcon = {
+  light: previewConnectorIcon('#4a154b', '#ffffff'),
+  dark: previewConnectorIcon('#e8d5ea', '#4a154b')
+}
+
 /** One connector in each state the Integrations page draws. */
 const previewMcpTools = {
   ok: true,
@@ -120,7 +130,13 @@ const previewMcpTools = {
       toolCount: 4
     },
     { serverId: 'notion', serverName: 'Notion', status: 'needs_auth' as const, toolCount: 0 },
-    { serverId: 'slack', serverName: 'Slack', status: 'needs_auth' as const, toolCount: 0 },
+    {
+      serverId: 'slack',
+      serverName: 'Slack',
+      status: 'connected' as const,
+      toolCount: 1,
+      icon: previewSlackIcon
+    },
     {
       serverId: 'deepwiki',
       serverName: 'DeepWiki',
@@ -733,6 +749,23 @@ const previewMessages = [
           },
           output:
             'Retrieved the population table, source notes, and methodology section successfully.'
+        }
+      },
+      {
+        type: 'tool' as const,
+        tool: {
+          id: 'preview-tool-connector',
+          name: 'mcp__slack__slack_search_public',
+          title: 'Slack · slack_search_public',
+          status: 'success' as const,
+          accessLevel: 'auto' as const,
+          approvalStatus: 'auto' as const,
+          presentation: {
+            kind: 'mcp' as const,
+            title: 'Slack · slack_search_public',
+            connector: { serverId: 'slack', tool: 'slack_search_public' }
+          },
+          output: 'Found 3 messages about the population figures.'
         }
       },
       {

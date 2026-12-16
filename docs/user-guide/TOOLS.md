@@ -275,7 +275,8 @@ shell and everything it started; quitting SideKick ends them all.
   two minutes to answer, and stopping the run cancels it on the server. A result the server marks
   as an error is a failed call. A local server that exited starts again for the next run. Each
   call's step and approval card name the connector as you named it and the tool, such as
-  `atlassian · searchJiraIssuesUsingJql`.
+  `atlassian · searchJiraIssuesUsingJql`. A connector that publishes an icon shows it there and
+  in **Settings → Integrations**, with its light or dark version to match the theme.
 
 During Plan mode's planning phase, only bounded workspace reads, code intelligence, web tools,
 questions, skills, todos, waits, plan tools, and retained output are eligible. Commands, workspace

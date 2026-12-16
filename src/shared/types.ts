@@ -122,11 +122,23 @@ export interface McpToolInfo {
   inputSchema: Record<string, unknown>
   annotations?: McpToolAnnotations
   approvalMode: McpServerConfig['approvalMode']
+  /** Set only when the tool has its own icon; otherwise its server's applies. */
+  icon?: McpIcon
+}
+
+/**
+ * An icon a connector advertised, checked and downloaded by the main process. Both are image data
+ * URLs, for a light and a dark background; they are the same when the server sent one icon.
+ */
+export interface McpIcon {
+  light: string
+  dark: string
 }
 
 export interface McpServerStatus {
   serverId: string
   serverName: string
+  icon?: McpIcon
   status:
     | 'disabled'
     | 'connecting'

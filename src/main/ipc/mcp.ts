@@ -77,7 +77,7 @@ export function registerMcpHandlers(): void {
   ipcMain.handle('mcp:listTools', async () => {
     try {
       await manager.sync(configs())
-      const result = await manager.listTools()
+      const result = await manager.listTools({ waitForIcons: true })
       return { ok: true, ...result }
     } catch (error) {
       return {
