@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ConnectorIcon } from './ConnectorIcon'
+import { publishConnectorIcons } from '../utils/connectorIcons'
 import { Plug, ChevronDown, CircleAlert, Globe, Plus, Refresh, Terminal, Trash } from '../icons'
 import { createCatalogMcpConfig, MCP_CONNECTOR_CATALOG } from '../../../shared/connectorCatalog'
 import {
@@ -91,6 +93,7 @@ export function McpServerSettings({
       setActionError(result.ok ? null : (result.error ?? 'Could not check connectors.'))
       setStatuses(result.statuses)
       setTools(result.tools)
+      publishConnectorIcons(result)
     } finally {
       setChecking(false)
     }
@@ -124,6 +127,7 @@ export function McpServerSettings({
       }
       setStatuses(result.statuses)
       setTools(result.tools)
+      publishConnectorIcons(result)
       // A cancelled approval is not an error; the status still says it needs approval.
       if (!result.ok && result.error)
         setActionError(
@@ -268,7 +272,11 @@ export function McpServerSettings({
                 onClick={() => setOpenIndex(open ? null : index)}
               >
                 <span className="mcp-connector-icon" aria-hidden="true">
-                  <Icon size={16} />
+                  {status?.icon ? (
+                    <ConnectorIcon icon={status.icon} size={18} />
+                  ) : (
+                    <Icon size={16} />
+                  )}
                 </span>
                 <span className="mcp-connector-copy">
                   <strong>

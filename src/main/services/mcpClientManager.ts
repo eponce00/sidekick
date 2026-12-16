@@ -13,6 +13,7 @@ import { validateMcpServerConfig } from '../../shared/mcp'
 import type {
   McpHttpServerConfig,
   McpServerConfig,
+  McpIcon,
   McpServerStatus,
   McpStdioServerConfig,
   McpToolInfo
@@ -20,13 +21,17 @@ import type {
 import packageMetadata from '../../../package.json'
 import { createConnectorCredentialStore } from './connectorCredentialStore'
 import { createMcpOAuthCallback, McpOAuthSessionStore, type McpOAuthProvider } from './mcpOAuth'
+import { resolveMcpIcon } from './mcpIcons'
 
 export interface McpConnectionAdapter {
   connect(): Promise<void>
   close(): Promise<void>
   /** False once the server has gone away, such as a local server that exited. */
   isOpen(): boolean
-  listTools(): Promise<{ tools: McpToolInfo[] }>
+  /** Tools, plus the raw icons any of them advertised, which only the manager may resolve. */
+  listTools(): Promise<{ tools: McpToolInfo[]; toolIcons?: Record<string, unknown> }>
+  /** The icons the server advertised when it connected; untrusted. */
+  serverIcons?(): unknown
   callTool(
     name: string,
     args: Record<string, unknown>,
@@ -87,6 +92,9 @@ const CONNECT_TIMEOUT_MS = 15_000
 const LIST_TIMEOUT_MS = 15_000
 const CALL_TIMEOUT_MS = 120_000
 const CLOSE_TIMEOUT_MS = 3_000
+/** Distinct icon sources remembered per app session. */
+const MAX_ICON_SOURCES = 256
+const ICON_WAIT_MS = 3_000
 /** Stops a server whose cursors never end from listing forever. */
 const MAX_TOOL_PAGES = 100
 
@@ -168,6 +176,7 @@ function sdkAdapter(
     isOpen: () => client.transport !== undefined,
     listTools: async () => {
       const tools: McpToolInfo[] = []
+      const toolIcons: Record<string, unknown> = {}
       const cursors = new Set<string>()
       let cursor: string | undefined
       for (let pages = 0; pages < MAX_TOOL_PAGES; pages++) {
@@ -182,13 +191,15 @@ function sdkAdapter(
             annotations: tool.annotations,
             approvalMode: config.approvalMode ?? 'prompt'
           })
+          if (tool.icons?.length) toolIcons[tool.name] = tool.icons
         }
         cursor = page.nextCursor
         if (cursor === undefined || cursors.has(cursor)) break
         cursors.add(cursor)
       }
-      return { tools }
+      return { tools, toolIcons }
     },
+    serverIcons: () => client.getServerVersion()?.icons,
     // The signal sends the server a cancellation. SideKick's deadline is the limit that applies;
     // the SDK's own timer, 60 seconds unless set, only backs it up.
     callTool: (name, args, { signal, timeoutMs }) =>
@@ -288,6 +299,7 @@ export class McpClientManager {
       const id = config.id
       const failure = this.connectionErrors.get(id)
       const count = this.connections.get(id)?.toolCount
+      const icon = this.serverIcon(id, config).icon
       return {
         serverId: id,
         serverName: config.name,
@@ -300,6 +312,7 @@ export class McpClientManager {
           ? { repair: true }
           : {}),
         ...(failure?.error ? { error: failure.error } : {}),
+        ...(icon ? { icon } : {}),
         ...(this.events.has(id) ? { events: this.events.get(id) } : {})
       }
     })
@@ -312,8 +325,38 @@ export class McpClientManager {
     private readonly openExternal: (url: string) => Promise<void> = (url) =>
       shell.openExternal(url),
     private readonly trust: McpServerTrust = TRUST_EVERYTHING,
-    private readonly callbackTimeoutMs?: number
+    private readonly callbackTimeoutMs?: number,
+    private readonly resolveIcon: typeof resolveMcpIcon = resolveMcpIcon
   ) {}
+
+  private readonly iconLoads = new Map<string, Promise<McpIcon | undefined>>()
+  private readonly loadedIcons = new Map<string, McpIcon | undefined>()
+
+  /**
+   * An advertised icon once it has loaded. The first ask starts loading it, so a list never waits
+   * on a slow icon host unless it asks to.
+   */
+  private icon(raw: unknown, config: McpServerConfig): { key?: string; icon?: McpIcon } {
+    if (!Array.isArray(raw) || !raw.length) return {}
+    const serverUrl = config.transport === 'streamable-http' ? config.url : undefined
+    const key = `${serverUrl ?? ''}\0${JSON.stringify(raw)}`
+    if (!this.iconLoads.has(key) && this.iconLoads.size < MAX_ICON_SOURCES) {
+      this.iconLoads.set(
+        key,
+        this.resolveIcon(raw, serverUrl)
+          .catch(() => undefined)
+          .then((icon) => {
+            this.loadedIcons.set(key, icon)
+            return icon
+          })
+      )
+    }
+    return { key, icon: this.loadedIcons.get(key) }
+  }
+
+  private serverIcon(id: string, config: McpServerConfig): { key?: string; icon?: McpIcon } {
+    return this.icon(this.connections.get(id)?.adapter.serverIcons?.(), config)
+  }
 
   private sameConfig(left: McpServerConfig, right: McpServerConfig): boolean {
     return this.trust.identity(left) === this.trust.identity(right)
@@ -577,9 +620,13 @@ export class McpClientManager {
     }
   }
 
-  async listTools(): Promise<{ tools: McpToolInfo[]; statuses: McpServerStatus[] }> {
+  /** `waitForIcons` gives icons still loading a moment, for a list someone is looking at. */
+  async listTools(
+    options: { waitForIcons?: boolean } = {}
+  ): Promise<{ tools: McpToolInfo[]; statuses: McpServerStatus[] }> {
     await this.syncQueue
     const tools: McpToolInfo[] = []
+    const iconed: Array<{ tool: McpToolInfo; raw: unknown; config: McpServerConfig }> = []
 
     // Asked all at once, then reported in the order the user listed the connectors, not the order
     // they happened to start in.
@@ -606,12 +653,33 @@ export class McpClientManager {
       if (page) {
         connection.toolCount = page.tools.length
         tools.push(...page.tools)
+        for (const tool of page.tools) {
+          const raw = page.toolIcons?.[tool.name]
+          if (raw !== undefined) iconed.push({ tool, raw, config: connection.config })
+        }
         continue
       }
       this.connections.delete(serverId)
       connection.provider?.cancel()
       await this.failed(connection.config, error)
       await this.closeConnection(connection.adapter)
+    }
+    const keys = [
+      ...[...this.connections].map(
+        ([id, connection]) => this.serverIcon(id, connection.config).key
+      ),
+      ...iconed.map(({ raw, config }) => this.icon(raw, config).key)
+    ].filter((key): key is string => key !== undefined && !this.loadedIcons.has(key))
+    if (options.waitForIcons && keys.length) {
+      await Promise.race([
+        Promise.allSettled(keys.map((key) => this.iconLoads.get(key))),
+        new Promise((resolve) => setTimeout(resolve, ICON_WAIT_MS))
+      ])
+    }
+    for (const { tool, raw, config } of iconed) {
+      const own = this.icon(raw, config)
+      // A tool that repeats its server's icon needs no copy of it.
+      if (own.icon && own.key !== this.serverIcon(tool.serverId, config).key) tool.icon = own.icon
     }
     return { tools, statuses: this.snapshot() }
   }

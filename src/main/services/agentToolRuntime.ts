@@ -28,6 +28,7 @@ import {
   toolExecutionFailed,
   toolExecutionSucceeded,
   type AgentRunSurface,
+  type McpToolOwner,
   type ToolDiagnostic,
   type ToolExecutionResult,
   type ToolWorkspaceChange
@@ -637,6 +638,7 @@ export class AgentToolRuntime {
     const readReceipts = this.receiptsFor(input)
     const mcpByFunction = new Map<string, McpToolInfo>()
     const mcpToolLabels: Record<string, string> = {}
+    const mcpToolOwners: Record<string, McpToolOwner> = {}
     const enabledMcpByFunction = new Map<string, McpToolInfo>()
     const unavailableMcpNames = new Set<string>()
     // The chat's connector tools, least recently called first. A tool a search only listed does
@@ -667,6 +669,7 @@ export class AgentToolRuntime {
         const name = mcpFunctionName(tool)
         mcpByFunction.set(name, tool)
         mcpToolLabels[name] = mcpToolLabel(tool.serverName, tool.name)
+        mcpToolOwners[name] = { serverId: tool.serverId, tool: tool.name }
       }
       // A tool found once stays usable for the rest of the chat, as long as its connector has it.
       for (const name of input.persistentMcpTools ?? []) {
@@ -865,6 +868,7 @@ export class AgentToolRuntime {
         [...enabledMcpByFunction.entries()].map(([name, tool]) => [name, mcpToolRisk(tool)])
       ),
       mcpToolLabels,
+      mcpToolOwners,
       goalEnabled: Boolean(input.goal),
       planStage: input.plan?.stage() ?? 'inactive',
       codeIntelligenceAvailable,

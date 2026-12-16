@@ -94,6 +94,16 @@ On startup, recognized Atlassian proxy commands and old catalog endpoints are ma
 the catalog's native OAuth configuration. The change clears the previous approval and
 connector credentials before saving the replacement. The new fingerprint requires review.
 
+Icons a server advertises for itself or its tools (MCP 2025-11-25) are untrusted.
+`src/main/services/mcpIcons.ts` accepts a `data:` image, or an HTTPS image on the remote
+connector's own site (local connectors get `data:` only). It fetches without credentials or
+redirects, caps the size at 48 KB, and types the image by its bytes (PNG, JPEG, WebP or SVG),
+refusing a mismatched label. The renderer receives only data URLs on `McpServerStatus.icon` and,
+when a tool's differs from its server's, `McpToolInfo.icon`. It shows SVG only through `<img>`,
+where scripts and outside resources don't run. Listing never waits for an icon except for the
+Settings list, which gives loading icons three seconds. A connector tool's step records its server
+and tool name (`presentation.connector`) rather than the image, so the journal stays small.
+
 `mcp.auth` takes only the stored connector ID. Interactive attempts for one ID share a
 loopback callback and an in-memory PKCE verifier. After exchanging the code, the manager
 opens a new SDK transport with the endpoint-bound session. Only a successful tool listing

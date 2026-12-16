@@ -69,6 +69,13 @@ export interface ToolPresentationIntent {
   title: string
   subject?: string
   detail?: string
+  /** For a connector tool, whose icon its step shows. */
+  connector?: McpToolOwner
+}
+
+export interface McpToolOwner {
+  serverId: string
+  tool: string
 }
 
 export interface AgentToolPresentationDefinition {

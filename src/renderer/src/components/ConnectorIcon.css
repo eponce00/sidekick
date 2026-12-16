@@ -1,0 +1,11 @@
+.connector-icon {
+  display: block;
+  flex: 0 0 auto;
+  object-fit: contain;
+  border-radius: 3px;
+}
+
+body[data-theme='light'] .connector-icon.is-dark,
+body:not([data-theme='light']) .connector-icon.is-light {
+  display: none;
+}

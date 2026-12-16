@@ -27,6 +27,8 @@ import {
 import { useState } from 'react'
 import type { ToolExecution } from '../types/chat.types'
 import { prefersReducedMotion } from '../utils/messageMotion'
+import { useConnectorIcon } from '../utils/connectorIcons'
+import { ConnectorIcon } from './ConnectorIcon'
 import {
   getCompactToolTitle,
   getToolApprovalLabel,
@@ -118,6 +120,7 @@ export default function ToolCallRow({
   expanded = false
 }: ToolCallRowProps): React.JSX.Element {
   const kind = getToolKind(tool)
+  const connectorIcon = useConnectorIcon(kind === 'mcp' ? tool.presentation?.connector : undefined)
   const compactTitle = getCompactToolTitle(tool)
   const statusLabel = getToolStatusLabel(tool.status)
   const approvalLabel = getToolApprovalLabel(tool)
@@ -155,7 +158,11 @@ export default function ToolCallRow({
       title={hoverTitle}
     >
       <span className={`tool-call-kind tool-call-kind-${kind}`} aria-hidden="true">
-        <ToolKindIcon kind={kind} />
+        {connectorIcon ? (
+          <ConnectorIcon icon={connectorIcon} size={ICON_SIZE} />
+        ) : (
+          <ToolKindIcon kind={kind} />
+        )}
       </span>
       <span className="tool-call-copy">
         <span className="tool-call-title">{compactTitle}</span>

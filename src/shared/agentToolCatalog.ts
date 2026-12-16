@@ -11,6 +11,7 @@ import {
   type AgentRunSurface,
   type AgentToolCatalogEntry,
   type AgentToolPresentationDefinition,
+  type McpToolOwner,
   type ToolPresentationIntent,
   type ToolPresentationKind
 } from './agentRuntime'
@@ -62,6 +63,8 @@ export interface AgentToolCatalogOptions {
   mcpToolRisks?: Readonly<Record<string, ToolRisk>>
   /** Each connector tool's label on its step and approval card, by its function name. */
   mcpToolLabels?: Readonly<Record<string, string>>
+  /** Each connector tool's server and own name, by its function name. */
+  mcpToolOwners?: Readonly<Record<string, McpToolOwner>>
   /** The user's MCP connectors this run can reach, or why one can't be reached. */
   mcpDirectory?: readonly McpDirectoryEntry[]
   goalEnabled?: boolean
@@ -270,8 +273,17 @@ function connectorLabel(options: AgentToolCatalogOptions, name: string): string 
 }
 
 /** A connector tool's step names the connector and the tool, not SideKick's encoded name for it. */
-function connectorPresentation(label: string): AgentToolPresentationDefinition {
-  return { kind: 'mcp', call: () => ({ kind: 'mcp', title: label }) }
+function connectorPresentation(
+  options: AgentToolCatalogOptions,
+  name: string,
+  label: string
+): AgentToolPresentationDefinition {
+  const owners = options.mcpToolOwners
+  const connector = owners && Object.hasOwn(owners, name) ? owners[name] : undefined
+  return {
+    kind: 'mcp',
+    call: () => ({ kind: 'mcp', title: label, ...(connector ? { connector } : {}) })
+  }
 }
 
 function presentationFor(
@@ -282,7 +294,7 @@ function presentationFor(
   const label = connectorLabel(options, name)
   return (
     getAgentToolEntry(options, name)?.presentation ??
-    (label ? connectorPresentation(label) : defaultPresentation(name))
+    (label ? connectorPresentation(options, name, label) : defaultPresentation(name))
   )
 }
 
@@ -2198,7 +2210,9 @@ export function getAgentToolCatalog(options: AgentToolCatalogOptions): AgentTool
       return entry(tool, 'mcp', options.mcpToolRisks?.[tool.function.name] ?? 'network', {
         host: 'main',
         concurrency: 'exclusive',
-        ...(label ? { presentation: connectorPresentation(label) } : {})
+        ...(label
+          ? { presentation: connectorPresentation(options, tool.function.name, label) }
+          : {})
       })
     })
   ]
