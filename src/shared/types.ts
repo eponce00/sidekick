@@ -90,6 +90,16 @@ export interface McpHttpServerConfig extends McpServerConfigBase {
   url: string
   authentication: 'none' | 'oauth'
   catalogId?: McpConnectorCatalogId
+  /** An OAuth app the user registered themselves, for servers that refuse dynamic registration. */
+  clientApp?: McpOAuthClientConfig
+}
+
+export interface McpOAuthClientConfig {
+  clientId: string
+  /** The secret itself is stored encrypted by the main process and never leaves it. */
+  hasClientSecret?: boolean
+  /** The exact loopback callback registered with the app; a random port is used without it. */
+  redirectUrl?: string
 }
 
 export type McpServerConfig = McpStdioServerConfig | McpHttpServerConfig

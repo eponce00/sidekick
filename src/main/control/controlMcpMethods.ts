@@ -11,6 +11,7 @@ import {
   mcpNextAction,
   MAX_MCP_ENV_KEYS,
   MCP_ENV_KEY,
+  MCP_OAUTH_CLIENT_SECRET,
   validateMcpServerConfig
 } from '../../shared/mcp'
 import type { McpServerConfig, McpServerStatus } from '../../shared/types'
@@ -115,7 +116,20 @@ function describe(
 ): ControlMcpServer {
   const shared = { ...health(config, approved, status), approvalMode: config.approvalMode }
   return config.transport === 'streamable-http'
-    ? { ...shared, url: publicAddress(config)?.href, authentication: config.authentication }
+    ? {
+        ...shared,
+        url: publicAddress(config)?.href,
+        authentication: config.authentication,
+        ...(config.clientApp
+          ? {
+              oauthClientId: config.clientApp.clientId,
+              oauthClientSecretStored: config.clientApp.hasClientSecret === true,
+              ...(config.clientApp.redirectUrl
+                ? { oauthRedirectUrl: config.clientApp.redirectUrl }
+                : {})
+            }
+          : {})
+      }
     : {
         ...shared,
         command: config.command,
@@ -123,6 +137,21 @@ function describe(
         ...(config.cwd ? { cwd: config.cwd } : {}),
         envKeys: config.envKeys ?? []
       }
+}
+
+function secretValue(value: unknown, label: string): string {
+  // Never repeat a value in an error; it is usually a token.
+  if (
+    typeof value !== 'string' ||
+    !value ||
+    value.length > MAX_ENV_VALUE_LENGTH ||
+    value.includes('\0')
+  )
+    throw new ControlError(
+      'invalid-value',
+      `The value of ${label} is empty, too long, or not text.`
+    )
+  return value
 }
 
 /** Builds a server from CLI input; refuses anything the Settings window would refuse. */
@@ -133,10 +162,10 @@ function serverFrom(params: ControlMcpAddParams): {
   if (typeof params.id !== 'string' || !SERVER_ID.test(params.id)) {
     throw new ControlError('usage', 'A connector id is letters, digits, dashes, and underscores.')
   }
-  const env = params.env ?? {}
-  if (typeof env !== 'object' || Array.isArray(env)) {
+  if (params.env != null && (typeof params.env !== 'object' || Array.isArray(params.env))) {
     throw new ControlError('usage', 'Environment must map names to values.')
   }
+  const env: Record<string, string> = { ...params.env }
   const names = Object.keys(env)
   if (names.length > MAX_MCP_ENV_KEYS) {
     throw new ControlError(
@@ -145,26 +174,18 @@ function serverFrom(params: ControlMcpAddParams): {
     )
   }
   for (const name of names) {
-    const value = env[name]
-    // Never repeat a value in an error; it is usually a token.
     if (!MCP_ENV_KEY.test(name)) {
       throw new ControlError(
         'invalid-value',
         'Environment variable names are letters, digits, and underscores.'
       )
     }
-    if (
-      typeof value !== 'string' ||
-      !value ||
-      value.length > MAX_ENV_VALUE_LENGTH ||
-      value.includes('\0')
-    ) {
-      throw new ControlError(
-        'invalid-value',
-        `The value of ${name} is empty, too long, or not text.`
-      )
-    }
+    secretValue(env[name], name)
   }
+  const oauthApp =
+    params.oauthClientId !== undefined ||
+    params.oauthClientSecret !== undefined ||
+    params.oauthRedirectUrl !== undefined
   const base = {
     id: params.id,
     name: typeof params.name === 'string' && params.name.trim() ? params.name.trim() : params.id,
@@ -176,13 +197,39 @@ function serverFrom(params: ControlMcpAddParams): {
     if (names.length) {
       throw new ControlError('usage', 'Environment variables apply only to local connectors.')
     }
+    if (oauthApp && typeof params.oauthClientId !== 'string')
+      throw new ControlError(
+        'usage',
+        "Give the OAuth app's client ID with its secret or redirect URL."
+      )
+    if (
+      oauthApp &&
+      params.oauthRedirectUrl !== undefined &&
+      typeof params.oauthRedirectUrl !== 'string'
+    )
+      throw new ControlError('usage', 'The OAuth redirect URL must be text.')
+    const secret =
+      params.oauthClientSecret === undefined
+        ? undefined
+        : secretValue(params.oauthClientSecret, 'the OAuth client secret')
     config = {
       ...base,
       transport: 'streamable-http',
       url: params.url,
-      authentication: params.authentication === 'oauth' ? 'oauth' : 'none'
+      authentication: oauthApp || params.authentication === 'oauth' ? 'oauth' : 'none',
+      ...(oauthApp
+        ? {
+            clientApp: {
+              clientId: params.oauthClientId as string,
+              ...(secret ? { hasClientSecret: true } : {}),
+              ...(params.oauthRedirectUrl ? { redirectUrl: params.oauthRedirectUrl } : {})
+            }
+          }
+        : {})
     }
+    if (secret) env[MCP_OAUTH_CLIENT_SECRET] = secret
   } else if (typeof params.command === 'string' && params.url === undefined) {
+    if (oauthApp) throw new ControlError('usage', 'An OAuth app applies only to remote connectors.')
     if (
       params.args !== undefined &&
       (!Array.isArray(params.args) || params.args.some((arg) => typeof arg !== 'string'))
@@ -308,7 +355,7 @@ export function createMcpControlHandlers(deps: McpControlDependencies): McpHandl
       if (Object.keys(env).length && !deps.credentialStorage().secure) {
         throw new ControlError(
           'storage-locked',
-          'Secure credential storage is unavailable, so environment values cannot be stored.'
+          'Secure credential storage is unavailable, so connector secrets cannot be stored.'
         )
       }
       if (!(await deps.mcpTrust.confirm(config, replacing))) {
@@ -332,7 +379,7 @@ export function createMcpControlHandlers(deps: McpControlDependencies): McpHandl
       } catch {
         throw new ControlError(
           'storage-locked',
-          'Secure credential storage could not encrypt the environment values.'
+          'Secure credential storage could not encrypt the connector secrets.'
         )
       }
       store.set('settings', next)

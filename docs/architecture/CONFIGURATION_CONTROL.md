@@ -69,7 +69,8 @@ Trusted dialogs are SideKick-styled windows the app's own window cannot control;
 
 `src/main/services/mcpServerTrust.ts` records approval as a fingerprint of a server's transport,
 command, arguments, working directory, environment variable names and hashes of their encrypted
-values, URL, authentication, catalog identity, and read auto-approval. The name and enabled switch
+values, URL, authentication, catalog identity, the user's own OAuth app (client ID, callback, and a
+hash of its encrypted secret), and read auto-approval. The name and enabled switch
 are excluded. Every `McpClientManager` in the app checks the fingerprint before starting a server
 and stops a running server whose fingerprint changes, so an edit made by any route (the Settings
 window, the CLI, or the settings file itself) leaves the server in `needs_approval` until the user
@@ -80,6 +81,13 @@ check existed are approved once on upgrade.
 Local servers can receive environment variables. Their values are encrypted with `safeStorage` in
 `__encryptedMcpEnv`, retained on save only from the stored record (a save can never plant one),
 stripped from everything sent to the renderer, and decrypted only when the server starts.
+
+A remote server can name an OAuth app the user registered (`clientApp`) for authorization
+servers without dynamic client registration, such as Slack's. Its secret is stored the same way,
+under `OAUTH_CLIENT_SECRET`, and is decrypted only to build the SDK's client information. The SDK
+then authenticates token requests with a method the server advertises (`client_secret_post` for
+Slack). The secret is never written to the token bundle. A fixed callback URL replaces the random
+loopback port, and a changed client ID clears the stored session.
 
 The desktop runtime, Settings and the control endpoint share one MCP connection manager.
 On startup, recognized Atlassian proxy commands and old catalog endpoints are mapped to

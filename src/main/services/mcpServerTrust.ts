@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto'
 import { safeStorage } from 'electron'
-import { catalogRepair } from '../../shared/mcp'
+import { catalogRepair, MCP_OAUTH_CLIENT_SECRET } from '../../shared/mcp'
 import type { McpServerConfig } from '../../shared/types'
 import type { McpServerTrust } from './mcpClientManager'
 import { getStore } from '../ipc/state'
@@ -51,11 +51,18 @@ export function retainedMcpEnvironment(
   const retained: EncryptedMcpEnvironment = {}
   if (!Array.isArray(servers)) return retained
   for (const raw of servers) {
-    const server = raw as { id?: unknown; envKeys?: unknown }
-    if (!server || typeof server.id !== 'string' || !Array.isArray(server.envKeys)) continue
+    const server = raw as McpServerConfig
+    if (!server || typeof server.id !== 'string') continue
+    const names: unknown[] =
+      server.transport === 'streamable-http'
+        ? server.clientApp?.hasClientSecret === true
+          ? [MCP_OAUTH_CLIENT_SECRET]
+          : []
+        : Array.isArray(server.envKeys)
+          ? server.envKeys
+          : []
     const values = previous[server.id]
-    if (!values) continue
-    const names = server.envKeys as unknown[]
+    if (!values || !names.length) continue
     const kept = Object.fromEntries(Object.entries(values).filter(([name]) => names.includes(name)))
     if (Object.keys(kept).length) retained[server.id] = kept
   }
@@ -97,6 +104,13 @@ export function mcpServerEnvironment(config: McpServerConfig): Record<string, st
   return environment
 }
 
+/** The decrypted OAuth client secret of a remote connector. Main process only. */
+export function mcpOAuthClientSecret(config: McpServerConfig): string | undefined {
+  if (config.transport !== 'streamable-http' || !config.clientApp?.hasClientSecret) return undefined
+  const value = encryptedEnvironment(storedSettings())[config.id]?.[MCP_OAUTH_CLIENT_SECRET]
+  return value ? safeStorage.decryptString(Buffer.from(value, 'base64')) : undefined
+}
+
 /**
  * Fingerprints a server's content. Environment values enter only as hashes of their encrypted
  * form, so the fingerprint changes when a value is replaced without ever holding the value.
@@ -123,7 +137,18 @@ export function mcpServerFingerprint(
           url: config.url,
           authentication: config.authentication,
           catalogId: config.catalogId ?? '',
-          approvalMode: config.approvalMode
+          approvalMode: config.approvalMode,
+          // Absent for servers without an OAuth app, so their approvals stay valid.
+          ...(config.clientApp
+            ? {
+                clientApp: {
+                  clientId: config.clientApp.clientId,
+                  redirectUrl: config.clientApp.redirectUrl ?? '',
+                  // A save keeps the stored secret only while the app has one.
+                  secret: sha256(environment[MCP_OAUTH_CLIENT_SECRET] ?? '')
+                }
+              }
+            : {})
         }
   return sha256(JSON.stringify(content))
 }
@@ -225,5 +250,6 @@ export const mainProcessMcpTrust: McpServerTrust = {
   needsRepair: (config) => approvals()?.repairs?.[config.id] === mcpServerFingerprint(config),
   // Any change to the stored config or to an encrypted value restarts the server.
   identity: (config) => `${mcpServerFingerprint(config)}:${JSON.stringify(config)}`,
-  environment: mcpServerEnvironment
+  environment: mcpServerEnvironment,
+  oauthClientSecret: mcpOAuthClientSecret
 }

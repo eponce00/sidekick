@@ -1,4 +1,4 @@
-import type { McpServerConfig, McpToolInfo, ToolRisk } from './types'
+import type { McpHttpServerConfig, McpServerConfig, McpToolInfo, ToolRisk } from './types'
 import {
   createCatalogMcpConfig,
   findMcpConnectorCatalogEntry,
@@ -78,6 +78,45 @@ export function mcpNextAction(status: string): string | undefined {
 
 export const MCP_ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
 export const MAX_MCP_ENV_KEYS = 32
+/** A remote connector's OAuth client secret is stored encrypted beside local environments. */
+export const MCP_OAUTH_CLIENT_SECRET = 'OAUTH_CLIENT_SECRET'
+const OAUTH_CLIENT_ID = /^[\x21-\x7e]{1,256}$/
+
+/** A fixed OAuth callback must be a loopback address with an explicit, unprivileged port. */
+export function mcpOAuthRedirectError(value: string): string | null {
+  const url = URL.canParse(value) ? new URL(value) : undefined
+  if (
+    !url ||
+    url.protocol !== 'http:' ||
+    !['localhost', '127.0.0.1'].includes(url.hostname) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  )
+    return 'The OAuth redirect URL must be http://localhost or http://127.0.0.1 with a port.'
+  const port = Number(url.port)
+  if (!url.port || port < 1024 || port > 65535)
+    return 'The OAuth redirect URL needs a port from 1024 to 65535.'
+  return null
+}
+
+function oauthClientError(config: McpHttpServerConfig): string | null {
+  const client = config.clientApp
+  if (client === undefined) return null
+  if (!client || typeof client !== 'object') return 'OAuth app settings are invalid.'
+  if (config.authentication !== 'oauth' || config.catalogId)
+    return 'An OAuth app applies only to a remote connector that signs in.'
+  if (typeof client.clientId !== 'string' || !OAUTH_CLIENT_ID.test(client.clientId))
+    return 'The OAuth client ID must be printable text without spaces.'
+  if (client.hasClientSecret !== undefined && typeof client.hasClientSecret !== 'boolean')
+    return 'OAuth app settings are invalid.'
+  if (client.redirectUrl !== undefined)
+    return typeof client.redirectUrl === 'string'
+      ? mcpOAuthRedirectError(client.redirectUrl)
+      : 'OAuth app settings are invalid.'
+  return null
+}
 
 export function isSecureMcpUrl(value: string): boolean {
   try {
@@ -127,6 +166,8 @@ export function validateMcpServerConfig(config: McpServerConfig): string | null 
   if (config.authentication !== 'none' && config.authentication !== 'oauth') {
     return 'Remote connector authentication mode is required.'
   }
+  const clientError = oauthClientError(config)
+  if (clientError) return clientError
   if (config.catalogId) {
     const official = findMcpConnectorCatalogEntry(config.catalogId)
     if (!official) return 'Connector catalog identity is invalid.'

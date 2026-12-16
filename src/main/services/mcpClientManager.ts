@@ -48,6 +48,8 @@ export interface McpServerTrust {
   /** Changes whenever anything that decides what the server runs changes, secrets included. */
   identity(config: McpServerConfig): string
   environment(config: McpServerConfig): Record<string, string>
+  /** The secret of the user's own OAuth app, decrypted only to authenticate token requests. */
+  oauthClientSecret?(config: McpServerConfig): string | undefined
 }
 
 const TRUST_EVERYTHING: McpServerTrust = {
@@ -102,6 +104,7 @@ function remoteError(error: unknown): string {
   if (/timed out|timeout/i.test(message)) return 'The connector timed out.'
   if (/secure credential storage/i.test(message)) return 'Secure credential storage is unavailable.'
   if (/declined|cancelled/i.test(message)) return 'Sign-in was cancelled.'
+  if (/EADDRINUSE/.test(message)) return 'The OAuth redirect URL port is already in use.'
   if (/callback/i.test(message)) return 'The OAuth callback failed.'
   const code =
     /\b(ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EADDRINUSE|EAI_AGAIN|4\d\d|5\d\d)\b/.exec(
@@ -349,7 +352,14 @@ export class McpClientManager {
       await this.cancelSignIn(id)
       this.events.delete(id)
       this.connectionErrors.delete(id)
-      if (isOAuth(previous) && (!next || !isOAuth(next) || previous.url !== next.url)) {
+      // Tokens belong to one server and one OAuth app.
+      if (
+        isOAuth(previous) &&
+        (!next ||
+          !isOAuth(next) ||
+          previous.url !== next.url ||
+          previous.clientApp?.clientId !== next.clientApp?.clientId)
+      ) {
         this.connections.get(id)?.provider?.cancel()
         await this.oauth().disconnect(id)
       }
@@ -399,7 +409,10 @@ export class McpClientManager {
         const last = this.connectionErrors.get(config.id)?.status
         if (last === 'auth_failed' || last === 'auth_expired') return
         if (last !== 'needs_auth') this.record(config.id, 'approved')
-        provider = await this.oauth().providerForExistingSession(config)
+        provider = await this.oauth().providerForExistingSession(
+          config,
+          this.trust.oauthClientSecret?.(config)
+        )
         if (!provider) {
           this.record(config.id, 'needs_auth')
           this.connectionErrors.set(config.id, {
@@ -486,13 +499,18 @@ export class McpClientManager {
     }
     let stage = 'Starting sign-in'
     try {
-      callback = await createMcpOAuthCallback(this.callbackTimeoutMs)
+      callback = await createMcpOAuthCallback(this.callbackTimeoutMs, config.clientApp?.redirectUrl)
       signal.throwIfAborted()
       signal.addEventListener('abort', cancel, { once: true })
-      provider = await this.oauth().providerForInteractiveSession(config, callback, async (url) => {
-        signal.throwIfAborted()
-        await this.openExternal(url.toString())
-      })
+      provider = await this.oauth().providerForInteractiveSession(
+        config,
+        callback,
+        async (url) => {
+          signal.throwIfAborted()
+          await this.openExternal(url.toString())
+        },
+        this.trust.oauthClientSecret?.(config)
+      )
       signal.throwIfAborted()
       adapter = this.createConnection(config, { authProvider: provider })
       try {
@@ -507,7 +525,10 @@ export class McpClientManager {
         await this.closeConnection(adapter)
         adapter = undefined
         provider.cancel()
-        provider = await this.oauth().providerForExistingSession(config)
+        provider = await this.oauth().providerForExistingSession(
+          config,
+          this.trust.oauthClientSecret?.(config)
+        )
         if (!provider) throw new Error('Missing OAuth token')
         stage = 'Connecting after sign-in'
         signal.throwIfAborted()

@@ -455,6 +455,19 @@ export function McpServerSettings({
                     />
                   </label>
                 )}
+                {server.transport === 'streamable-http' && server.clientApp && (
+                  <p className="mcp-hint">
+                    Signs in with your OAuth app <code>{server.clientApp.clientId}</code>
+                    {server.clientApp.hasClientSecret ? ', whose secret is stored encrypted' : ''}
+                    {server.clientApp.redirectUrl ? (
+                      <>
+                        {' '}
+                        and callback <code>{server.clientApp.redirectUrl}</code>
+                      </>
+                    ) : null}
+                    . Change it with <code>sidekick mcp add --replace</code>.
+                  </p>
+                )}
                 {server.transport === 'streamable-http' && !server.catalogId && (
                   <label className="mcp-option">
                     <span>
@@ -466,7 +479,9 @@ export function McpServerSettings({
                       onChange={(checked) =>
                         update(index, (current) =>
                           current.transport === 'streamable-http'
-                            ? { ...current, authentication: checked ? 'oauth' : 'none' }
+                            ? checked
+                              ? { ...current, authentication: 'oauth' }
+                              : { ...current, authentication: 'none', clientApp: undefined }
                             : current
                         )
                       }

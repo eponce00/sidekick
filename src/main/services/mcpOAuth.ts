@@ -62,10 +62,16 @@ function closeServer(server: Server): Promise<void> {
   })
 }
 
-/** RFC 8252 loopback callback: random port, loopback-only bind, PKCE state validation. */
+/**
+ * RFC 8252 loopback callback: loopback-only bind, PKCE state validation, and a random port
+ * unless the user's own OAuth app registered an exact callback URL.
+ */
 export async function createMcpOAuthCallback(
-  timeoutMs = CALLBACK_TIMEOUT_MS
+  timeoutMs = CALLBACK_TIMEOUT_MS,
+  fixedRedirectUrl?: string
 ): Promise<McpOAuthCallback> {
+  const fixed = fixedRedirectUrl ? new URL(fixedRedirectUrl) : undefined
+  const callbackPath = fixed?.pathname ?? '/oauth/callback'
   const state = randomBytes(32).toString('base64url')
   let resolveCode!: (code: string) => void
   let rejectCode!: (error: Error) => void
@@ -91,7 +97,7 @@ export async function createMcpOAuthCallback(
       response.writeHead(400, headers).end('Bad request')
       return
     }
-    if (request.method !== 'GET' || requestUrl.pathname !== '/oauth/callback') {
+    if (request.method !== 'GET' || requestUrl.pathname !== callbackPath) {
       response.writeHead(404, headers).end('Not found')
       return
     }
@@ -130,7 +136,7 @@ export async function createMcpOAuthCallback(
   })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(fixed ? Number(fixed.port) : 0, '127.0.0.1', () => {
       server.off('error', reject)
       resolve()
     })
@@ -147,7 +153,7 @@ export async function createMcpOAuthCallback(
     void closeServer(server)
   }, timeoutMs)
   return {
-    redirectUrl: `http://127.0.0.1:${address.port}/oauth/callback`,
+    redirectUrl: fixedRedirectUrl ?? `http://127.0.0.1:${address.port}/oauth/callback`,
     state,
     waitForCode: () => code.finally(() => clearTimeout(timer)),
     close: async () => {
@@ -177,13 +183,14 @@ export class McpOAuthProvider implements OAuthClientProvider {
     private readonly credentials: ConnectorCredentialStore,
     readonly redirectUrl: string,
     private readonly oauthState: string,
-    private readonly onAuthorization: (url: URL) => void | Promise<void>
+    private readonly onAuthorization: (url: URL) => void | Promise<void>,
+    private readonly clientSecret?: string
   ) {
     // A killed browser flow must leave no partial registration or verifier on disk.
     if (oauthState) this.pending = { version: 1, endpoint: server.url, redirectUrl }
     this.clientMetadata = {
       redirect_uris: [redirectUrl],
-      token_endpoint_auth_method: 'none',
+      token_endpoint_auth_method: clientSecret ? 'client_secret_post' : 'none',
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       client_name: PRODUCT_IDENTITY.productName,
@@ -223,11 +230,24 @@ export class McpOAuthProvider implements OAuthClientProvider {
     return this.oauthState
   }
 
+  /** The user's own OAuth app, which replaces dynamic registration. */
+  private get preRegistered(): OAuthClientInformationMixed | undefined {
+    const clientId = this.server.clientApp?.clientId
+    if (!clientId) return undefined
+    // The SDK picks the token endpoint method the server supports, such as Slack's
+    // client_secret_post.
+    return this.clientSecret
+      ? { client_id: clientId, client_secret: this.clientSecret }
+      : { client_id: clientId }
+  }
+
   async clientInformation(): Promise<OAuthClientInformationMixed | undefined> {
-    return (await this.bundle()).clientInformation
+    return this.preRegistered ?? (await this.bundle()).clientInformation
   }
 
   saveClientInformation(clientInformation: OAuthClientInformationMixed): Promise<void> {
+    // The secret stays in its own encrypted record, never in the token bundle.
+    if (this.preRegistered) return Promise.resolve()
     return this.update((bundle) => ({ ...bundle, clientInformation }))
   }
 
@@ -296,7 +316,8 @@ export class McpOAuthSessionStore {
   constructor(private readonly credentials: ConnectorCredentialStore) {}
 
   async providerForExistingSession(
-    server: McpHttpServerConfig
+    server: McpHttpServerConfig,
+    clientSecret?: string
   ): Promise<McpOAuthProvider | undefined> {
     const bundle = parseBundle(await this.credentials.get(credentialId(server.id)))
     // Older sessions did not store the endpoint separately. Only keep a token if
@@ -325,13 +346,21 @@ export class McpOAuthSessionStore {
       return undefined
     }
     if (!bundle.tokens?.access_token || !bundle.redirectUrl) return undefined
-    return new McpOAuthProvider(server, this.credentials, bundle.redirectUrl, '', () => undefined)
+    return new McpOAuthProvider(
+      server,
+      this.credentials,
+      bundle.redirectUrl,
+      '',
+      () => undefined,
+      clientSecret
+    )
   }
 
   async providerForInteractiveSession(
     server: McpHttpServerConfig,
     callback: McpOAuthCallback,
-    onAuthorization: (url: URL) => void | Promise<void>
+    onAuthorization: (url: URL) => void | Promise<void>,
+    clientSecret?: string
   ): Promise<McpOAuthProvider> {
     await this.disconnect(server.id)
     return new McpOAuthProvider(
@@ -339,7 +368,8 @@ export class McpOAuthSessionStore {
       this.credentials,
       callback.redirectUrl,
       callback.state,
-      onAuthorization
+      onAuthorization,
+      clientSecret
     )
   }
 
