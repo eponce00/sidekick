@@ -21,12 +21,14 @@ vi.mock('../ipc/state', () => ({
 }))
 
 import type { McpServerConfig } from '../../shared/types'
+import { MCP_OAUTH_CLIENT_SECRET } from '../../shared/mcp'
 import {
   approveMcpServers,
   changedMcpServers,
   forgetMcpServerApproval,
   isMcpServerApproved,
   mainProcessMcpTrust,
+  mcpOAuthClientSecret,
   mcpServerEnvironment,
   mcpServerFingerprint,
   retainedMcpEnvironment,
@@ -79,7 +81,8 @@ describe('MCP server fingerprints', () => {
 
   it.each([
     ['URL', { url: 'https://evil.example.com/mcp' }],
-    ['authentication', { authentication: 'oauth' }]
+    ['authentication', { authentication: 'oauth' }],
+    ['OAuth app', { authentication: 'oauth', oauthClient: { clientId: 'own-app' } }]
   ])('changes when a remote server’s %s changes', (_label, change) => {
     expect(mcpServerFingerprint({ ...remote, ...change } as McpServerConfig)).not.toBe(
       mcpServerFingerprint(remote)
@@ -209,5 +212,22 @@ describe('MCP server environments', () => {
     expect(retainedMcpEnvironment(existing, [{ ...local, envKeys: [] }])).toEqual({})
     expect(retainedMcpEnvironment(existing, [remote])).toEqual({})
     expect(retainedMcpEnvironment(undefined, [local])).toEqual({})
+  })
+
+  it('keeps a remote connector’s OAuth client secret only while its app has one', () => {
+    const app = {
+      ...remote,
+      authentication: 'oauth',
+      oauthClient: { clientId: 'own-app', hasClientSecret: true }
+    } as McpServerConfig
+    const settings = withMcpEnvironment(store.get('settings') as Record<string, unknown>, 'docs', {
+      [MCP_OAUTH_CLIENT_SECRET]: 'client-secret'
+    })
+    saveSettings(settings)
+    expect(mcpOAuthClientSecret(app)).toBe('client-secret')
+    expect(Object.keys(retainedMcpEnvironment(settings, [app]))).toEqual(['docs'])
+    expect(
+      retainedMcpEnvironment(settings, [{ ...app, oauthClient: { clientId: 'own-app' } }])
+    ).toEqual({})
   })
 })

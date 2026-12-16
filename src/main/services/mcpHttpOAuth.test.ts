@@ -8,8 +8,10 @@ import { createCatalogMcpConfig } from '../../shared/connectorCatalog'
 
 // Exercise the SDK transport, dynamic client registration and loopback callback for real.
 // Only the remote service and the user's browser are simulated.
-async function fixture() {
+// `ownApp` models Slack: no dynamic registration, and a confidential client is required.
+async function fixture({ ownApp = false } = {}) {
   let origin = ''
+  const tokenRequests: URLSearchParams[] = []
   let revoked = false
   let challenge = ''
   const calls: string[] = []
@@ -28,15 +30,21 @@ async function fixture() {
         issuer: origin,
         authorization_endpoint: origin + '/authorize',
         token_endpoint: origin + '/token',
-        registration_endpoint: origin + '/register',
+        ...(ownApp ? {} : { registration_endpoint: origin + '/register' }),
         response_types_supported: ['code'],
         code_challenge_methods_supported: ['S256'],
-        token_endpoint_auth_methods_supported: ['none']
+        token_endpoint_auth_methods_supported: [ownApp ? 'client_secret_post' : 'none']
       })
     }
     if (path === '/register') return send({ ...JSON.parse(raw), client_id: 'fixture' }, 201)
     if (path === '/token') {
       const form = new URLSearchParams(raw)
+      tokenRequests.push(form)
+      if (
+        ownApp &&
+        (form.get('client_id') !== 'own-app' || form.get('client_secret') !== 'app-secret')
+      )
+        return send({ error: 'invalid_client' }, 401)
       if (form.get('grant_type') === 'refresh_token')
         return send({ error: 'invalid_grant', error_description: 'sensitive-detail' }, 400)
       if (
@@ -127,6 +135,8 @@ async function fixture() {
   return {
     config,
     sessions,
+    saved: () => JSON.stringify(saved),
+    tokenRequests,
     calls,
     consent,
     close,
@@ -192,6 +202,36 @@ describe('MCP HTTP OAuth lifecycle', () => {
       expect(manager.snapshot()).toEqual([])
       await expect(fetch(callback)).rejects.toThrow()
       expect(await f.sessions.providerForExistingSession(f.config)).toBeUndefined()
+    } finally {
+      await manager.close()
+      f.close()
+    }
+  })
+
+  it('signs in with the user’s own OAuth app on its exact callback when the server cannot register one', async () => {
+    const f = await fixture({ ownApp: true })
+    const probe = createServer()
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
+    const port = (probe.address() as { port: number }).port
+    await new Promise((resolve) => probe.close(resolve))
+    const redirectUrl = `http://localhost:${port}/callback`
+    const config = {
+      ...f.config,
+      oauthClient: { clientId: 'own-app', hasClientSecret: true, redirectUrl }
+    }
+    const manager = new McpClientManager(undefined, () => f.sessions, f.consent, {
+      isApproved: () => true,
+      identity: (value) => JSON.stringify(value),
+      environment: () => ({}),
+      oauthClientSecret: () => 'app-secret'
+    })
+    try {
+      await manager.sync([config])
+      await manager.authenticate('atlassian')
+      expect((await manager.listTools()).statuses[0].status).toBe('connected')
+      expect(new URL(f.consent.mock.calls[0][0]).searchParams.get('client_id')).toBe('own-app')
+      expect(f.tokenRequests[0].get('redirect_uri')).toBe(redirectUrl)
+      expect(f.saved()).not.toContain('app-secret')
     } finally {
       await manager.close()
       f.close()

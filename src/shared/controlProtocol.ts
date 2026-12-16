@@ -112,6 +112,10 @@ export interface ControlMcpServer extends ControlMcpHealth {
   envKeys?: string[]
   url?: string
   authentication?: 'none' | 'oauth'
+  oauthClientId?: string
+  oauthRedirectUrl?: string
+  /** Reported only as present or absent. */
+  oauthClientSecretStored?: boolean
 }
 
 /** What `mcp add` sends. `env` values travel only to the app, which encrypts them. */
@@ -126,6 +130,10 @@ export interface ControlMcpAddParams {
   approvalMode?: 'prompt' | 'reads-auto'
   enabled?: boolean
   env?: Record<string, string>
+  /** The user's own OAuth app; like `env`, the secret travels only to the app, which encrypts it. */
+  oauthClientId?: string
+  oauthClientSecret?: string
+  oauthRedirectUrl?: string
   replace?: boolean
 }
 

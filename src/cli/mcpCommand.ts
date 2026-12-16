@@ -19,15 +19,26 @@ export const MCP_HELP = `Usage: sidekick mcp <list|status|auth|add|remove> [opti
       its connection state. Environment values are never shown.
 
   mcp add <id> --command CMD [--arg ARG]... [--cwd DIR] [--env NAME]... [options] [-- ARG...]
-  mcp add <id> --url URL [--oauth] [options]
+  mcp add <id> --url URL [--oauth] [--oauth-client-id ID [--oauth-client-secret-env NAME]
+                                    [--oauth-redirect-url URL]] [options]
       Add a local or remote connector. SideKick shows everything it will run or contact and
       waits for you to allow it. Any later change to the command, arguments, folder,
-      environment, URL, or read auto-approval needs approval again.
+      environment, URL, OAuth app, or read auto-approval needs approval again.
 
       --name NAME     Display name (defaults to the id)
       --env NAME      Give the connector environment variable NAME, copied from this command's
                       own environment. Values are encrypted by SideKick and never printed.
                       NAME=VALUE is refused so values stay out of shell history.
+      --oauth-client-id ID
+                      Sign in with an OAuth app you registered yourself, for a server that
+                      does not let SideKick register one (such as Slack). Implies --oauth.
+      --oauth-client-secret-env NAME
+                      The app's client secret, copied from environment variable NAME and
+                      encrypted by SideKick. It is never printed.
+      --oauth-redirect-url URL
+                      The exact callback the app registered, such as
+                      http://localhost:3118/callback. Not needed when the app allows any port
+                      on http://localhost or http://127.0.0.1.
       --reads-auto    Let tools the server marks read-only run without asking
       --disabled      Add it switched off
       --replace       Replace an existing connector with the same id
@@ -35,8 +46,9 @@ export const MCP_HELP = `Usage: sidekick mcp <list|status|auth|add|remove> [opti
   mcp remove <id> [--json]
       Remove a connector, its stored environment values, and its approval.
 
-Example:
-  GITHUB_TOKEN=... sidekick mcp add github --command npx --env GITHUB_TOKEN -- -y @modelcontextprotocol/server-github`
+Examples:
+  GITHUB_TOKEN=... sidekick mcp add github --command npx --env GITHUB_TOKEN -- -y @modelcontextprotocol/server-github
+  SLACK_CLIENT_SECRET=... sidekick mcp add slack --url https://mcp.slack.com/mcp --oauth-client-id 123.456 --oauth-client-secret-env SLACK_CLIENT_SECRET`
 
 class UsageError extends ControlError {
   constructor(message: string) {
@@ -85,6 +97,27 @@ export function parseMcpAdd(rest: string[], env: NodeJS.ProcessEnv): ControlMcpA
       case '--oauth':
         params.authentication = 'oauth'
         break
+      case '--oauth-client-id':
+        params.oauthClientId = value(++index, arg)
+        params.authentication = 'oauth'
+        break
+      case '--oauth-redirect-url':
+        params.oauthRedirectUrl = value(++index, arg)
+        break
+      case '--oauth-client-secret':
+        throw new UsageError(
+          'Pass the client secret through an environment variable with --oauth-client-secret-env NAME, so it never lands in shell history.'
+        )
+      case '--oauth-client-secret-env': {
+        const name = rest[++index] ?? ''
+        if (!ENV_NAME.test(name)) {
+          throw new UsageError('--oauth-client-secret-env needs an environment variable name.')
+        }
+        const found = env[name]
+        if (!found) throw new UsageError(`Environment variable ${name} is not set or is empty.`)
+        params.oauthClientSecret = found
+        break
+      }
       case '--reads-auto':
         params.approvalMode = 'reads-auto'
         break
@@ -128,6 +161,17 @@ export function parseMcpAdd(rest: string[], env: NodeJS.ProcessEnv): ControlMcpA
   if (params.url !== undefined && (args.length || params.cwd || Object.keys(environment).length)) {
     throw new UsageError('--arg, --cwd, and --env apply only to local connectors.')
   }
+  if (
+    params.oauthClientId === undefined &&
+    (params.oauthClientSecret !== undefined || params.oauthRedirectUrl !== undefined)
+  ) {
+    throw new UsageError(
+      '--oauth-client-secret-env and --oauth-redirect-url need --oauth-client-id.'
+    )
+  }
+  if (params.command !== undefined && params.oauthClientId !== undefined) {
+    throw new UsageError('The --oauth options apply only to remote connectors.')
+  }
   if (params.command !== undefined) params.args = args
   if (Object.keys(environment).length) params.env = environment
   return params
@@ -150,6 +194,12 @@ export function renderMcpServer(server: ControlMcpServer): string {
     `${server.id}  ${server.name} (${server.transport})  ${state}`,
     `  ${target(server)}`
   ]
+  if (server.oauthClientId) {
+    const app = [`  OAuth app: ${server.oauthClientId}`]
+    if (server.oauthClientSecretStored) app.push('secret stored')
+    if (server.oauthRedirectUrl) app.push(`redirect ${server.oauthRedirectUrl}`)
+    lines.push(app.join(', '))
+  }
   if (server.cwd) lines.push(`  folder: ${server.cwd}`)
   if (server.envKeys?.length) lines.push(`  env: ${server.envKeys.join(', ')} (values hidden)`)
   if (server.approvalMode === 'reads-auto') lines.push('  read-only tools run without asking')

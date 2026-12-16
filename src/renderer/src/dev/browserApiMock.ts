@@ -84,6 +84,20 @@ const previewSettings = {
       authentication: 'none' as const,
       approvalMode: 'reads-auto' as const,
       enabled: true
+    },
+    {
+      id: 'slack',
+      name: 'Slack',
+      transport: 'streamable-http' as const,
+      url: 'https://mcp.slack.com/mcp',
+      authentication: 'oauth' as const,
+      oauthClient: {
+        clientId: '1234567890.0987654321',
+        hasClientSecret: true,
+        redirectUrl: 'http://localhost:3118/callback'
+      },
+      approvalMode: 'prompt' as const,
+      enabled: true
     }
   ]
 }
@@ -106,6 +120,7 @@ const previewMcpTools = {
       toolCount: 4
     },
     { serverId: 'notion', serverName: 'Notion', status: 'needs_auth' as const, toolCount: 0 },
+    { serverId: 'slack', serverName: 'Slack', status: 'needs_auth' as const, toolCount: 0 },
     {
       serverId: 'deepwiki',
       serverName: 'DeepWiki',

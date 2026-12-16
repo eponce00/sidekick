@@ -17,7 +17,7 @@ what is not done.
 - **Starting the app.** A `--start` option could launch SideKick normally, with its window, and
   wait for the endpoint. Starting it headlessly stays out of scope, because approvals are dialogs in
   that window.
-- **MCP connector environment in Settings.** Environment values can be set only with
-  `sidekick mcp add --env`. Settings shows the names but has no way to enter or replace a value.
+- **MCP connector secrets in Settings.** Environment values and OAuth app secrets can be set only
+  with `sidekick mcp add`. Settings shows the names but has no way to enter or replace a value.
 - **Model management.** `sidekick provider` cannot discover or choose models; that still happens in
   Settings.
