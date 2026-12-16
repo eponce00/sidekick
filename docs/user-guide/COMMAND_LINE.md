@@ -43,11 +43,30 @@ encrypt a key.
 | `sidekick provider set <id> [--name N] [--base-url URL] [--enable \| --disable]` | Change a provider instance                                                                                          |
 | `sidekick provider remove <id>`                                                  | Remove a provider instance and its key                                                                              |
 | `sidekick mcp list`                                                              | MCP connectors, what each runs or contacts, and whether you approved it                                             |
+| `sidekick mcp status --json`                                                     | Connector health, next action, tool count, and recent OAuth events |
+| `sidekick mcp auth <id>`                                                         | Start browser sign-in for an approved connector and wait for its tool list |
 | `sidekick mcp add <id> --command CMD [--env NAME]... [-- ARGS...]`               | Add a local connector                                                                                               |
 | `sidekick mcp add <id> --url URL [--oauth]`                                      | Add a remote connector                                                                                              |
 | `sidekick mcp remove <id>`                                                       | Remove a connector, its stored environment values, and its approval                                                 |
 
 Run `sidekick <command> --help` for every option.
+
+## Connect Jira and Confluence
+
+In **Settings → Integrations → Add connector**, choose **Atlassian**, save, and approve the
+official endpoint. SideKick recognizes pasted Atlassian URLs and `mcp-remote` commands. It
+switches older entries to native OAuth and keeps their connector IDs. If you see **Repair**,
+select it to review the new destination and sign in.
+
+With SideKick running, use **Connect** or run `sidekick mcp auth atlassian`. Substitute the ID
+from `sidekick mcp list` if yours differs. Finish consent in the browser within three minutes.
+Check `sidekick mcp status --json` for `connected` and the tool count. Use **Retry Connect** for
+`auth_failed` or **Reconnect** for `auth_expired`. Either way, you can also run the auth command
+again. An unapproved connector requires review in Settings first.
+
+`doctor` and `mcp status` can make a credential-free request to an approved OAuth endpoint
+awaiting sign-in. HTTP 401 means it is reachable and requires authorization. The report shows
+the host and path, catalog match, and recent sign-in events for this app session.
 
 ## What waits for you in SideKick
 

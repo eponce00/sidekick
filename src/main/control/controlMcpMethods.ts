@@ -1,10 +1,18 @@
 import {
   ControlError,
   type ControlMcpAddParams,
+  type ControlMcpHealth,
   type ControlMcpServer,
   type ControlMethods
 } from '../../shared/controlProtocol'
-import { MAX_MCP_ENV_KEYS, MCP_ENV_KEY, validateMcpServerConfig } from '../../shared/mcp'
+import { findMcpConnectorCatalogEntry } from '../../shared/connectorCatalog'
+import {
+  catalogRepair,
+  mcpNextAction,
+  MAX_MCP_ENV_KEYS,
+  MCP_ENV_KEY,
+  validateMcpServerConfig
+} from '../../shared/mcp'
 import type { McpServerConfig, McpServerStatus } from '../../shared/types'
 import type { SettingsRecord } from '../ipc/settings'
 import type { AppStore } from '../ipc/state'
@@ -15,6 +23,9 @@ export interface McpControlDependencies {
   settingsChanged: (settings: SettingsRecord) => void
   mcpStatuses: () => Promise<McpServerStatus[]>
   mcpStatusTimeoutMs?: number
+  mcpSnapshot?: () => McpServerStatus[]
+  mcpAuthenticate: (id: string) => Promise<McpServerStatus>
+  probeMcp?: (url: string) => Promise<number>
   credentialStorage: () => { secure: boolean }
   mcpTrust: {
     isApproved: (config: McpServerConfig) => boolean
@@ -32,7 +43,7 @@ export interface McpControlDependencies {
 }
 
 type McpHandlers = {
-  [M in 'mcp.list' | 'mcp.add' | 'mcp.remove']: (
+  [M in 'mcp.list' | 'mcp.status' | 'mcp.auth' | 'mcp.add' | 'mcp.remove']: (
     params: ControlMethods[M]['params']
   ) => Promise<ControlMethods[M]['result']>
 }
@@ -48,24 +59,63 @@ function storedServers(settings: SettingsRecord): McpServerConfig[] {
     : []
 }
 
+function publicAddress(config: McpServerConfig): URL | undefined {
+  if (config.transport !== 'streamable-http' || !URL.canParse(config.url)) return undefined
+  const url = new URL(config.url)
+  url.search = url.hash = url.password = url.username = ''
+  return url
+}
+
+function health(
+  config: McpServerConfig,
+  approved: boolean,
+  status?: McpServerStatus
+): ControlMcpHealth {
+  const remote = config.transport === 'streamable-http'
+  const state =
+    config.enabled === false
+      ? 'disabled'
+      : !approved
+        ? 'needs_approval'
+        : (status?.status ?? (remote ? 'error' : 'unknown'))
+  const nextAction = mcpNextAction(state)
+  const address = publicAddress(config)
+  const entry =
+    remote && config.catalogId ? findMcpConnectorCatalogEntry(config.catalogId) : undefined
+  return {
+    id: config.id,
+    name: config.name,
+    transport: config.transport,
+    enabled: config.enabled !== false,
+    approved,
+    status: state,
+    toolCount: state === 'connected' ? (status?.toolCount ?? 0) : 0,
+    ...(nextAction ? { nextAction } : {}),
+    ...(remote
+      ? {
+          endpoint: address ? address.host + address.pathname : undefined,
+          catalogMatch: Boolean(
+            entry && entry.endpoint === config.url && config.authentication === 'oauth'
+          ),
+          events: status?.events ?? []
+        }
+      : {}),
+    ...(status?.error && state === status.status
+      ? { error: status.error }
+      : state === 'error'
+        ? { error: 'Connector status check failed or timed out.' }
+        : {})
+  }
+}
+
 function describe(
   config: McpServerConfig,
   approved: boolean,
   status?: McpServerStatus
 ): ControlMcpServer {
-  const shared = {
-    id: config.id,
-    name: config.name,
-    transport: config.transport,
-    enabled: config.enabled !== false,
-    approvalMode: config.approvalMode,
-    approved,
-    status: status?.status ?? (config.enabled === false ? 'disabled' : 'unknown'),
-    toolCount: status?.toolCount ?? 0,
-    ...(status?.error ? { error: status.error } : {})
-  }
+  const shared = { ...health(config, approved, status), approvalMode: config.approvalMode }
   return config.transport === 'streamable-http'
-    ? { ...shared, url: config.url, authentication: config.authentication }
+    ? { ...shared, url: publicAddress(config)?.href, authentication: config.authentication }
     : {
         ...shared,
         command: config.command,
@@ -153,6 +203,13 @@ function serverFrom(params: ControlMcpAddParams): {
       'Give either a command for a local connector or a URL for a remote one.'
     )
   }
+  const repaired = catalogRepair(config)
+  if (repaired !== config && names.length)
+    throw new ControlError(
+      'invalid-value',
+      'Use the built-in Atlassian connector without environment variables.'
+    )
+  config = repaired
   const invalid = validateMcpServerConfig(config)
   if (invalid) throw new ControlError('invalid-value', invalid)
   return { config, env }
@@ -166,25 +223,78 @@ function serverFrom(params: ControlMcpAddParams): {
 export function createMcpControlHandlers(deps: McpControlDependencies): McpHandlers {
   const { store } = deps
 
-  async function statuses(): Promise<McpServerStatus[] | null> {
-    return withTimeout(deps.mcpStatuses(), deps.mcpStatusTimeoutMs ?? 5_000)
+  async function list<T>(
+    format: (config: McpServerConfig, approved: boolean, status?: McpServerStatus) => T
+  ): Promise<T[]> {
+    const servers = storedServers(storedSettings(store))
+    if (!servers.length) return []
+    const current = await withTimeout(deps.mcpStatuses(), deps.mcpStatusTimeoutMs ?? 5_000)
+    const statuses = current ?? deps.mcpSnapshot?.()
+    return servers.map((config) =>
+      format(
+        config,
+        deps.mcpTrust.isApproved(config),
+        statuses?.find((item) => item.serverId === config.id)
+      )
+    )
+  }
+
+  async function diagnostic(
+    config: McpServerConfig,
+    approved: boolean,
+    status?: McpServerStatus
+  ): Promise<ControlMcpHealth> {
+    const summary = health(config, approved, status)
+    if (
+      !deps.probeMcp ||
+      summary.status !== 'needs_auth' ||
+      config.transport !== 'streamable-http' ||
+      config.authentication !== 'oauth' ||
+      validateMcpServerConfig(config) ||
+      publicAddress(config)?.href !== config.url
+    )
+      return summary
+    try {
+      const code = await deps.probeMcp(config.url)
+      if (code === 401) return { ...summary, reachable: true, error: 'Reachable. OAuth required.' }
+      if (code >= 500)
+        return {
+          ...summary,
+          reachable: true,
+          status: 'error',
+          error: `Connector returned HTTP ${code}.`,
+          nextAction: 'Retry later'
+        }
+      return { ...summary, reachable: true }
+    } catch {
+      return {
+        ...summary,
+        reachable: false,
+        error: 'Reachability check failed or timed out. OAuth required.'
+      }
+    }
   }
 
   return {
-    'mcp.list': async () => {
-      const servers = storedServers(storedSettings(store))
-      const current = servers.length ? await statuses() : []
-      return {
-        servers: servers.map((server) =>
-          describe(
-            server,
-            deps.mcpTrust.isApproved(server),
-            current?.find((status) => status.serverId === server.id)
-          )
-        )
-      }
+    'mcp.list': async () => ({ servers: await list(describe) }),
+    'mcp.status': async () => ({ servers: await Promise.all(await list(diagnostic)) }),
+    'mcp.auth': async ({ id }) => {
+      if (typeof id !== 'string' || !SERVER_ID.test(id))
+        throw new ControlError('usage', 'Name a connector id.')
+      const config = storedServers(storedSettings(store)).find((item) => item.id === id)
+      if (!config) throw new ControlError('not-found', 'Unknown MCP connector.')
+      if (
+        config.enabled === false ||
+        config.transport !== 'streamable-http' ||
+        config.authentication !== 'oauth' ||
+        validateMcpServerConfig(config)
+      )
+        throw new ControlError('invalid-value', 'Choose an enabled OAuth connector.')
+      if (!deps.mcpTrust.isApproved(config))
+        throw new ControlError('denied', 'Approve the connector in Settings first.')
+      const status = await deps.mcpAuthenticate(id)
+      return { server: describe(config, deps.mcpTrust.isApproved(config), status) }
     },
-
     'mcp.add': async (params) => {
       const { config, env } = serverFrom(params)
       const before = storedSettings(store)
@@ -228,7 +338,21 @@ export function createMcpControlHandlers(deps: McpControlDependencies): McpHandl
       store.set('settings', next)
       deps.mcpTrust.approve([config])
       deps.settingsChanged(next)
-      return { server: describe(config, true), replaced: index !== -1 }
+      return {
+        server: describe(
+          config,
+          true,
+          config.transport === 'streamable-http'
+            ? {
+                serverId: config.id,
+                serverName: config.name,
+                status: config.authentication === 'oauth' ? 'needs_auth' : 'connecting',
+                toolCount: 0
+              }
+            : undefined
+        ),
+        replaced: index !== -1
+      }
     },
 
     'mcp.remove': async ({ id }) => {

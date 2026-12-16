@@ -19,7 +19,7 @@ import type {
 } from '../../shared/types'
 import packageMetadata from '../../../package.json'
 import { createConnectorCredentialStore } from './connectorCredentialStore'
-import { createMcpOAuthCallback, McpOAuthSessionStore } from './mcpOAuth'
+import { createMcpOAuthCallback, McpOAuthSessionStore, type McpOAuthProvider } from './mcpOAuth'
 
 export interface McpConnectionAdapter {
   connect(): Promise<void>
@@ -44,6 +44,7 @@ export interface McpConnectionOptions {
 /** Decides which servers may run; see mcpServerTrust for the main process's policy. */
 export interface McpServerTrust {
   isApproved(config: McpServerConfig): boolean
+  needsRepair?(config: McpServerConfig): boolean
   /** Changes whenever anything that decides what the server runs changes, secrets included. */
   identity(config: McpServerConfig): string
   environment(config: McpServerConfig): Record<string, string>
@@ -63,12 +64,16 @@ export type McpConnectionFactory = (
 interface Connection {
   config: McpServerConfig
   adapter: McpConnectionAdapter
+  provider?: McpOAuthProvider
+  toolCount?: number
 }
 
 interface ConnectionFailure {
-  config: McpServerConfig
   error: string
-  status: Extract<McpServerStatus['status'], 'needs_auth' | 'needs_approval' | 'error'>
+  status: Extract<
+    McpServerStatus['status'],
+    'needs_auth' | 'needs_approval' | 'error' | 'auth_failed' | 'auth_expired' | 'authenticating'
+  >
 }
 
 export interface McpCallOptions {
@@ -87,9 +92,32 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+function isOAuth(config: McpServerConfig): config is McpHttpServerConfig {
+  return config.transport === 'streamable-http' && config.authentication === 'oauth'
+}
+
+// Never forward a server's response body, callback parameters or request headers to diagnostics.
+function remoteError(error: unknown): string {
+  const message = errorMessage(error)
+  if (/timed out|timeout/i.test(message)) return 'The connector timed out.'
+  if (/secure credential storage/i.test(message)) return 'Secure credential storage is unavailable.'
+  if (/declined|cancelled/i.test(message)) return 'Sign-in was cancelled.'
+  if (/callback/i.test(message)) return 'The OAuth callback failed.'
+  const code =
+    /\b(ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EADDRINUSE|EAI_AGAIN|4\d\d|5\d\d)\b/.exec(
+      message
+    )?.[1]
+  return code
+    ? `Connector request failed (${code}).`
+    : 'The connector request failed. Check the address and network.'
+}
+
 function failureStatus(error: unknown): ConnectionFailure['status'] {
   return error instanceof UnauthorizedError ||
-    (error instanceof Error && error.name === 'UnauthorizedError')
+    (error instanceof Error &&
+      (error.name === 'UnauthorizedError' ||
+        (error as { code?: number }).code === 401 ||
+        /\b401\b|invalid_grant|invalid_token|OAuth refresh failed/i.test(error.message)))
     ? 'needs_auth'
     : 'error'
 }
@@ -193,6 +221,26 @@ function streamableHttpConnection(
 ): McpConnectionAdapter {
   const transport = new StreamableHTTPClientTransport(new URL(config.url), {
     authProvider: options.authProvider,
+    fetch: async (url, init) => {
+      // Bound token exchange separately from long-running MCP requests.
+      const refresh =
+        init?.body instanceof URLSearchParams && init.body.get('grant_type') === 'refresh_token'
+      if (!refresh) return fetch(url, init)
+      const timeout = AbortSignal.timeout(8_000)
+      try {
+        const response = await fetch(url, {
+          ...init,
+          signal: init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout
+        })
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => undefined)
+          throw new UnauthorizedError()
+        }
+        return response
+      } catch {
+        throw new UnauthorizedError()
+      }
+    },
     reconnectionOptions: {
       initialReconnectionDelay: 1_000,
       maxReconnectionDelay: 30_000,
@@ -224,6 +272,35 @@ export class McpClientManager {
   private configs = new Map<string, McpServerConfig>()
   private syncQueue: Promise<void> = Promise.resolve()
   private oauthSessions?: McpOAuthSessionStore
+  private readonly signIns = new Map<string, { abort: AbortController; done: Promise<void> }>()
+  private readonly events = new Map<string, string[]>()
+
+  private record(id: string, event: string): void {
+    const history = this.events.get(id) ?? []
+    if (history.at(-1) !== event) this.events.set(id, [...history.slice(-7), event])
+  }
+
+  snapshot(): McpServerStatus[] {
+    return [...this.configs.values()].map((config) => {
+      const id = config.id
+      const failure = this.connectionErrors.get(id)
+      const count = this.connections.get(id)?.toolCount
+      return {
+        serverId: id,
+        serverName: config.name,
+        toolCount: count ?? 0,
+        status:
+          config.enabled === false
+            ? 'disabled'
+            : (failure?.status ?? (count == null ? 'connecting' : 'connected')),
+        ...(failure?.status === 'needs_approval' && this.trust.needsRepair?.(config)
+          ? { repair: true }
+          : {}),
+        ...(failure?.error ? { error: failure.error } : {}),
+        ...(this.events.has(id) ? { events: this.events.get(id) } : {})
+      }
+    })
+  }
 
   constructor(
     private readonly createConnection: McpConnectionFactory = createMcpConnection,
@@ -231,7 +308,8 @@ export class McpClientManager {
       new McpOAuthSessionStore(createConnectorCredentialStore()),
     private readonly openExternal: (url: string) => Promise<void> = (url) =>
       shell.openExternal(url),
-    private readonly trust: McpServerTrust = TRUST_EVERYTHING
+    private readonly trust: McpServerTrust = TRUST_EVERYTHING,
+    private readonly callbackTimeoutMs?: number
   ) {}
 
   private sameConfig(left: McpServerConfig, right: McpServerConfig): boolean {
@@ -259,7 +337,24 @@ export class McpClientManager {
         throw new Error(`${config.name || config.id}: ${validationError}`)
       }
     }
-    this.configs = new Map(configs.map((config) => [config.id, config]))
+    const nextConfigs = new Map(configs.map((config) => [config.id, config]))
+    for (const [id, previous] of this.configs) {
+      const next = nextConfigs.get(id)
+      if (
+        next &&
+        this.sameConfig(previous, next) &&
+        (next.enabled === false || this.trust.isApproved(next))
+      )
+        continue
+      await this.cancelSignIn(id)
+      this.events.delete(id)
+      this.connectionErrors.delete(id)
+      if (isOAuth(previous) && (!next || !isOAuth(next) || previous.url !== next.url)) {
+        this.connections.get(id)?.provider?.cancel()
+        await this.oauth().disconnect(id)
+      }
+    }
+    this.configs = nextConfigs
     const enabled = new Map(
       configs.filter((config) => config.enabled !== false).map((config) => [config.id, config])
     )
@@ -274,6 +369,7 @@ export class McpClientManager {
         !this.trust.isApproved(next) ||
         !connection.adapter.isOpen()
       ) {
+        connection.provider?.cancel()
         await this.closeConnection(connection.adapter)
         this.connections.delete(id)
       }
@@ -282,128 +378,178 @@ export class McpClientManager {
     // never answers, no longer holds up the rest.
     await Promise.all(
       [...enabled.values()]
-        .filter((config) => !this.connections.has(config.id))
+        .filter((config) => !this.connections.has(config.id) && !this.signIns.has(config.id))
         .map((config) => this.start(config))
     )
   }
 
   private async start(config: McpServerConfig): Promise<void> {
     if (!this.trust.isApproved(config)) {
+      this.record(config.id, 'needs_approval')
       this.connectionErrors.set(config.id, {
-        config,
         error: 'This connector is new or changed. Approve it in Settings before it runs.',
         status: 'needs_approval'
       })
       return
     }
-    let authProvider: OAuthClientProvider | undefined
-    if (config.transport === 'streamable-http' && config.authentication === 'oauth') {
-      authProvider = await this.oauth().providerForExistingSession(config)
-      if (!authProvider) {
-        this.connectionErrors.set(config.id, {
-          config,
-          error: 'OAuth sign-in is required.',
-          status: 'needs_auth'
-        })
-        return
-      }
-    }
-    const adapter = this.createConnection(config, {
-      authProvider,
-      environment: this.trust.environment(config)
-    })
+    let adapter: McpConnectionAdapter | undefined
+    let provider: McpOAuthProvider | undefined
     try {
+      if (isOAuth(config)) {
+        const last = this.connectionErrors.get(config.id)?.status
+        if (last === 'auth_failed' || last === 'auth_expired') return
+        if (last !== 'needs_auth') this.record(config.id, 'approved')
+        provider = await this.oauth().providerForExistingSession(config)
+        if (!provider) {
+          this.record(config.id, 'needs_auth')
+          this.connectionErrors.set(config.id, {
+            error: 'OAuth sign-in is required.',
+            status: 'needs_auth'
+          })
+          return
+        }
+      }
+      adapter = this.createConnection(config, {
+        authProvider: provider,
+        environment: this.trust.environment(config)
+      })
       await withDeadline(
         adapter.connect(),
         `Connecting to MCP server ${config.name}`,
         CONNECT_TIMEOUT_MS
       )
-      this.connections.set(config.id, { config, adapter })
+      this.connections.set(config.id, { config, adapter, provider })
       this.connectionErrors.delete(config.id)
     } catch (error) {
-      this.connectionErrors.set(config.id, {
-        config,
-        error: errorMessage(error),
-        status: failureStatus(error)
-      })
-      await this.closeConnection(adapter)
+      provider?.cancel()
+      await this.failed(config, error)
+      if (adapter) await this.closeConnection(adapter)
     }
+  }
+
+  private async failed(config: McpServerConfig, error: unknown): Promise<string> {
+    const status = failureStatus(error)
+    if (status === 'needs_auth' && isOAuth(config)) {
+      const message = 'OAuth refresh failed. Reconnect in Settings.'
+      this.record(config.id, 'refresh_failed')
+      this.connectionErrors.set(config.id, { error: message, status: 'auth_expired' })
+      await this.oauth().disconnect(config.id)
+      return message
+    }
+    const message =
+      config.transport === 'stdio'
+        ? errorMessage(error)
+        : status === 'needs_auth'
+          ? 'Reachable. Authentication required.'
+          : remoteError(error)
+    this.connectionErrors.set(config.id, { error: message, status })
+    return message
   }
 
   async authenticate(serverId: string): Promise<void> {
     await this.syncQueue
     const config = this.configs.get(serverId)
-    if (!config) throw new Error(`Unknown MCP connector: ${serverId}`)
-    if (config.transport !== 'streamable-http' || config.authentication !== 'oauth') {
-      throw new Error(`MCP connector ${config.name} does not use OAuth.`)
-    }
-    if (!this.trust.isApproved(config)) {
-      throw new Error(`Approve MCP connector ${config.name} in Settings before signing in.`)
-    }
-    const existing = this.connections.get(serverId)
+    if (!config || config.enabled === false) throw new Error('Unknown or disabled MCP connector.')
+    if (!isOAuth(config)) throw new Error('This connector does not use OAuth.')
+    if (!this.trust.isApproved(config))
+      throw new Error('Approve this connector in Settings before signing in.')
+    const pending = this.signIns.get(serverId)
+    if (pending) return pending.done
+    const abort = new AbortController()
+    const done = this.signIn(config, abort.signal).finally(() => this.signIns.delete(serverId))
+    this.signIns.set(serverId, { abort, done })
+    return done
+  }
+
+  private async cancelSignIn(id: string): Promise<void> {
+    const pending = this.signIns.get(id)
+    if (!pending) return
+    pending.abort.abort()
+    await pending.done.catch(() => undefined)
+  }
+
+  private async signIn(config: McpHttpServerConfig, signal: AbortSignal): Promise<void> {
+    const id = config.id
+    this.record(id, 'oauth_started')
+    this.connectionErrors.set(id, { status: 'authenticating', error: '' })
+    const existing = this.connections.get(id)
     if (existing) {
+      this.connections.delete(id)
+      existing.provider?.cancel()
       await this.closeConnection(existing.adapter)
-      this.connections.delete(serverId)
     }
-    const callback = await createMcpOAuthCallback()
-    const provider = await this.oauth().providerForInteractiveSession(
-      config,
-      callback,
-      async (authorizationUrl) => {
-        await this.openExternal(authorizationUrl.toString())
-      }
-    )
-    const adapter = this.createConnection(config, { authProvider: provider })
+    let callback: Awaited<ReturnType<typeof createMcpOAuthCallback>> | undefined
+    let provider: McpOAuthProvider | undefined
+    let adapter: McpConnectionAdapter | undefined
+    const cancel = (): void => {
+      void callback?.close()
+    }
+    let stage = 'Starting sign-in'
     try {
-      try {
-        await withDeadline(
-          adapter.connect(),
-          `Starting OAuth for ${config.name}`,
-          CONNECT_TIMEOUT_MS
-        )
-      } catch (error) {
-        if (failureStatus(error) !== 'needs_auth') throw error
-        if (!adapter.finishAuth)
-          throw new Error('OAuth is not supported by this connector transport.')
-        const authorizationCode = await callback.waitForCode()
-        await withDeadline(
-          adapter.finishAuth(authorizationCode),
-          `Completing OAuth for ${config.name}`,
-          CONNECT_TIMEOUT_MS
-        )
-        await withDeadline(
-          adapter.connect(),
-          `Connecting to MCP server ${config.name}`,
-          CONNECT_TIMEOUT_MS
-        )
-      }
-      this.connections.set(serverId, { config, adapter })
-      this.connectionErrors.delete(serverId)
-    } catch (error) {
-      this.connectionErrors.set(serverId, {
-        config,
-        error: errorMessage(error),
-        status: 'needs_auth'
+      callback = await createMcpOAuthCallback(this.callbackTimeoutMs)
+      signal.throwIfAborted()
+      signal.addEventListener('abort', cancel, { once: true })
+      provider = await this.oauth().providerForInteractiveSession(config, callback, async (url) => {
+        signal.throwIfAborted()
+        await this.openExternal(url.toString())
       })
-      await this.closeConnection(adapter)
-      throw error
+      signal.throwIfAborted()
+      adapter = this.createConnection(config, { authProvider: provider })
+      try {
+        await withDeadline(adapter.connect(), stage, CONNECT_TIMEOUT_MS, signal)
+      } catch (error) {
+        if (failureStatus(error) !== 'needs_auth' || !adapter.finishAuth) throw error
+        stage = 'Browser sign-in'
+        const code = await callback.waitForCode()
+        stage = 'Token exchange'
+        await withDeadline(adapter.finishAuth(code), stage, CONNECT_TIMEOUT_MS, signal)
+        // The SDK transport is single-use. Even a challenged initialize has already started it.
+        await this.closeConnection(adapter)
+        adapter = undefined
+        provider.cancel()
+        provider = await this.oauth().providerForExistingSession(config)
+        if (!provider) throw new Error('Missing OAuth token')
+        stage = 'Connecting after sign-in'
+        signal.throwIfAborted()
+        adapter = this.createConnection(config, { authProvider: provider })
+        await withDeadline(adapter.connect(), stage, CONNECT_TIMEOUT_MS, signal)
+      }
+      signal.throwIfAborted()
+      if (!this.trust.isApproved(config)) throw new Error('Approval changed')
+      if (!(await provider.tokens())?.access_token) throw new Error('Missing OAuth token')
+      signal.throwIfAborted()
+      this.connections.set(id, { config, adapter, provider })
+      this.connectionErrors.delete(id)
+      this.record(id, 'oauth_completed')
+    } catch (error) {
+      provider?.cancel()
+      const timeout = /timed out|timeout/i.test(errorMessage(error))
+      const message = `Sign-in didn’t finish. ${stage}: ${timeout ? 'timed out.' : remoteError(error)}`
+      this.record(id, timeout ? 'oauth_timeout' : 'auth_failed')
+      this.connectionErrors.set(id, { error: message, status: 'auth_failed' })
+      if (adapter) await this.closeConnection(adapter)
+      await this.oauth().disconnect(id)
+      throw new Error(message)
     } finally {
-      await callback.close()
+      signal.removeEventListener('abort', cancel)
+      await callback?.close()
     }
   }
 
   async disconnect(serverId: string): Promise<void> {
     await this.syncQueue
+    await this.cancelSignIn(serverId)
     const connection = this.connections.get(serverId)
     if (connection) {
-      await this.closeConnection(connection.adapter)
       this.connections.delete(serverId)
+      connection.provider?.cancel()
+      await this.closeConnection(connection.adapter)
     }
     await this.oauth().disconnect(serverId)
     const config = this.configs.get(serverId)
     if (config) {
+      this.record(serverId, 'needs_auth')
       this.connectionErrors.set(serverId, {
-        config,
         error: 'OAuth sign-in is required.',
         status: 'needs_auth'
       })
@@ -413,7 +559,7 @@ export class McpClientManager {
   async listTools(): Promise<{ tools: McpToolInfo[]; statuses: McpServerStatus[] }> {
     await this.syncQueue
     const tools: McpToolInfo[] = []
-    const statuses: McpServerStatus[] = []
+
     // Asked all at once, then reported in the order the user listed the connectors, not the order
     // they happened to start in.
     const order = [...this.configs.keys()]
@@ -435,53 +581,18 @@ export class McpClientManager {
       })
     )
     for (const { serverId, connection, page, error } of listed) {
+      if (this.connections.get(serverId) !== connection) continue
       if (page) {
-        statuses.push({
-          serverId,
-          serverName: connection.config.name,
-          status: 'connected',
-          toolCount: page.tools.length
-        })
+        connection.toolCount = page.tools.length
         tools.push(...page.tools)
         continue
       }
-      const message = errorMessage(error)
-      statuses.push({
-        serverId,
-        serverName: connection.config.name,
-        status: 'error',
-        toolCount: 0,
-        error: message
-      })
       this.connections.delete(serverId)
-      this.connectionErrors.set(serverId, {
-        config: connection.config,
-        error: message,
-        status: failureStatus(error)
-      })
+      connection.provider?.cancel()
+      await this.failed(connection.config, error)
       await this.closeConnection(connection.adapter)
     }
-    for (const [serverId, failure] of this.connectionErrors) {
-      if (statuses.some((status) => status.serverId === serverId)) continue
-      statuses.push({
-        serverId,
-        serverName: failure.config.name,
-        status: failure.status,
-        toolCount: 0,
-        error: failure.error
-      })
-    }
-    for (const [serverId, config] of this.configs) {
-      if (config.enabled !== false || statuses.some((status) => status.serverId === serverId))
-        continue
-      statuses.push({
-        serverId,
-        serverName: config.name,
-        status: 'disabled',
-        toolCount: 0
-      })
-    }
-    return { tools, statuses }
+    return { tools, statuses: this.snapshot() }
   }
 
   async callTool(
@@ -492,7 +603,8 @@ export class McpClientManager {
   ): Promise<unknown> {
     await this.syncQueue
     const connection = this.connections.get(serverId)
-    if (!connection) throw new Error(`MCP server is not connected: ${serverId}`)
+    if (!connection || !this.trust.isApproved(connection.config))
+      throw new Error(`MCP server is not connected: ${serverId}`)
     const label = `MCP tool ${connection.config.name}/${name}`
     if (options.signal?.aborted) throw new Error(`${label} cancelled`)
     const timeoutMs = Math.max(1, Math.min(options.timeoutMs ?? CALL_TIMEOUT_MS, CALL_TIMEOUT_MS))
@@ -508,6 +620,17 @@ export class McpClientManager {
       return await withDeadline(call, label, timeoutMs, options.signal)
     } catch (error) {
       if (!answered) cancellation.abort(error)
+      if (
+        this.connections.get(serverId) === connection &&
+        isOAuth(connection.config) &&
+        failureStatus(error) === 'needs_auth'
+      ) {
+        this.connections.delete(serverId)
+        connection.provider?.cancel()
+        const message = await this.failed(connection.config, error)
+        await this.closeConnection(connection.adapter)
+        throw new Error(message)
+      }
       throw error
     }
   }
@@ -520,6 +643,9 @@ export class McpClientManager {
 
   async close(): Promise<void> {
     await this.syncQueue.catch(() => undefined)
+    await Promise.all([...this.signIns.keys()].map((id) => this.cancelSignIn(id)))
+    this.events.clear()
+    for (const connection of this.connections.values()) connection.provider?.cancel()
     await Promise.allSettled(
       [...this.connections.values()].map((connection) => this.closeConnection(connection.adapter))
     )

@@ -20,7 +20,6 @@ import {
   type EditableSettingDescriptor,
   type EditableSettingValue
 } from '../../shared/settingsSchema'
-import type { McpServerConfig, McpServerStatus } from '../../shared/types'
 import { protectSettings, type SettingsRecord } from '../ipc/settings'
 import type { AppStore } from '../ipc/state'
 import { createMcpControlHandlers, type McpControlDependencies } from './controlMcpMethods'
@@ -29,7 +28,7 @@ import {
   type ProviderControlDependencies
 } from './controlProviderMethods'
 import type { ControlHandlers } from './controlServer'
-import { providerInstances, storedSettings, withTimeout } from './controlStore'
+import { providerInstances, storedSettings } from './controlStore'
 
 export interface ControlMethodDependencies
   extends McpControlDependencies, ProviderControlDependencies {
@@ -42,8 +41,6 @@ export interface ControlMethodDependencies
   confirmSensitiveChange: (previous: SettingsRecord, next: SettingsRecord) => Promise<boolean>
   /** Lets services and open windows follow a change made outside the Settings window. */
   settingsChanged: (settings: SettingsRecord) => void
-  mcpStatuses: () => Promise<McpServerStatus[]>
-  mcpStatusTimeoutMs?: number
 }
 
 const PROVIDER_INSTANCE_ID = /^[A-Za-z0-9_.-]{1,128}$/
@@ -131,8 +128,9 @@ export function createControlHandlers(deps: ControlMethodDependencies): ControlH
     return { key: descriptor.key, previous, value, changed: previous !== value }
   }
 
+  const mcp = createMcpControlHandlers(deps)
   return {
-    ...createMcpControlHandlers(deps),
+    ...mcp,
     ...createProviderControlHandlers(deps),
     'config.list': async () => {
       const stored = storedSettings(store)
@@ -233,14 +231,6 @@ export function createControlHandlers(deps: ControlMethodDependencies): ControlH
         stored.__encryptedProviderSecrets && typeof stored.__encryptedProviderSecrets === 'object'
           ? stored.__encryptedProviderSecrets
           : {}
-      const configs = Array.isArray(stored.mcpServers)
-        ? (stored.mcpServers as Array<Record<string, unknown>>).filter(
-            (config) => config && typeof config === 'object' && typeof config.id === 'string'
-          )
-        : []
-      const statuses = configs.length
-        ? await withTimeout(deps.mcpStatuses(), deps.mcpStatusTimeoutMs ?? 5_000)
-        : []
       return {
         appVersion: deps.appVersion,
         protocol: CONTROL_PROTOCOL_VERSION,
@@ -261,19 +251,7 @@ export function createControlHandlers(deps: ControlMethodDependencies): ControlH
           enabled: instance.enabled !== false,
           apiKeyConfigured: Boolean(providerSecrets[instance.id])
         })),
-        mcpServers: configs.map((config) => {
-          const status = statuses?.find((item) => item.serverId === config.id)
-          return {
-            id: String(config.id),
-            name: String(config.name ?? config.id),
-            transport: String(config.transport ?? 'stdio'),
-            enabled: config.enabled !== false,
-            approved: deps.mcpTrust.isApproved(config as unknown as McpServerConfig),
-            status: status?.status ?? (config.enabled === false ? 'disabled' : 'unknown'),
-            toolCount: status?.toolCount ?? 0,
-            ...(status?.error ? { error: status.error } : {})
-          }
-        })
+        mcpServers: (await mcp['mcp.status']({})).servers
       }
     }
   }

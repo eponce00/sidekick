@@ -1,13 +1,11 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { validateMcpServerConfig } from '../../shared/mcp'
 import type { McpServerConfig, McpServerStatus } from '../../shared/types'
-import { McpClientManager } from '../services/mcpClientManager'
-import { approveMcpServers, mainProcessMcpTrust } from '../services/mcpServerTrust'
-import { describeMcpServer } from './settings'
+import { desktopMcp as manager } from '../services/desktopMcp'
+import { approveMcpServers } from '../services/mcpServerTrust'
+import { describeMcpServer, onSettingsSaved } from './settings'
 import { getStore } from './state'
 import { showTrustedDialog } from '../services/trustedDialog'
-
-const manager = new McpClientManager(undefined, undefined, undefined, mainProcessMcpTrust)
 
 function configs(): McpServerConfig[] {
   const settings = getStore().get('settings', {}) as { mcpServers?: McpServerConfig[] }
@@ -49,7 +47,33 @@ export async function confirmMcpServer(
   return answer.response === 1
 }
 
+async function signIn(serverId: string) {
+  await manager.sync(configs())
+  try {
+    await manager.authenticate(serverId)
+  } catch (error) {
+    const failure = manager.snapshot().find((item) => item.serverId === serverId)
+    if (failure?.status !== 'auth_failed') throw error
+  }
+  const listed = await manager.listTools()
+  const status = listed.statuses.find((item) => item.serverId === serverId)
+  if (!status) throw new Error('Connector changed during sign-in.')
+  return { listed, status }
+}
+
+export async function authenticateMcp(serverId: string): Promise<McpServerStatus> {
+  return (await signIn(serverId)).status
+}
+
 export function registerMcpHandlers(): void {
+  let previous = JSON.stringify(configs())
+  onSettingsSaved(() => {
+    const current = configs()
+    const identity = JSON.stringify(current)
+    if (previous === identity) return
+    previous = identity
+    void manager.sync(current).catch(() => undefined)
+  })
   ipcMain.handle('mcp:listTools', async () => {
     try {
       await manager.sync(configs())
@@ -69,9 +93,8 @@ export function registerMcpHandlers(): void {
       return { ok: false, tools: [], statuses: [], error: 'Invalid MCP connector ID.' }
     }
     try {
-      await manager.sync(configs())
-      await manager.authenticate(serverId)
-      return { ok: true, ...(await manager.listTools()) }
+      const { listed, status } = await signIn(serverId)
+      return { ok: status.status === 'connected', ...listed, error: status.error }
     } catch (error) {
       const current = await manager.listTools().catch(() => ({ tools: [], statuses: [] }))
       return {

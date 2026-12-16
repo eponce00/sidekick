@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import SettingsModal, { type ProviderSettings } from './SettingsModal'
+import { createCatalogMcpConfig } from '../../../shared/connectorCatalog'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -157,6 +158,61 @@ it('opens Integrations and explains an invalid enabled connector instead of savi
   await act(async () => button('Save changes').click())
   expect(onSave).not.toHaveBeenCalled()
   expect(container.querySelector('h2')?.textContent).toBe('Integrations')
+})
+
+it('repairs a migrated Atlassian connector through approval, consent and retry', async () => {
+  const server = createCatalogMcpConfig('atlassian', [])
+  const base = { serverId: server.id, serverName: server.name, toolCount: 0 }
+  const listTools = vi.fn(async () => ({
+    ok: true,
+    tools: [],
+    statuses: [{ ...base, status: 'needs_approval', repair: true }]
+  }))
+  const approve = vi.fn(async () => ({
+    ok: true,
+    tools: [],
+    statuses: [{ ...base, status: 'needs_auth' }]
+  }))
+  const authenticate = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      error: 'Sign-in didn’t finish.',
+      tools: [],
+      statuses: [{ ...base, status: 'auth_failed', error: 'Sign-in didn’t finish.' }]
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      tools: [],
+      statuses: [{ ...base, status: 'connected', toolCount: 2 }]
+    })
+  Object.assign(window.api.mcp, { listTools, approve, authenticate })
+  await act(async () =>
+    root.render(
+      <SettingsModal
+        settings={{ ...SETTINGS, mcpServers: [server] }}
+        onSave={vi.fn()}
+        onTextScaleChange={vi.fn()}
+        onClose={vi.fn()}
+        initialSection="integrations"
+      />
+    )
+  )
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+  expect(container.textContent).toContain(server.url)
+  expect(container.textContent).toContain('Jira + Confluence')
+  expect(authenticate).not.toHaveBeenCalled()
+  await act(async () => button('Repair').click())
+  expect(approve).toHaveBeenCalledWith('atlassian')
+  expect(authenticate).toHaveBeenCalledOnce()
+  expect(container.textContent).toContain('Sign-in didn’t finish.')
+  await act(async () => button('Retry Connect').click())
+  expect(container.textContent).toContain('2 tools')
+  await act(async () => container.querySelector<HTMLButtonElement>('.mcp-connector-main')!.click())
+  expect(button('Reconnect')).toBeDefined()
+  expect(button('Disconnect')).toBeDefined()
 })
 
 const escape = (): void => {

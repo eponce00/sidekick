@@ -1,5 +1,80 @@
 import type { McpServerConfig, McpToolInfo, ToolRisk } from './types'
-import { findMcpConnectorCatalogEntry } from './connectorCatalog'
+import {
+  createCatalogMcpConfig,
+  findMcpConnectorCatalogEntry,
+  mcpConnectorCatalogEntry
+} from './connectorCatalog'
+
+function atlassianAddress(value: string): boolean {
+  if (!URL.canParse(value)) return false
+  const url = new URL(value)
+  if (url.href === mcpConnectorCatalogEntry('atlassian').endpoint) return true
+  return (
+    url.origin === 'https://mcp.atlassian.com' &&
+    !url.username &&
+    !url.password &&
+    /^\/(?:v1\/(?:sse|mcp(?:\/authv2)?)|v2\/mcp)\/?$/.test(url.pathname)
+  )
+}
+
+/** Match the actual destination, never a display name, id or URL substring. */
+export function catalogRepair(config: McpServerConfig): McpServerConfig {
+  let entry
+  if (config.transport === 'streamable-http') {
+    entry = config.catalogId
+      ? findMcpConnectorCatalogEntry(config.catalogId)
+      : atlassianAddress(config.url)
+        ? mcpConnectorCatalogEntry('atlassian')
+        : undefined
+    if (
+      !entry ||
+      (entry.id === config.catalogId &&
+        config.url === entry.endpoint &&
+        config.authentication === 'oauth')
+    )
+      return config
+  } else {
+    if (typeof config.command !== 'string' || !Array.isArray(config.args ?? [])) return config
+    const parts = [...splitCommandLine(config.command), ...(config.args ?? [])]
+    const proxy = parts.findIndex(
+      (part) =>
+        typeof part === 'string' &&
+        /(?:^|[\\/])mcp-remote(?:@[\w.-]+|\.(?:cmd|exe|bat))?$/i.test(part)
+    )
+    if (proxy < 0) return config
+    const target = parts
+      .slice(proxy + 1)
+      .find((part) => typeof part === 'string' && /^https?:\/\//i.test(part))
+    if (!target || !atlassianAddress(target)) return config
+    entry = mcpConnectorCatalogEntry('atlassian')
+  }
+  return {
+    ...createCatalogMcpConfig(entry.id, []),
+    id: config.id,
+    name: config.name || entry.name,
+    enabled: config.enabled !== false,
+    approvalMode: config.approvalMode
+  }
+}
+
+export function mcpNextAction(status: string): string | undefined {
+  switch (status) {
+    case 'needs_approval':
+      return 'Approve in Settings'
+    case 'needs_auth':
+      return 'Connect'
+    case 'authenticating':
+      return 'Finish sign-in in your browser'
+    case 'auth_failed':
+      return 'Retry Connect'
+    case 'auth_expired':
+      return 'Reconnect'
+    case 'error':
+      return 'Check the connector in Settings'
+    default:
+      return undefined
+  }
+}
 
 export const MCP_ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
 export const MAX_MCP_ENV_KEYS = 32
@@ -21,9 +96,15 @@ export function validateMcpServerConfig(config: McpServerConfig): string | null 
   if (config.transport !== 'stdio' && config.transport !== 'streamable-http') {
     return 'Connection transport is required.'
   }
+  if ((config.transport === 'stdio' || !config.catalogId) && catalogRepair(config) !== config)
+    return 'Use the built-in connector with native OAuth. Choose Repair to switch.'
   if (config.transport === 'stdio') {
-    if (!config.command.trim()) return 'Command is required for a local server.'
-    if (config.args && !config.args.every((arg) => typeof arg === 'string')) {
+    if (typeof config.command !== 'string' || !config.command.trim())
+      return 'Command is required for a local server.'
+    if (
+      config.args &&
+      (!Array.isArray(config.args) || !config.args.every((arg) => typeof arg === 'string'))
+    ) {
       return 'Every command argument must be text.'
     }
     if (config.envKeys !== undefined) {
@@ -38,7 +119,8 @@ export function validateMcpServerConfig(config: McpServerConfig): string | null 
     }
     return null
   }
-  if (!config.url.trim()) return 'URL is required for a remote server.'
+  if (typeof config.url !== 'string' || !config.url.trim())
+    return 'URL is required for a remote server.'
   if (!isSecureMcpUrl(config.url)) {
     return 'Remote MCP URLs must use HTTPS (HTTP is allowed only for loopback addresses).'
   }
@@ -164,7 +246,38 @@ export function mcpConfigFromInput(
   if (!text) return null
   const base = { approvalMode: 'prompt' as const, enabled: true }
   let config: McpServerConfig
-  if (/^https?:\/\//i.test(text)) {
+  if (text.startsWith('{') || text.startsWith('[')) {
+    // Accept only a single identifiable Atlassian destination. Never run a pasted
+    // JSON document as a shell command or import its headers or environment.
+    try {
+      const parsed = JSON.parse(text)
+      const entry =
+        parsed.mcp?.atlassian ?? parsed.mcpServers?.atlassian ?? parsed.atlassian ?? parsed
+      if (typeof entry.url === 'string' && atlassianAddress(entry.url))
+        return createCatalogMcpConfig('atlassian', existing)
+      const command = Array.isArray(entry)
+        ? entry
+        : Array.isArray(entry.command)
+          ? entry.command
+          : typeof entry.command === 'string' && Array.isArray(entry.args)
+            ? [entry.command, ...entry.args]
+            : []
+      if (!command.length || !command.every((part: unknown) => typeof part === 'string'))
+        return null
+      config = {
+        ...base,
+        id: '',
+        name: '',
+        transport: 'stdio',
+        command: command[0],
+        args: command.slice(1)
+      }
+      if (catalogRepair(config) === config) return null
+      return createCatalogMcpConfig('atlassian', existing)
+    } catch {
+      return null
+    }
+  } else if (/^https?:\/\//i.test(text)) {
     if (/\s/.test(text) || !URL.canParse(text)) return null
     config = {
       ...base,
@@ -179,6 +292,8 @@ export function mcpConfigFromInput(
     if (!command) return null
     config = { ...base, id: '', name: '', transport: 'stdio', command, args }
   }
+  const repaired = catalogRepair(config)
+  if (repaired !== config) return createCatalogMcpConfig('atlassian', existing)
   const name = connectorNameFor(config)
   const slug =
     name

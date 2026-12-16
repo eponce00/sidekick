@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { CONTROL_PROTOCOL_VERSION } from '../../shared/controlProtocol'
 import { providerUrlIsUnencryptedRemote } from '../../shared/providerInstances'
 import { revealWindow } from '../bootstrap/windowActivation'
-import { confirmMcpServer, mcpServerStatuses } from '../ipc/mcp'
+import { desktopMcp } from '../services/desktopMcp'
+import { authenticateMcp, confirmMcpServer, mcpServerStatuses } from '../ipc/mcp'
 import { confirmSensitiveSettingsChange, notifySettingsSaved } from '../ipc/settings'
 import { appState, getStore } from '../ipc/state'
 import {
@@ -109,6 +110,17 @@ export function createAppControlHandlers(requester: string): ControlHandlers {
       confirmSensitiveSettingsChange(previous, next, null, requester),
     settingsChanged: broadcastSettingsChanged,
     mcpStatuses: mcpServerStatuses,
+    mcpSnapshot: () => desktopMcp.snapshot(),
+    mcpAuthenticate: authenticateMcp,
+    probeMcp: async (url) => {
+      const response = await fetch(url, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(3000),
+        headers: { Accept: 'text/event-stream' }
+      })
+      void response.body?.cancel().catch(() => undefined)
+      return response.status
+    },
     confirmProviderEndpoint: (change) => confirmProviderEndpoint(change, requester),
     mcpTrust: {
       isApproved: isMcpServerApproved,

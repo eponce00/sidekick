@@ -411,6 +411,9 @@ export function mcpFunctionName(tool: Pick<McpToolInfo, 'serverId' | 'name'>): s
 
 const MCP_STATUS_PROBLEMS: Partial<Record<McpServerStatus['status'], string>> = {
   needs_auth: 'needs the user to sign in, in Settings',
+  auth_expired: 'needs the user to reconnect in Settings because sign-in expired',
+  auth_failed: 'sign-in did not finish. Retry Connect in Settings',
+  authenticating: 'waiting for the user to sign in in the browser',
   needs_approval: 'needs the user to approve it, in Settings'
 }
 

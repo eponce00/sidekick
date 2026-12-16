@@ -78,6 +78,7 @@ beforeEach(() => {
     credentialStorage: () => ({ secure: true, backend: 'test' }),
     confirmSensitiveChange,
     settingsChanged: vi.fn(),
+    mcpAuthenticate: vi.fn(),
     mcpStatuses: async () => [],
     confirmProviderEndpoint: vi.fn(async () => true),
     mcpTrust: {

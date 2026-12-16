@@ -26,6 +26,7 @@ import {
   changedMcpServers,
   forgetMcpServerApproval,
   isMcpServerApproved,
+  mainProcessMcpTrust,
   mcpServerEnvironment,
   mcpServerFingerprint,
   retainedMcpEnvironment,
@@ -105,6 +106,45 @@ describe('MCP server fingerprints', () => {
 })
 
 describe('MCP approvals', () => {
+  it.each([
+    {
+      ...local,
+      args: ['-y', 'mcp-remote', 'https://mcp.atlassian.com/v2/mcp', '--transport', 'http-first']
+    },
+    {
+      ...remote,
+      id: 'files',
+      catalogId: 'atlassian' as const,
+      url: 'https://mcp.atlassian.com/previous',
+      authentication: 'oauth' as const
+    }
+  ])('migrates a legacy connector once and requires approval of the new endpoint', (previous) => {
+    const settings = store.get('settings') as Record<string, unknown>
+    saveSettings({ ...settings, mcpServers: [previous, remote] })
+    store.set('connectorCredentials', { 'mcp-oauth:files': 'old', 'mcp-oauth:docs': 'keep' })
+    seedMcpApprovals()
+    const saved = store.get('settings') as { mcpServers: McpServerConfig[] }
+    const migrated = saved.mcpServers[0]
+    expect(migrated).toMatchObject({
+      id: 'files',
+      catalogId: 'atlassian',
+      transport: 'streamable-http',
+      authentication: 'oauth',
+      url: 'https://mcp.atlassian.com/v1/mcp/authv2'
+    })
+    expect(migrated).not.toHaveProperty('command')
+    expect(isMcpServerApproved(migrated)).toBe(false)
+    expect(mainProcessMcpTrust.needsRepair?.(migrated)).toBe(true)
+    expect(isMcpServerApproved(previous)).toBe(false)
+    expect(isMcpServerApproved(remote)).toBe(true)
+    expect(store.get('connectorCredentials')).toEqual({ 'mcp-oauth:docs': 'keep' })
+    expect(saved).toMatchObject({ __encryptedMcpEnv: {} })
+    approveMcpServers([migrated])
+    seedMcpApprovals()
+    expect(isMcpServerApproved(migrated)).toBe(true)
+    expect(mainProcessMcpTrust.needsRepair?.(migrated)).toBe(false)
+  })
+
   it('approves exact content and asks again after any change', () => {
     approveMcpServers([local])
     expect(isMcpServerApproved(local)).toBe(true)

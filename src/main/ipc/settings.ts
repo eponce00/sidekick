@@ -5,6 +5,7 @@ import {
   PERMISSION_MODE_LABELS
 } from '../../shared/permissions'
 import type { McpServerConfig } from '../../shared/types'
+import { catalogRepair } from '../../shared/mcp'
 import type { PinnedModel } from '../../shared/models'
 import type { ProviderSettings } from '../../shared/settings'
 import {
@@ -543,6 +544,9 @@ export function registerSettingsHandlers(): void {
   ipcMain.handle('settings:save', async (event, changes) => {
     try {
       const patch = asSettingsRecord(changes)
+      if (Array.isArray(patch.mcpServers)) {
+        patch.mcpServers = (patch.mcpServers as McpServerConfig[]).map(catalogRepair)
+      }
       if (patch.officeHelperInterpreter !== undefined)
         patch.officeHelperInterpreter = await validateOfficeInterpreter(
           patch.officeHelperInterpreter

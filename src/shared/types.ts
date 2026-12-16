@@ -121,12 +121,17 @@ export interface McpServerStatus {
     | 'disabled'
     | 'connecting'
     | 'needs_auth'
+    | 'authenticating'
+    | 'auth_failed'
+    | 'auth_expired'
     | 'needs_approval'
     | 'connected'
     | 'degraded'
     | 'error'
   toolCount: number
   error?: string
+  repair?: boolean
+  events?: string[]
 }
 
 export interface McpListResult {

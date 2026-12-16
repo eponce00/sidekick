@@ -81,6 +81,18 @@ Local servers can receive environment variables. Their values are encrypted with
 `__encryptedMcpEnv`, retained on save only from the stored record (a save can never plant one),
 stripped from everything sent to the renderer, and decrypted only when the server starts.
 
+The desktop runtime, Settings and the control endpoint share one MCP connection manager.
+On startup, recognized Atlassian proxy commands and old catalog endpoints are mapped to
+the catalog's native OAuth configuration. The change clears the previous approval and
+connector credentials before saving the replacement. The new fingerprint requires review.
+
+`mcp.auth` takes only the stored connector ID. Interactive attempts for one ID share a
+loopback callback and an in-memory PKCE verifier. After exchanging the code, the manager
+opens a new SDK transport with the endpoint-bound session. Only a successful tool listing
+reports a connected state. A failed refresh invalidates the session and requires explicit
+sign-in. `mcp.status` and `doctor` share the same diagnostics, including the last eight
+transition names per remote in memory. No token, browser URL or callback data is logged.
+
 ## SideKick's agent
 
 The `settings` capability (`src/shared/appSettingsTools.ts`) gives conversation runs, but not

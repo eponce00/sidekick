@@ -221,7 +221,7 @@ describe('McpClientManager lifecycle invariants', () => {
       enabled: true
     }
     let connectCount = 0
-    const finishAuth = vi.fn(async () => undefined)
+    const finishAuth = vi.fn(async (_code: string) => undefined)
     const manager = new McpClientManager(
       (_config, options) =>
         adapter({
@@ -236,7 +236,10 @@ describe('McpClientManager lifecycle invariants', () => {
             )
             throw new UnauthorizedError()
           }),
-          finishAuth
+          finishAuth: async (code) => {
+            await options?.authProvider?.saveTokens({ access_token: 'test', token_type: 'Bearer' })
+            await finishAuth(code)
+          }
         }),
       () => oauthSessions(),
       vi.fn(async () => undefined)
