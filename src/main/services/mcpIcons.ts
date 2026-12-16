@@ -26,11 +26,29 @@ export function sniffIconType(bytes: Uint8Array): string | undefined {
   if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png'
   if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg'
   if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return 'image/webp'
-  const head = new TextDecoder().decode(bytes.subarray(0, 1024)).replace(/^\uFEFF/, '')
   // An SVG shows only as an image, where scripts and outside resources never run.
-  if (/^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s>]/i.test(head))
-    return 'image/svg+xml'
-  return undefined
+  return startsWithSvg(new TextDecoder().decode(bytes.subarray(0, 1024)))
+    ? 'image/svg+xml'
+    : undefined
+}
+
+/** Skips an XML declaration, comments and a doctype, without a regular expression to backtrack. */
+function startsWithSvg(text: string): boolean {
+  let rest = text.replace(/^\uFEFF/, '').trimStart()
+  for (;;) {
+    const close = rest.startsWith('<?')
+      ? ['?>', rest.indexOf('?>')]
+      : rest.startsWith('<!--')
+        ? ['-->', rest.indexOf('-->', 4)]
+        : rest.startsWith('<!')
+          ? ['>', rest.indexOf('>')]
+          : undefined
+    if (!close) break
+    const [token, at] = close as [string, number]
+    if (at < 0) return false
+    rest = rest.slice(at + token.length).trimStart()
+  }
+  return /^<svg[\s>]/i.test(rest)
 }
 
 function normalizedType(value: string | undefined): string | undefined {
