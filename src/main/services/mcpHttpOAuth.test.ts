@@ -217,7 +217,7 @@ describe('MCP HTTP OAuth lifecycle', () => {
     const redirectUrl = `http://localhost:${port}/callback`
     const config = {
       ...f.config,
-      oauthClient: { clientId: 'own-app', hasClientSecret: true, redirectUrl }
+      clientApp: { clientId: 'own-app', hasClientSecret: true, redirectUrl }
     }
     const manager = new McpClientManager(undefined, () => f.sessions, f.consent, {
       isApproved: () => true,

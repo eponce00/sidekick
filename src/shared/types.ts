@@ -91,7 +91,7 @@ export interface McpHttpServerConfig extends McpServerConfigBase {
   authentication: 'none' | 'oauth'
   catalogId?: McpConnectorCatalogId
   /** An OAuth app the user registered themselves, for servers that refuse dynamic registration. */
-  oauthClient?: McpOAuthClientConfig
+  clientApp?: McpOAuthClientConfig
 }
 
 export interface McpOAuthClientConfig {

@@ -232,7 +232,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
 
   /** The user's own OAuth app, which replaces dynamic registration. */
   private get preRegistered(): OAuthClientInformationMixed | undefined {
-    const clientId = this.server.oauthClient?.clientId
+    const clientId = this.server.clientApp?.clientId
     if (!clientId) return undefined
     // The SDK picks the token endpoint method the server supports, such as Slack's
     // client_secret_post.

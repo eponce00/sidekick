@@ -120,12 +120,12 @@ function describe(
         ...shared,
         url: publicAddress(config)?.href,
         authentication: config.authentication,
-        ...(config.oauthClient
+        ...(config.clientApp
           ? {
-              oauthClientId: config.oauthClient.clientId,
-              oauthClientSecretStored: config.oauthClient.hasClientSecret === true,
-              ...(config.oauthClient.redirectUrl
-                ? { oauthRedirectUrl: config.oauthClient.redirectUrl }
+              oauthClientId: config.clientApp.clientId,
+              oauthClientSecretStored: config.clientApp.hasClientSecret === true,
+              ...(config.clientApp.redirectUrl
+                ? { oauthRedirectUrl: config.clientApp.redirectUrl }
                 : {})
             }
           : {})
@@ -219,7 +219,7 @@ function serverFrom(params: ControlMcpAddParams): {
       authentication: oauthApp || params.authentication === 'oauth' ? 'oauth' : 'none',
       ...(oauthApp
         ? {
-            oauthClient: {
+            clientApp: {
               clientId: params.oauthClientId as string,
               ...(secret ? { hasClientSecret: true } : {}),
               ...(params.oauthRedirectUrl ? { redirectUrl: params.oauthRedirectUrl } : {})

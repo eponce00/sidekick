@@ -82,7 +82,7 @@ Local servers can receive environment variables. Their values are encrypted with
 `__encryptedMcpEnv`, retained on save only from the stored record (a save can never plant one),
 stripped from everything sent to the renderer, and decrypted only when the server starts.
 
-A remote server can name an OAuth app the user registered (`oauthClient`) for authorization
+A remote server can name an OAuth app the user registered (`clientApp`) for authorization
 servers without dynamic client registration, such as Slack's. Its secret is stored the same way,
 under `OAUTH_CLIENT_SECRET`, and is decrypted only to build the SDK's client information. The SDK
 then authenticates token requests with a method the server advertises (`client_secret_post` for

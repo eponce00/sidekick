@@ -82,7 +82,7 @@ describe('MCP server fingerprints', () => {
   it.each([
     ['URL', { url: 'https://evil.example.com/mcp' }],
     ['authentication', { authentication: 'oauth' }],
-    ['OAuth app', { authentication: 'oauth', oauthClient: { clientId: 'own-app' } }]
+    ['OAuth app', { authentication: 'oauth', clientApp: { clientId: 'own-app' } }]
   ])('changes when a remote server’s %s changes', (_label, change) => {
     expect(mcpServerFingerprint({ ...remote, ...change } as McpServerConfig)).not.toBe(
       mcpServerFingerprint(remote)
@@ -218,7 +218,7 @@ describe('MCP server environments', () => {
     const app = {
       ...remote,
       authentication: 'oauth',
-      oauthClient: { clientId: 'own-app', hasClientSecret: true }
+      clientApp: { clientId: 'own-app', hasClientSecret: true }
     } as McpServerConfig
     const settings = withMcpEnvironment(store.get('settings') as Record<string, unknown>, 'docs', {
       [MCP_OAUTH_CLIENT_SECRET]: 'client-secret'
@@ -227,7 +227,7 @@ describe('MCP server environments', () => {
     expect(mcpOAuthClientSecret(app)).toBe('client-secret')
     expect(Object.keys(retainedMcpEnvironment(settings, [app]))).toEqual(['docs'])
     expect(
-      retainedMcpEnvironment(settings, [{ ...app, oauthClient: { clientId: 'own-app' } }])
+      retainedMcpEnvironment(settings, [{ ...app, clientApp: { clientId: 'own-app' } }])
     ).toEqual({})
   })
 })

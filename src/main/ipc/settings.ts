@@ -379,7 +379,7 @@ export function describeMcpServer(server: McpServerConfig): string {
   const lines = [`${server.name || server.id} (${server.id})`]
   if (server.transport === 'streamable-http') {
     lines.push(`  URL: ${server.url}`, `  Sign-in: ${server.authentication}`)
-    const app = server.oauthClient
+    const app = server.clientApp
     if (app) {
       lines.push(`  OAuth app client ID: ${app.clientId}`)
       if (app.hasClientSecret) lines.push('  OAuth app client secret: stored (hidden)')

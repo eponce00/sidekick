@@ -358,7 +358,7 @@ export class McpClientManager {
         (!next ||
           !isOAuth(next) ||
           previous.url !== next.url ||
-          previous.oauthClient?.clientId !== next.oauthClient?.clientId)
+          previous.clientApp?.clientId !== next.clientApp?.clientId)
       ) {
         this.connections.get(id)?.provider?.cancel()
         await this.oauth().disconnect(id)
@@ -499,10 +499,7 @@ export class McpClientManager {
     }
     let stage = 'Starting sign-in'
     try {
-      callback = await createMcpOAuthCallback(
-        this.callbackTimeoutMs,
-        config.oauthClient?.redirectUrl
-      )
+      callback = await createMcpOAuthCallback(this.callbackTimeoutMs, config.clientApp?.redirectUrl)
       signal.throwIfAborted()
       signal.addEventListener('abort', cancel, { once: true })
       provider = await this.oauth().providerForInteractiveSession(

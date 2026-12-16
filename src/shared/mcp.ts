@@ -102,7 +102,7 @@ export function mcpOAuthRedirectError(value: string): string | null {
 }
 
 function oauthClientError(config: McpHttpServerConfig): string | null {
-  const client = config.oauthClient
+  const client = config.clientApp
   if (client === undefined) return null
   if (!client || typeof client !== 'object') return 'OAuth app settings are invalid.'
   if (config.authentication !== 'oauth' || config.catalogId)

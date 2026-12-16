@@ -91,7 +91,7 @@ const previewSettings = {
       transport: 'streamable-http' as const,
       url: 'https://mcp.slack.com/mcp',
       authentication: 'oauth' as const,
-      oauthClient: {
+      clientApp: {
         clientId: '1234567890.0987654321',
         hasClientSecret: true,
         redirectUrl: 'http://localhost:3118/callback'

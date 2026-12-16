@@ -55,7 +55,7 @@ export function retainedMcpEnvironment(
     if (!server || typeof server.id !== 'string') continue
     const names: unknown[] =
       server.transport === 'streamable-http'
-        ? server.oauthClient?.hasClientSecret === true
+        ? server.clientApp?.hasClientSecret === true
           ? [MCP_OAUTH_CLIENT_SECRET]
           : []
         : Array.isArray(server.envKeys)
@@ -106,8 +106,7 @@ export function mcpServerEnvironment(config: McpServerConfig): Record<string, st
 
 /** The decrypted OAuth client secret of a remote connector. Main process only. */
 export function mcpOAuthClientSecret(config: McpServerConfig): string | undefined {
-  if (config.transport !== 'streamable-http' || !config.oauthClient?.hasClientSecret)
-    return undefined
+  if (config.transport !== 'streamable-http' || !config.clientApp?.hasClientSecret) return undefined
   const value = encryptedEnvironment(storedSettings())[config.id]?.[MCP_OAUTH_CLIENT_SECRET]
   return value ? safeStorage.decryptString(Buffer.from(value, 'base64')) : undefined
 }
@@ -140,14 +139,13 @@ export function mcpServerFingerprint(
           catalogId: config.catalogId ?? '',
           approvalMode: config.approvalMode,
           // Absent for servers without an OAuth app, so their approvals stay valid.
-          ...(config.oauthClient
+          ...(config.clientApp
             ? {
-                oauthClient: {
-                  clientId: config.oauthClient.clientId,
-                  redirectUrl: config.oauthClient.redirectUrl ?? '',
-                  secret: config.oauthClient.hasClientSecret
-                    ? sha256(environment[MCP_OAUTH_CLIENT_SECRET] ?? '')
-                    : ''
+                clientApp: {
+                  clientId: config.clientApp.clientId,
+                  redirectUrl: config.clientApp.redirectUrl ?? '',
+                  // A save keeps the stored secret only while the app has one.
+                  secret: sha256(environment[MCP_OAUTH_CLIENT_SECRET] ?? '')
                 }
               }
             : {})
