@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.23 — 2026-12-16
+
+- Connect MCP servers that need your own OAuth app, such as Slack's. Run `sidekick mcp add` with
+  `--oauth-client-id`, `--oauth-client-secret-env` and, if the app registered an exact callback,
+  `--oauth-redirect-url`. The secret is stored encrypted and never printed.
+- Show the icons connectors publish, in **Settings → Integrations** and on their tool steps in
+  chat. SideKick accepts only images inline or from the connector's own site.
+
 ## 0.27.22 — 2026-12-16
 
 - Fix the “already started” error after browser sign-in for Atlassian and other OAuth connectors.
