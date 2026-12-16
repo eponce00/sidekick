@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.27.22 — 2026-12-16
+
+- Fix the “already started” error after browser sign-in for Atlassian and other OAuth connectors.
+  Chat, Settings and the CLI now share the same connection.
+- Switch legacy Atlassian `mcp-remote` entries to the built-in Jira and Confluence connector.
+  Choose **Repair** in **Settings → Integrations** to approve the endpoint and sign in again.
+- Show when to retry an interrupted sign-in or reconnect an expired session. Run
+  `sidekick mcp status --json` to check tool counts or `sidekick mcp auth <id>` to start sign-in.
+
 ## 0.27.21 — 2026-12-15
 
 - Recover standalone `<tool>` calls that OpenAI-compatible and Ollama models write in chat.
