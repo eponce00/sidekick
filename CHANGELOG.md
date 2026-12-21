@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.24 — 2026-12-21
+
+- Stop ending long runs because the model repeats a call or a call keeps failing. Long tasks go
+  on until the model finishes or you stop them, with the usual check-in at **Steps before checking
+  in**.
+- End a finished reply at once instead of showing it as being written for a few more seconds.
+- Open the browser sign-in as soon as you save a new sign-in connector, such as Atlassian.
+
 ## 0.27.23 — 2026-12-16
 
 - Connect MCP servers that need your own OAuth app, such as Slack's. Run `sidekick mcp add` with
