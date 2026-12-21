@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentRunProfile, type AgentToolCatalogOptions } from '../../shared/agentToolCatalog'
-import { toolExecutionFailed, toolExecutionSucceeded } from '../../shared/agentRuntime'
+import { toolExecutionSucceeded } from '../../shared/agentRuntime'
 import { projectAgentRunEvents } from '../../shared/agentEventProjection'
 import { ProviderSetupError } from '../../shared/providerErrors'
 import type { ProviderChatRequest, ProviderStreamChunk } from '../../shared/providerRuntime'
@@ -11,6 +11,7 @@ import {
   AgentRunKernel,
   PROVIDER_BUSY_RETRY_DELAYS_MS,
   STREAM_DROP_RETRY_DELAY_MS,
+  mayAnnounceNextStep,
   sampleProviderTurn,
   type AgentKernelProviderSampler,
   type AgentKernelModelTurn,
@@ -1196,145 +1197,6 @@ describe('AgentRunKernel', () => {
     expect(router.execute).not.toHaveBeenCalled()
   })
 
-  it('stops identical tool failures independently of retryability', async () => {
-    let callIndex = 0
-    const repeatedCall: AgentKernelProviderSampler = async () => {
-      callIndex++
-      return {
-        result: { ok: true },
-        turn: {
-          content: '',
-          thinking: '',
-          thinkingBlocks: [],
-          toolCalls: [
-            {
-              id: `repeated-call-${callIndex}`,
-              function: {
-                name: 'shell',
-                arguments: {
-                  title: 'Check page',
-                  command: 'curl http://localhost:3000',
-                  accessLevel: 'auto'
-                }
-              }
-            }
-          ],
-          usage: { promptTokens: 10, completionTokens: 5, doneReason: 'tool_calls' }
-        }
-      }
-    }
-    const router = {
-      execute: vi.fn(async () =>
-        toolExecutionFailed({
-          title: 'Check page',
-          code: 'workspace_scope',
-          message: 'Command is outside the workspace',
-          retryable: false
-        })
-      )
-    }
-    const kernel = new AgentRunKernel(store, undefined, repeatedCall)
-
-    const result = await kernel.start(input(router))
-
-    expect(result.phase).toBe('failed')
-    expect(result.error).toContain('stopped after 5 identical failed calls')
-    expect(router.execute).toHaveBeenCalledTimes(5)
-    expect(result.messages.filter(({ role }) => role === 'tool').at(-1)?.content).toContain(
-      'sidekick_tool_guard'
-    )
-  })
-
-  it('closes every tool call in a batch after one call triggers a hard loop stop', async () => {
-    let turnIndex = 0
-    const sampler: AgentKernelProviderSampler = async () => {
-      turnIndex++
-      return {
-        result: { ok: true },
-        turn: {
-          content: '',
-          thinking: '',
-          thinkingBlocks: [],
-          toolCalls: [
-            {
-              id: `failing-${turnIndex}`,
-              function: {
-                name: 'shell',
-                arguments: { title: 'Fail', command: 'false', accessLevel: 'auto' }
-              }
-            },
-            ...(turnIndex === 5
-              ? [
-                  {
-                    id: 'skipped-after-loop',
-                    function: { name: 'wait', arguments: { seconds: 1 } }
-                  }
-                ]
-              : [])
-          ],
-          usage: { promptTokens: 10, completionTokens: 5, doneReason: 'tool_calls' }
-        }
-      }
-    }
-    const router = {
-      execute: vi.fn(async () =>
-        toolExecutionFailed({
-          title: 'Fail',
-          code: 'workspace_scope',
-          message: 'Outside workspace'
-        })
-      )
-    }
-    const kernel = new AgentRunKernel(store, undefined, sampler)
-
-    const result = await kernel.start(input(router))
-    const finalToolMessages = result.messages.filter(({ role }) => role === 'tool').slice(-2)
-
-    expect(result.phase).toBe('failed')
-    expect(router.execute).toHaveBeenCalledTimes(5)
-    expect(finalToolMessages.map(({ tool_call_id }) => tool_call_id)).toEqual([
-      'failing-5',
-      'skipped-after-loop'
-    ])
-    expect(finalToolMessages[1].content).toContain('earlier call in this batch')
-  })
-
-  it('stops repeated correctable validation failures without invoking the tool', async () => {
-    catalog = {
-      surface: 'conversation',
-      workspaceRoot: '/project',
-      capabilities: ['workspace.write']
-    }
-    let callIndex = 0
-    const malformedEdit: AgentKernelProviderSampler = async () => {
-      callIndex++
-      return {
-        result: { ok: true },
-        turn: {
-          content: '',
-          thinking: '',
-          thinkingBlocks: [],
-          toolCalls: [
-            {
-              id: `edit-${callIndex}`,
-              function: { name: 'apply_patch', arguments: { accessLevel: 'auto' } }
-            }
-          ],
-          usage: { promptTokens: 10, completionTokens: 5, doneReason: 'tool_calls' }
-        }
-      }
-    }
-    const router = { execute: vi.fn() }
-    const kernel = new AgentRunKernel(store, undefined, malformedEdit)
-
-    const result = await kernel.start(input(router))
-
-    expect(result.phase).toBe('failed')
-    expect(result.error).toContain('5 identical failed calls')
-    expect(router.execute).not.toHaveBeenCalled()
-    expect(result.messages.filter(({ role }) => role === 'tool')[0].content).toContain('patch')
-  })
-
   it('returns malformed provider JSON as a tool result and lets the model recover', async () => {
     const router = { execute: vi.fn() }
     const sampler = sequence(
@@ -1358,52 +1220,6 @@ describe('AgentRunKernel', () => {
       'incomplete JSON arguments'
     )
     expect(router.execute).not.toHaveBeenCalled()
-  })
-
-  it('keeps repeated-call reminders model-only and lets the run recover', async () => {
-    let callIndex = 0
-    const repeatedRead = (): AgentKernelProviderSampler => async () => {
-      callIndex++
-      return {
-        result: { ok: true },
-        turn: {
-          content: '',
-          thinking: '',
-          thinkingBlocks: [],
-          toolCalls: [
-            {
-              id: `background-${callIndex}`,
-              function: { name: 'list_background_tasks', arguments: {} }
-            }
-          ],
-          usage: { promptTokens: 10, completionTokens: 5, doneReason: 'tool_calls' }
-        }
-      }
-    }
-    const router = { execute: vi.fn(async () => ({ tasks: [] })) }
-    const kernel = new AgentRunKernel(
-      store,
-      undefined,
-      sequence(
-        ...Array.from({ length: 8 }, () => repeatedRead()),
-        sampledTurn({ content: 'Stopped polling and finished.' })
-      )
-    )
-
-    const result = await kernel.start(input(router))
-
-    expect(result).toMatchObject({ phase: 'completed', content: 'Stopped polling and finished.' })
-    expect(router.execute).toHaveBeenCalledTimes(8)
-    const toolMessages = result.messages.filter(({ role }) => role === 'tool')
-    expect(
-      toolMessages.filter(({ content }) => content?.includes('reason="repeat_call"'))
-    ).toHaveLength(3)
-    expect(
-      store
-        .listEvents('run-1')
-        .filter(({ type }) => type === 'run.retrying')
-        .some(({ payload }) => String(payload.reason).startsWith('tool_guard_'))
-    ).toBe(false)
   })
 
   it('publishes the actual resolution after a long event history', () => {
@@ -2601,7 +2417,6 @@ describe('AgentRunKernel', () => {
         toolCalls: [{ id: 'a', function: { name: 'shell', arguments: { command: 'make' } } }]
       }),
       sampledTurn({ content: 'Done' }),
-      sampledTurn({ content: 'DONE' }),
       sampledTurn({
         toolCalls: [{ id: 'b', function: { name: 'shell', arguments: { command: 'make' } } }]
       }),
@@ -3546,6 +3361,30 @@ describe('AgentRunKernel', () => {
     expect(String(sampler.mock.calls[3][0].messages.at(-1)?.content)).toContain('sidekick_continue')
   })
 
+  it('ends a run whose last reply reads as finished without asking the model again', async () => {
+    // The check held a finished reply as "writing" for seconds on a local model.
+    const sampler = vi.fn(
+      sequence(
+        sampledTurn({
+          toolCalls: [{ id: 'a', function: { name: 'tool_output', arguments: { handle: 'a' } } }]
+        }),
+        sampledTurn({ content: 'The generator is written.\n\nLet me know if you want changes.' })
+      )
+    )
+
+    const result = await new AgentRunKernel(store, undefined, sampler).start(input())
+
+    expect(result).toMatchObject({ phase: 'completed' })
+    expect(sampler).toHaveBeenCalledTimes(2)
+    expect(
+      [
+        'Writing the generator now.',
+        'Now I\u2019ll write the CLI:',
+        'Starting with the spec.'
+      ].every(mayAnnounceNextStep)
+    ).toBe(true)
+  })
+
   describe('with a verification pass', () => {
     const summary = {
       status: 'unverified' as const,
@@ -3601,46 +3440,6 @@ describe('AgentRunKernel', () => {
         payload: { summary: { status: 'unverified' } }
       })
     })
-  })
-
-  it('stops after six turns in which only to-do updates succeed and every other call fails', async () => {
-    let turn = 0
-    const sampler: AgentKernelProviderSampler = async () => {
-      turn++
-      const call = (id: string, name: string, args: Record<string, unknown>) => ({
-        id: `${id}-${turn}`,
-        function: { name, arguments: args }
-      })
-      return {
-        result: { ok: true },
-        turn: {
-          content: '',
-          thinking: '',
-          thinkingBlocks: [],
-          toolCalls: [
-            call('shell', 'shell', {
-              title: 'Check',
-              command: `check-${turn}`,
-              accessLevel: 'auto'
-            }),
-            call('todo', 'manage_todo_list', { operation: 'write', todoList: [] })
-          ],
-          usage: { promptTokens: 10, completionTokens: 5, doneReason: 'tool_calls' }
-        }
-      }
-    }
-    const router = {
-      execute: vi.fn(async (name: string) =>
-        name === 'manage_todo_list'
-          ? { content: 'ok' }
-          : toolExecutionFailed({ title: 'Check', code: 'workspace_scope', message: 'Refused' })
-      )
-    }
-
-    const result = await new AgentRunKernel(store, undefined, sampler).start(input(router))
-
-    expect(result.phase).toBe('failed')
-    expect(result.error).toContain('6 consecutive tool turns')
   })
 
   it('keeps two streamed calls that share an id as two calls', async () => {
@@ -3848,8 +3647,7 @@ describe('AgentRunKernel', () => {
       const result = await settle(running)
 
       expect(result).toMatchObject({ phase: 'completed', finalResponse: 'Read it.' })
-      // The fifth asks whether "Read it." left a step undone.
-      expect(sampler).toHaveBeenCalledTimes(5)
+      expect(sampler).toHaveBeenCalledTimes(4)
       expect(router.execute).toHaveBeenCalledTimes(1)
       // The turn after the tool is asked again with the tool's result, not by running it again.
       expect(sampler.mock.calls[3][0].messages).toEqual(sampler.mock.calls[2][0].messages)

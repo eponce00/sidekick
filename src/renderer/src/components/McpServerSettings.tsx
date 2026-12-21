@@ -220,7 +220,7 @@ export function McpServerSettings({
           <p className="mcp-hint">
             {pastedConnector?.transport === 'streamable-http' &&
             pastedConnector.catalogId === 'atlassian'
-              ? 'SideKick will use the official Atlassian connector and open your browser for sign-in when you connect.'
+              ? 'SideKick will use the official Atlassian connector and open your browser for sign-in when you save.'
               : 'Paste a connector’s web address or a command that starts it on this computer.'}
           </p>
           {suggestions.length > 0 && (

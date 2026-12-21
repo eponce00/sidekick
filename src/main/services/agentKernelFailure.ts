@@ -1,4 +1,4 @@
-import type { ToolExecutionError, ToolExecutionResult } from '../../shared/agentRuntime'
+import type { ToolExecutionError } from '../../shared/agentRuntime'
 import {
   ProviderSetupError,
   providerConnectionFailureKind,
@@ -90,27 +90,6 @@ function providerRefusal(error: ProviderRequestError): ProviderFailure | null {
   if (status >= 500)
     return unavailable('transient', `The model server failed while handling the request (${http}).`)
   return refused('invalid_arguments', `The provider refused the request (${http}).`)
-}
-
-/** Add model-facing recovery guidance without changing observed tool outcome or side effects. */
-export function withToolGuard(result: ToolExecutionResult, guard: string): ToolExecutionResult {
-  return {
-    ...result,
-    modelContent: `${result.modelContent}\n${guard}`,
-    ...(result.error
-      ? {
-          error: {
-            ...result.error,
-            recovery: [
-              result.error.recovery,
-              'SideKick detected repeated behavior; do not repeat the unchanged approach.'
-            ]
-              .filter(Boolean)
-              .join(' ')
-          }
-        }
-      : {})
-  }
 }
 
 /** Pure terminal policy shared by the durable transition and caller-facing result. */
