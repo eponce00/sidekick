@@ -358,8 +358,9 @@ and says which ones another skill hides.
   asked to make one call at a time. If it happens again in the same reply to you, the reply ends.
 - Web pages and MCP responses are untrusted content. They cannot promote their text into system
   instructions.
-- Repeated successful calls receive quiet model guidance rather than visible warning banners or
-  false failures. Repeated actual failures and global run-budget exhaustion still stop safely.
+- A run is never stopped because the model repeats a call or a call keeps failing; long tasks
+  retry and change approach on their own. A long reply only pauses at **Steps before checking in**;
+  see [Long replies](CHAT.md#while-a-reply-is-being-written).
 
 The [permission policy](PERMISSIONS.md) controls which eligible tools execute automatically, which
 ask first, and which are denied. The [architecture guide](../architecture/OVERVIEW.md) describes the

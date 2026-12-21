@@ -1,7 +1,6 @@
 /**
  * Rounds before a reply pauses to ask whether to go on. Long agentic work runs hundreds of tool
- * calls, and loop guards now catch runaway repetition, so the pause is a long-run checkpoint, not
- * the guard against loops.
+ * calls, so the pause is a long-run checkpoint.
  */
 export const DEFAULT_TOOL_CALL_LIMIT = 500
 export const MIN_TOOL_CALL_LIMIT = 10

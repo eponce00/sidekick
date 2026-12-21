@@ -3,8 +3,7 @@ import type { AgentArtifactDraft } from '../../shared/agentRunApi'
 import {
   AgentToolLoopError,
   classifyAgentKernelFailure,
-  ProviderRequestError,
-  withToolGuard
+  ProviderRequestError
 } from './agentKernelFailure'
 import {
   getAgentToolDefinitions,
@@ -86,7 +85,6 @@ import {
   type AgentToolExecutionContext,
   type AgentToolExecutor
 } from './agentToolRegistry'
-import { AgentToolRecoveryController } from './agentToolRecoveryController'
 import type { VerificationTerminalDecision } from '../../shared/verification'
 import type { AgentPlanReview, AgentPlanStage } from '../../shared/agentPlans'
 import type { AgentPlanTerminalDecision } from './agentPlanService'
@@ -548,6 +546,31 @@ Look only at your last reply. If it says what you will do next and you have not 
 </sidekick_continuation_check>`
 
 const CONTINUE_NUDGE = `<sidekick_continue trust="app-policy">Your last reply said what you would do next, but your turn ended before you did it. Take that step now.</sidekick_continue>`
+
+/**
+ * Whether a reply's last sentence may announce a next step, so it is worth asking the model. The
+ * check is a whole request, which a local model takes seconds to answer while the reply still shows
+ * as being written, so a reply that reads as a finished answer ends without it.
+ */
+export function mayAnnounceNextStep(content: string): boolean {
+  const paragraph =
+    content
+      .trim()
+      .split(/\n\s*\n/)
+      .at(-1) ?? ''
+  if (/(?::|\u2026|\.\.\.)\s*$/.test(paragraph)) return true
+  const sentence = paragraph.split(/(?<=[.!?])\s+/).at(-1) ?? ''
+  return (
+    /\b(?:I(?:'|\u2019)ll|I will|I(?:'|\u2019)m going to|let(?:'|\u2019)s|let me(?! know))\b/i.test(
+      sentence
+    ) ||
+    /^(?:now|next|then|first)\b/i.test(sentence) ||
+    /^(?:start|writ|creat|build|add|implement|updat|mov|fix|runn|check|mak|generat|wir)ing\b/i.test(
+      sentence
+    ) ||
+    /\bnow[.!]?$/i.test(sentence)
+  )
+}
 
 /** Whether the model, asked about its last reply, says it stopped before a step it announced. */
 function announcedUntakenStep(turn: AgentKernelModelTurn): boolean {
@@ -1506,7 +1529,6 @@ The user approved this exact plan revision. Act capabilities are now available a
     let finalContent = ''
     let finalThinking = ''
     let toolRounds = 0
-    const toolRecovery = new AgentToolRecoveryController()
     let researchSourceAttempted = false
     let researchGuardInjected = false
     // A turn that follows a goal continuation or a steered message starts a new paragraph.
@@ -2240,7 +2262,7 @@ The user approved this exact plan revision. Act capabilities are now available a
             !continuationRequested &&
             !planDecision &&
             !input.goalController &&
-            turn.content.trim() &&
+            mayAnnounceNextStep(turn.content) &&
             (await this.announcedUntakenStep(
               { ...activeRequest, tools: toolDefinitions },
               input.threadId,
@@ -2304,12 +2326,9 @@ The user approved this exact plan revision. Act capabilities are now available a
           input.maxToolRounds += Math.max(25, Math.ceil(input.maxToolRounds / 2))
         }
 
-        let turnSuccessCount = 0
-        let turnFailureCount = 0
         let turnMadeProgress = false
         let turnReportedGoal = false
         let lastToolMessage: ProviderChatMessage | undefined
-        let callStopReason: string | undefined
         let planKeepRequested = false
         // Decided before the batch runs, so the call that completes the goal
         // still executes and only work requested after completion is refused.
@@ -2477,15 +2496,6 @@ The user approved this exact plan revision. Act capabilities are now available a
                 'Do not call tools. Reply now with what you found, and say what is left unchecked, for the agent that delegated this task.',
               startedAt
             })
-          } else if (callStopReason) {
-            result = toolExecutionFailed({
-              title,
-              code: 'loop_detected',
-              message: `Tool was not executed because an earlier call in this batch triggered the run loop guard: ${callStopReason}`,
-              retryable: false,
-              recoveryAction: 'stop',
-              startedAt
-            })
           } else {
             const invalid = validatePreparedAgentToolCall(
               currentCatalog(input),
@@ -2570,39 +2580,12 @@ The user approved this exact plan revision. Act capabilities are now available a
               result = await runPrepared(item)
             }
           }
-          const guard = callStopReason
-            ? {}
-            : toolRecovery.observeCall({
-                name: call.name,
-                arguments: call.arguments,
-                result,
-                readOnly: entry?.risk === 'read' && call.name !== 'wait' && call.name !== 'ask_user'
-              })
-          if (guard.warning) {
-            result = withToolGuard(result, guard.warning)
-          }
-          if (guard.stopReason) {
-            callStopReason = guard.stopReason
-            result = toolExecutionFailed({
-              title,
-              code: 'loop_detected',
-              message: guard.stopReason,
-              retryable: false,
-              recoveryAction: 'stop',
-              recovery:
-                'Stop this repeated approach. Start a materially different task or provide new information before trying again.',
-              modelContent: `${result.modelContent}\n<sidekick_tool_guard trust="app-policy" reason="${guard.reason}" count="${guard.count}">\n${guard.stopReason}\n</sidekick_tool_guard>`,
-              media: result.media,
-              startedAt
-            })
-          }
           if (result.status === 'success') {
-            if (call.name !== 'manage_todo_list') turnSuccessCount++
             if (call.name === 'update_goal') turnReportedGoal = true
             else if (entry && entry.risk !== 'read' && call.name !== 'manage_todo_list') {
               turnMadeProgress = true
             }
-          } else if (result.status === 'error' || result.status === 'denied') turnFailureCount++
+          }
           if (
             call.name === 'present_plan' &&
             result.data &&
@@ -2633,7 +2616,6 @@ The user approved this exact plan revision. Act capabilities are now available a
           // "Deny and stop" ends the run once the refusal is on record.
           if (stopAfterDenial) this.stop(input.id)
         }
-        if (callStopReason) throw new AgentToolLoopError(callStopReason)
         if (toolRoundsAfterGoalComplete >= 2 || toolRoundsAfterBudgetSpent >= 2) {
           // Refused once and asked for tools again: the outcome is already in
           // the transcript, so end on it rather than loop.
@@ -2671,11 +2653,6 @@ The user approved this exact plan revision. Act capabilities are now available a
           }
         }
         if (turnMadeProgress && !turnReportedGoal) input.goalController?.onProgress?.()
-        const turnGuard = toolRecovery.observeTurn(turnSuccessCount, turnFailureCount)
-        if (turnGuard.warning && lastToolMessage) {
-          lastToolMessage.content = `${lastToolMessage.content || ''}\n${turnGuard.warning}`
-        }
-        if (turnGuard.stopReason) throw new AgentToolLoopError(turnGuard.stopReason)
         const verificationReminder = lastToolMessage
           ? input.verificationController?.afterToolRound?.()
           : undefined

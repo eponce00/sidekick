@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   AgentToolLoopError,
   classifyAgentKernelFailure,
-  ProviderRequestError,
-  withToolGuard
+  ProviderRequestError
 } from './agentKernelFailure'
-import { toolExecutionFailed, toolExecutionSucceeded } from '../../shared/agentRuntime'
 import { ProviderSetupError } from '../../shared/providerErrors'
 
 describe('kernel terminal policy', () => {
@@ -101,31 +99,6 @@ describe('kernel terminal policy', () => {
       expect(classifyAgentKernelFailure(error, false).error.code).toBe('internal')
   })
 
-  it('adds recovery guidance without rewriting tool results or mutating prior evidence', () => {
-    const failure = toolExecutionFailed({
-      title: 'Patch',
-      code: 'stale_read',
-      message: 'Changed',
-      recovery: 'Read again.',
-      retryable: true
-    })
-    const before = structuredClone(failure)
-    const guarded = withToolGuard(failure, 'Change strategy')
-    expect(failure).toEqual(before)
-    expect(guarded.error).toEqual({
-      ...failure.error,
-      recovery:
-        'Read again. SideKick detected repeated behavior; do not repeat the unchanged approach.'
-    })
-    expect(guarded.status).toBe(failure.status)
-    expect(guarded.data).toBe(failure.data)
-    expect(guarded.modelContent).toBe(`${failure.modelContent}\nChange strategy`)
-    const success = toolExecutionSucceeded({ title: 'Read', data: { text: 'unchanged' } })
-    expect(withToolGuard(success, 'Do not re-read')).toEqual({
-      ...success,
-      modelContent: `${success.modelContent}\nDo not re-read`
-    })
-  })
   it('retains internal errors as retryable without inventing a successful final response', () => {
     expect(classifyAgentKernelFailure(new Error('provider failed'), false)).toEqual({
       phase: 'failed',

@@ -6,7 +6,7 @@ import { delimiter, join } from 'path'
  * `powershell -Command "..."` makes the outer shell expand `$_` and variables inside double
  * quotes, and Windows PowerShell 5.1 drops embedded quotes when it passes arguments to a
  * program, so a valid script arrives broken. Models retry such commands with new arguments
- * until the loop guard stops them; naming the cause on the first failure ends that.
+ * again and again; naming the cause on the first failure ends that.
  */
 const NESTED_POWERSHELL =
   /(?:^|[;|&({])\s*(?:&\s*)?["']?(?:[\w:\\/. -]*[\\/])?(?:powershell|pwsh)(?:\.exe)?["']?\s+(?:-\w+\s+)*?-c(?:ommand)?\b/i

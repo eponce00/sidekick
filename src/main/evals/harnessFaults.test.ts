@@ -309,27 +309,6 @@ describe('harness faults from real runs', () => {
       if (pid && alive(pid)) process.kill(pid)
     }
   }, 60_000)
-
-  it('stops a model that repeats the same failing call', async () => {
-    await scenario(
-      {
-        capabilities: ['workspace.read'],
-        request: 'What does missing.txt say?',
-        reply: (step) =>
-          step < 12
-            ? { toolCall: { name: 'read', arguments: { path: 'missing.txt' } } }
-            : { content: 'It does not exist.' }
-      },
-      ({ result, requests }) => {
-        const reads = result.events.filter(
-          (event) => event.type === 'tool.completed' && event.payload.name === 'read'
-        )
-        expect(lastToolResult(requests[2].messages)).toContain('<sidekick_tool_guard')
-        expect(reads.length).toBeLessThanOrEqual(5)
-        expect(reads.at(-1)?.payload.result).toMatchObject({ error: { code: 'loop_detected' } })
-      }
-    )
-  }, 60_000)
 })
 
 function alive(pid: number): boolean {

@@ -33,6 +33,7 @@ import {
   TodoList
 } from '../icons'
 import type { GlobalInstructions } from '../../../shared/workspaceInstructions'
+import type { McpServerConfig } from '../../../shared/types'
 import type { ProviderSettings } from '../types/app.types'
 import {
   DEFAULT_TOOL_CALL_LIMIT,
@@ -243,11 +244,28 @@ function SettingsModal({
           toolCallLimitVersion: TOOL_CALL_LIMIT_POLICY_VERSION
         })
       const result = await onSave(prepared(settings), prepared(openedWith))
-      if (result.success) onClose()
-      else setSaveError(result.error || 'Settings could not be saved.')
+      if (result.success) {
+        onClose()
+        void signInToAddedConnectors(mcpServers, openedWith.mcpServers ?? [])
+      } else setSaveError(result.error || 'Settings could not be saved.')
     } finally {
       setSaving(false)
     }
+  }
+
+  /** Saving approved what a new sign-in connector contacts, so its sign-in opens next, one at a time. */
+  const signInToAddedConnectors = async (
+    servers: McpServerConfig[],
+    before: McpServerConfig[]
+  ): Promise<void> => {
+    const added = servers.filter(
+      (server) =>
+        server.enabled !== false &&
+        server.transport === 'streamable-http' &&
+        server.authentication === 'oauth' &&
+        !before.some((existing) => existing.id === server.id)
+    )
+    for (const server of added) await window.api.mcp.authenticate(server.id).catch(() => undefined)
   }
 
   const handleExportDiagnostics = async (): Promise<void> => {

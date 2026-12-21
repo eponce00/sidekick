@@ -152,7 +152,7 @@ an edit fails and the target changed since it was read, the stale read is report
 After two production mutation-schema failures—or two identical ambiguous exact edits—the kernel
 can switch at a safe provider boundary to a probe-verified fallback, promote it for future runs,
 and continue the same transcript. This lets a model that cannot reliably express exact-edit scope
-move to canonical `apply_patch` instead of exhausting the generic loop guard. A manually pinned
+move to canonical `apply_patch` instead of failing the same edit again and again. A manually pinned
 contract is never overridden. Shell commands remain an escape hatch for generated output,
 formatters, and broad mechanical transformations, not the ordinary code-editing path.
 
@@ -299,7 +299,9 @@ a text reply, the model is asked, with thinking off and out of sight, whether th
 the task or announced a step it has not taken, as in Gemini CLI's next-speaker check; a local model
 ended turns on "Writing the generator now." If it announced one, it is told to take it
 (`announced_next_step`, kept in the journal but not shown in the reply), once until it does tool
-work again. A plan or goal decides that itself.
+work again. A plan or goal decides that itself. The question is a whole model request, so it is
+asked only when the reply's last sentence may announce a step (`mayAnnounceNextStep`), such as one
+that says "I'll" or ends on a colon; a finished answer completes at once.
 
 The renderer bridge exposes run start, stop, event reads, recovery, and durable interaction resolution. For agent commands it exposes only the user's own terminal controls: list and read a conversation's commands, stop one, move one to the background, and type into one. The user's own shells have a separate `userTerminal` bridge, described under [User terminals](#user-terminals). It does not expose raw provider streaming, model-initiated command execution, workspace mutation, MCP execution, or web search. Shared `projectAgentRunEvents` is the only event-to-message projection for streamed text, thinking, tools, artifacts, permissions, questions, tool limits, compaction, usage, and terminal state.
 
