@@ -1,3 +1,5 @@
+import log from 'electron-log/main'
+import { installSubprocessDiagnostics } from './services/subprocessDiagnostics'
 import { app, BrowserWindow, dialog, ipcMain, powerMonitor } from 'electron'
 import { join } from 'path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
@@ -105,6 +107,10 @@ if (is.dev || e2eUserDataPath) {
   if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain')
   app.setName(PRODUCT_IDENTITY.productName)
   app.setPath('userData', e2eUserDataPath ?? join(app.getPath('appData'), 'sidekick-dev'))
+}
+
+if (process.platform === 'win32') {
+  installSubprocessDiagnostics((entry) => log.info('Subprocess started', entry))
 }
 
 // Automated runs quit on their own schedule and cannot answer a dialog.

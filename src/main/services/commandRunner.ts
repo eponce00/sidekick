@@ -1,3 +1,5 @@
+import { recordTerminal } from './subprocessDiagnostics'
+import { windowsDiscovery } from './windowsHelpers'
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { createWriteStream, mkdirSync, rmSync, writeFileSync } from 'fs'
 import { dirname } from 'path'
@@ -32,41 +34,38 @@ function isAlive(pid: number): boolean {
  * Start-Process or nohup. On Windows they are the shell's descendants created since the command
  * started; on Unix the terminal's process group, given as its negative id.
  */
-function leftoverProcesses(shellPid: number, since: number): Promise<number[]> {
-  if (process.platform !== 'win32') return Promise.resolve(isAlive(-shellPid) ? [-shellPid] : [])
-  return new Promise((resolve) => {
-    let listing = ''
-    const query = spawn(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        'Get-CimInstance Win32_Process | Where-Object CreationDate | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $([DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds())" }'
-      ],
-      { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+async function leftoverProcesses(
+  shellPid: number,
+  since: number,
+  directOnly = false
+): Promise<number[]> {
+  if (process.platform !== 'win32') return isAlive(-shellPid) ? [-shellPid] : []
+  const listing = await windowsDiscovery('processes').catch(() => '')
+  const children = new Map<number, number[]>()
+  for (const line of listing.split(/\r?\n/)) {
+    const [pid, parent, created] = line.trim().split(' ').map(Number)
+    // A parent id can outlive its process and be reused; only processes newer than the
+    // command can be its own.
+    if (
+      !Number.isSafeInteger(pid) ||
+      pid <= 0 ||
+      !Number.isFinite(created) ||
+      created < since - 1_000
     )
-    query.stdout.on('data', (chunk: Buffer) => (listing += chunk.toString()))
-    query.on('error', () => resolve([]))
-    query.on('close', () => {
-      const children = new Map<number, number[]>()
-      for (const line of listing.split(/\r?\n/)) {
-        const [pid, parent, created] = line.trim().split(' ').map(Number)
-        // A parent id can outlive its process and be reused; only processes newer than the
-        // command can be its own.
-        if (!pid || !Number.isFinite(created) || created < since - 1_000) continue
-        children.set(parent, [...(children.get(parent) ?? []), pid])
-      }
-      const found: number[] = []
-      const queue = [...(children.get(shellPid) ?? [])]
-      while (queue.length) {
-        const pid = queue.shift()!
-        found.push(pid)
-        queue.push(...(children.get(pid) ?? []))
-      }
-      resolve(found.filter(isAlive))
-    })
-  })
+      continue
+    children.set(parent, [...(children.get(parent) ?? []), pid])
+  }
+  const visited = new Set([shellPid])
+  const found: number[] = []
+  const queue = [...(children.get(shellPid) ?? [])]
+  while (queue.length) {
+    const pid = queue.shift()!
+    if (visited.has(pid)) continue
+    visited.add(pid)
+    found.push(pid)
+    if (!directOnly) queue.push(...(children.get(pid) ?? []))
+  }
+  return found.filter(isAlive)
 }
 
 function decodeCliXmlText(value: string): string {
@@ -158,8 +157,6 @@ $global:SideKickExitCode = if ($null -ne $sidekickExitCode -and $sidekickExitCod
  * Runs a wrapped command from a file beside its log. Passing the script as an argument lets
  * Windows argv quoting corrupt commands that contain quotes (for example `node -e "..."`), which
  * could start an interactive child, report exit 0, and leave the workspace directory locked.
- * -EncodedCommand avoided that, but antivirus heuristics count it as a malware trait, as they
- * do -ExecutionPolicy Bypass, so the file is read into a script block instead of run with -File.
  * Windows PowerShell's `curl` and `wget` are aliases of Invoke-WebRequest, which takes none of
  * curl's arguments; models mean curl.exe. The aliases are in every scope, so only removing them
  * here, before the script block, reaches the command. Invoke-WebRequest without -UseBasicParsing
@@ -297,22 +294,11 @@ export class CommandRunner {
    * Windows has no process groups: a program the shell launched as the tree was being killed
    * survives it. Such an orphan still names the dead shell as its parent; end its tree too.
    */
-  private sweepOrphans(shellPid: number | undefined): void {
+  private sweepOrphans(shellPid: number | undefined, since: number): void {
     if (process.platform !== 'win32' || !shellPid) return
-    try {
-      spawn(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${Math.trunc(shellPid)}' | ForEach-Object { taskkill.exe /pid $_.ProcessId /t /f | Out-Null }`
-        ],
-        { windowsHide: true, stdio: 'ignore' }
-      ).on('error', () => undefined)
-    } catch {
-      // Best effort: the command is already reported as stopped.
-    }
+    void leftoverProcesses(shellPid, since, true).then((pids) =>
+      this.terminate({ kind: 'leftovers', pids })
+    )
   }
 
   cancel(id: string): boolean {
@@ -389,6 +375,7 @@ export class CommandRunner {
         GIT_PAGER: 'cat'
       } as Record<string, string>
     })
+    recordTerminal(file, terminal.pid)
     const running: ActiveProcess = { kind: 'pty', pty: terminal }
     this.active.set(options.id, running)
     options.onStart?.({ pty: true })
@@ -462,7 +449,7 @@ export class CommandRunner {
       })
       const exitSubscription = terminal.onExit(({ exitCode, signal }) => {
         const cancelled = !timedOut && (this.cancelled.delete(options.id) || signal === 15)
-        if (cancelled || timedOut) this.sweepOrphans(terminal.pid)
+        if (cancelled || timedOut) this.sweepOrphans(terminal.pid, startedAt)
         const report = (outlived: boolean): void => {
           const stopped = outlived && this.cancelled.delete(options.id)
           finish({
@@ -525,6 +512,7 @@ export class CommandRunner {
     const args = launch
       ? ['-NoProfile', '-NonInteractive', ...launch.args]
       : ['-c', options.command]
+    const startedAt = Date.now()
     const child = spawn(options.process?.file ?? shell, options.process?.args ?? args, {
       cwd: options.cwd,
       windowsHide: true,
@@ -637,7 +625,7 @@ export class CommandRunner {
       // output and outlives it, so the output never closes. A stopped shell's exit is enough.
       child.on('exit', () => {
         if (!this.cancelled.has(options.id)) return
-        this.sweepOrphans(child.pid)
+        this.sweepOrphans(child.pid, startedAt)
         settleTimer ??= setTimeout(() => {
           this.cancelled.delete(options.id)
           finish(() => ({

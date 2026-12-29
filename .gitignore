@@ -87,6 +87,9 @@ __pycache__/
 # Fetched and verified by scripts/fetch-computer-driver.cjs
 build/computer-driver/
 
+# Compiled from src/main/windows by scripts/build-windows-helpers.cjs
+build/windows-helpers/
+
 # Local Netlify folder
 .netlify
 artifact-smoke/

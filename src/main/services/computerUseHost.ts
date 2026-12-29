@@ -149,7 +149,7 @@ export function computerUseService(): ComputerUseService | null {
     userIdleSeconds: () => powerMonitor.getSystemIdleTime(),
     waitingForUser: (appName) => void showWaitingNotice(appName),
     appWindows,
-    startApp: (path) => void appWindows.launch(path),
+    startApp: (path) => appWindows.launch(path),
     armStop: armEscape,
     notifyActive: (appName) => {
       if (!Notification.isSupported()) return

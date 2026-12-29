@@ -30,6 +30,8 @@ const processTests = [
   'src/main/services/credentialRedactionPoints.test.ts',
   'src/main/services/directOfficeHelper*.test.ts',
   'src/main/services/officeHelperWiring.test.ts',
+  'src/main/services/subprocessDiagnostics.test.ts',
+  'src/main/services/windowsHelpers.test.ts',
   'src/main/services/toolRefusals.test.ts',
   'src/main/services/workspaceVerificationService.test.ts',
   'src/main/services/worktreeCreationHooks.test.ts'

@@ -1,3 +1,4 @@
+import { withToolProcessContext } from './subprocessDiagnostics'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import {
   getDefaultEnvironment,
@@ -168,7 +169,7 @@ function sdkAdapter(
   config: McpServerConfig
 ): McpConnectionAdapter {
   return {
-    connect: () => client.connect(transport),
+    connect: () => withToolProcessContext('mcp', () => client.connect(transport)),
     close: async () => {
       await Promise.allSettled([client.close(), transport.close()])
     },

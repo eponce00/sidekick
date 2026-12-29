@@ -105,6 +105,7 @@ async function main() {
     env.ELECTRON_EXEC_PATH = join(runtimeRoot, 'Electron.app/Contents/MacOS/Electron')
   }
   if (process.platform === 'win32') {
+    require('./build-windows-helpers.cjs').buildWindowsHelpers()
     // Only computer use needs it, so being offline shouldn't stop the app from starting.
     await fetchComputerDriver().catch((error) =>
       console.warn(`Computer use won't be available: ${error.message}`)

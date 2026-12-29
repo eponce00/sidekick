@@ -386,9 +386,11 @@ apps: once approved, SideKick starts a Start Menu app's executable itself, with 
 `computerUseService.ts` resolves an app from its real executable path on every call, keeps one chat in
 control at a time, and clears a chat's approvals when the user presses Esc. Input goes in the
 background unless the driver reports that an app can't take it there. The real mouse and keyboard then
-need a pause in the user's own input, and are refused for equipment software. SideKick lists apps and
-windows through its own long-lived helper (`computerUseWindows.ts`) rather than the driver, since this
-happens on every step, and draws the agent's pointer itself with the driver's turned off.
+need a pause in the user's own input, and are refused for equipment software. The read-only `SideKick.Discovery.exe` lists running apps, Start Menu shortcuts and Store
+identities. The service checks the running app's PID and path again after approval before asking
+`SideKick.Automation.exe` for its windows or restoring a minimized window. This long-lived helper
+accepts a fixed set of requests over standard input and releases held input on shutdown. SideKick
+draws the agent's pointer itself with the driver's turned off.
 While Esc is armed, `computerUseHighlight.ts` outlines the app with a click-through window that runs no
 script and stays out of screen captures. The end of a run gives back the driver, Esc and the one-chat
 lock, lets go of a held mouse button, and puts back what the user had copied. The helper keeps that copy
@@ -425,7 +427,7 @@ many paths. Images go to scans first, up to the provider's per-request image bud
 run preparer passes to the tool session (zero for a model without vision). Scanned pages are also
 rendered and recognized by the operating system (`systemOcr.ts`), because an image leaves the
 request once newer ones fill that budget, and the provider boundary then says so in the tool result:
-`Windows.Media.Ocr` through Windows PowerShell, Apple's Vision framework through JavaScript for
+`Windows.Media.Ocr` through `SideKick.Ocr.exe`, Apple's Vision framework through JavaScript for
 Automation, or Tesseract on Linux when it is on the path.
 
 An artifact made with `create_artifact` is observed the same way before its result returns.

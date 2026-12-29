@@ -57,12 +57,22 @@ module.exports = {
     enableCookieEncryption: true
   },
   win: {
+    files: [
+      { from: 'build/windows-helpers', to: 'build/windows-helpers', filter: ['manifest.json'] }
+    ],
     executableName: identity.productName,
     icon: 'build/icon.ico',
     // `bin` beside the executable holds the `sidekick` command; the installer puts it on PATH.
     extraFiles: [{ from: 'build/cli/win', to: 'bin' }],
     // The driver behind computer use, verified by scripts/fetch-computer-driver.cjs.
-    extraResources: [{ from: 'build/computer-driver', to: 'computer-driver' }],
+    extraResources: [
+      { from: 'build/computer-driver', to: 'computer-driver' },
+      {
+        from: 'build/windows-helpers',
+        to: 'windows-helpers',
+        filter: ['SideKick.Automation.exe', 'SideKick.Discovery.exe', 'SideKick.Ocr.exe']
+      }
+    ],
     target: [
       {
         target: 'nsis',

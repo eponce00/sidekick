@@ -27,6 +27,22 @@ References: [Electron spellchecker](https://www.electronjs.org/docs/latest/tutor
 [Electron menu roles](https://www.electronjs.org/docs/latest/api/menu-item), and
 [Apple spelling and grammar behavior](https://support.apple.com/guide/mac-help/typing-suggestions-correct-mistakes-mac-mchlp2299/mac).
 
+## Windows child processes
+
+The Windows build packages three helpers compiled from `src/main/windows`. The main process
+checks each executable against a SHA-256 manifest inside `app.asar` before launch. Discovery
+also reports process IDs, parent IDs and creation times for command cleanup. App discovery,
+desktop automation, process enumeration and OCR require no PowerShell host. A shell command
+or terminal can still run PowerShell.
+
+The local main log records `Subprocess started` events for asynchronous Node child processes,
+terminals and app launches that return a PID. Each event has a timestamp, the initiating tool
+or background category, a program category, the PID and the launching process ID. MCP names
+collapse to `mcp`. Unknown names collapse to `other`. These events omit arguments, paths,
+environment variables and conversation content. They do not track descendants started by
+external tools. To investigate a security alert, compare the time and process IDs with the
+endpoint's process tree.
+
 ## Menus, shortcuts, and windows
 
 The native application menu is deliberately installed on all platforms so development never

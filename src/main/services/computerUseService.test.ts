@@ -43,9 +43,10 @@ function harness(apps: ComputerApp[], confirm = true) {
   const confirmApp = vi.fn(async () => confirm)
   const userIdleSeconds = vi.fn(() => 60)
   const installed: ComputerApp[] = []
-  const startApp = vi.fn((path: string) => {
+  const startApp = vi.fn(async (path: string) => {
     const started = installed.find((a) => a.path === path)
     if (started) apps.push({ ...started, pid: 10 })
+    return true
   })
   const disarm = vi.fn()
   const armStop = vi.fn((_stop: () => void) => disarm)
@@ -73,11 +74,9 @@ function harness(apps: ComputerApp[], confirm = true) {
     ),
     expandStates: vi.fn(async (_window: number) => []),
     otherAppAt: vi.fn(async (_window: number, _point: { x: number; y: number }) => false),
-    windowsOf: vi.fn(
-      async (_pid: number): Promise<ComputerAppWindow[]> => [
-        { id: 77, title: 'Window', bounds: null }
-      ]
-    ),
+    windowsOf: vi.fn(async (_pid: number): Promise<ComputerAppWindow[]> => [
+      { id: 77, title: 'Window', bounds: null }
+    ]),
     pointer: vi.fn(async () => ({ x: 900, y: 900 }) as { x: number; y: number } | null),
     pointerTo: vi.fn(async (_point: { x: number; y: number }) => true),
     pathOf: vi.fn(async (_pid: number) => 'C:\\Windows\\System32\\ApplicationFrameHost.exe'),
@@ -461,6 +460,37 @@ describe('a walkthrough', () => {
 })
 
 describe('what the agent may reach', () => {
+  it('does not inspect or restore a running window before permission', async () => {
+    const { service, appWindows, startApp, startDriver } = harness([app('notes')], false)
+    await expect(service.requestApp('chat', 'notes', signal)).rejects.toThrow('did not allow')
+    expect(appWindows.windowsOf).not.toHaveBeenCalled()
+    expect(appWindows.restoreBehind).not.toHaveBeenCalled()
+    expect(startApp).not.toHaveBeenCalled()
+    expect(startDriver).not.toHaveBeenCalled()
+  })
+
+  it('does not touch a replacement process after approval', async () => {
+    const apps = [app('notes')]
+    const { service, confirmApp, appWindows } = harness(apps)
+    confirmApp.mockImplementationOnce(async () => {
+      apps.splice(0, 1, app('different'))
+      return true
+    })
+    await expect(service.requestApp('chat', 'notes', signal)).rejects.toThrow('app changed')
+    expect(appWindows.windowsOf).not.toHaveBeenCalled()
+  })
+
+  it('honors cancellation while the app approval is open', async () => {
+    const controller = new AbortController()
+    const { service, confirmApp, appWindows } = harness([app('notes')])
+    confirmApp.mockImplementationOnce(async () => {
+      controller.abort()
+      return true
+    })
+    await expect(service.requestApp('chat', 'notes', controller.signal)).rejects.toThrow()
+    expect(appWindows.windowsOf).not.toHaveBeenCalled()
+  })
+
   it.each([
     'KeePass',
     'Bitwarden',
@@ -920,12 +950,20 @@ describe('what the agent may reach', () => {
     await vi.waitFor(() => expect(appWindows.minimizeAgain).toHaveBeenCalledWith(77))
   })
 
+  it('reports a failed approved launch without waiting for a window', async () => {
+    const { service, startApp, installed } = harness([])
+    installed.push(app('notes'))
+    startApp.mockResolvedValueOnce(false)
+    await expect(service.requestApp('chat', 'notes', signal)).rejects.toThrow('could not start')
+  })
+
   it('opens a window for an app running without one, as File Explorer does', async () => {
     const { service, appWindows, startApp } = harness([app('explorer')])
     let shown: ComputerAppWindow[] = []
     appWindows.windowsOf.mockImplementation(async () => shown)
-    startApp.mockImplementation(() => {
+    startApp.mockImplementation(async () => {
       shown = [{ id: 77, title: 'Home', bounds: null }]
+      return true
     })
     await service.requestApp('chat', 'explorer', signal)
     expect(startApp).toHaveBeenCalledWith('C:\\Apps\\explorer.exe')
@@ -943,7 +981,10 @@ describe('what the agent may reach', () => {
       listApps: async () => running,
       findInstalled: lookup
     })
-    startApp.mockImplementation(() => running.push(app('CalculatorApp')))
+    startApp.mockImplementation(async () => {
+      running.push(app('CalculatorApp'))
+      return true
+    })
     await custom.requestApp('chat', 'Calculator', signal)
     expect(startApp).toHaveBeenCalledWith('shell:AppsFolder\\calc!App')
     expect(confirmApp).toHaveBeenCalledTimes(1)
@@ -1123,7 +1164,7 @@ describe('what the agent may reach', () => {
     await service.look('chat', 'notes', false, signal)
     let listed = 0
     appWindows.windowsOf.mockImplementation(async () =>
-      ++listed > 2 ? [first, { id: 88, title: 'Save', bounds: null }] : [first]
+      ++listed > 1 ? [first, { id: 88, title: 'Save', bounds: null }] : [first]
     )
     await service.lookAfterAction('chat', 'notes', signal)
     expect(call).toHaveBeenLastCalledWith(

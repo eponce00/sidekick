@@ -51,8 +51,8 @@ turn this on in **Settings → General → Computer use**. It is off by default,
 - **You approve each app.** The agent asks, and SideKick shows you the app and its path. Allow it
   for this chat, or always. An app you always allow asks again if its program changes, and you can
   remove it in Settings. Software that may control real equipment asks every time. A denial is final
-  for that request. If the app isn't open and has a Start Menu entry, SideKick
-  starts it once you allow it.
+  for that request. SideKick can list running apps and look up Start Menu entries before approval.
+  It waits for your approval before restoring a minimized window or starting the app.
 - **Some apps are never available:** password managers, Windows security and sign-in prompts, and
   SideKick itself.
 - **Some apps come with a warning,** because allowing one hands over much more than one app:
