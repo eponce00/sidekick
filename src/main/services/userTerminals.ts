@@ -1,3 +1,4 @@
+import { recordTerminal } from './subprocessDiagnostics'
 import { spawn as spawnProcess } from 'child_process'
 import { randomUUID } from 'crypto'
 import { existsSync, statSync } from 'fs'
@@ -168,6 +169,7 @@ export class UserTerminalService {
       rows,
       env: userShellEnvironment(this.env)
     })
+    recordTerminal(shell.file, pty.pid, true)
     const id = randomUUID()
     const record: TerminalRecord = {
       summary: {

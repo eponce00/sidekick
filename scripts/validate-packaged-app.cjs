@@ -2,7 +2,8 @@
 
 const { existsSync, readdirSync, readFileSync } = require('node:fs')
 const { join, resolve } = require('node:path')
-const { listPackage } = require('@electron/asar')
+const { createHash } = require('node:crypto')
+const { extractFile, listPackage } = require('@electron/asar')
 const identity = require('../src/shared/productIdentity.json')
 
 const FORBIDDEN_ROOTS = new Set([
@@ -125,12 +126,30 @@ function fuseBinaryPath(resourcesDirectory, platform = process.platform) {
   return join(resourcesDirectory, '..', identity.appId)
 }
 
+function readWindowsHelperManifest(asarPath) {
+  return JSON.parse(
+    extractFile(asarPath, join('build', 'windows-helpers', 'manifest.json')).toString('utf8')
+  )
+}
+
+function validateWindowsHelpers(manifest, readHelper) {
+  for (const name of ['Discovery', 'Automation', 'Ocr']) {
+    const file = 'SideKick.' + name + '.exe'
+    const digest = createHash('sha256').update(readHelper(file)).digest('hex')
+    assert(manifest[file] === digest, 'Windows helper integrity check failed for ' + file)
+  }
+}
+
 function validatePackagedApp(resourcesDirectory) {
   const root = resolve(resourcesDirectory)
   const asarPath = join(root, 'app.asar')
   assert(existsSync(asarPath), `Missing packaged archive: ${asarPath}`)
   validateResourceEntries(readdirSync(root))
   validatePackageEntries(listPackage(asarPath))
+  if (process.platform === 'win32') {
+    const manifest = readWindowsHelperManifest(asarPath)
+    validateWindowsHelpers(manifest, (file) => readFileSync(join(root, 'windows-helpers', file)))
+  }
 
   const unpackedRoot = join(root, 'app.asar.unpacked')
   for (const pathParts of REQUIRED_PDF_SKILL_ASSETS) {
@@ -154,6 +173,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  readWindowsHelperManifest,
+  validateWindowsHelpers,
   fuseBinaryPath,
   requiredPdfNativeBinding,
   validateFuseWire,

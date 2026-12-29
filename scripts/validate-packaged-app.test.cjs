@@ -1,12 +1,55 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
+const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs')
+const { join } = require('node:path')
+const { tmpdir } = require('node:os')
+const { createPackage, uncache } = require('@electron/asar')
 const builder = require('../electron-builder.config.cjs')
 const {
+  readWindowsHelperManifest,
+  validateWindowsHelpers,
   requiredPdfNativeBinding,
   validateFuseWire,
   validatePackageEntries,
   validateResourceEntries
 } = require('./validate-packaged-app.cjs')
+
+test('reads the Windows helper manifest from an archive with native path separators', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sidekick-archive-'))
+  const archive = join(dir, 'app.asar')
+  try {
+    const root = join(dir, 'content')
+    const folder = join(root, 'build', 'windows-helpers')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'manifest.json'), JSON.stringify({ example: 'digest' }))
+    await createPackage(root, archive)
+    assert.deepEqual(readWindowsHelperManifest(archive), { example: 'digest' })
+  } finally {
+    uncache(archive)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Windows packaging verifies all three helpers against the archived manifest', () => {
+  assert(
+    builder.win.files.some(
+      (item) => item.to === 'build/windows-helpers' && item.filter.includes('manifest.json')
+    )
+  )
+  const helpers = builder.win.extraResources.find((item) => item.to === 'windows-helpers')
+  const digest = require('node:crypto').createHash('sha256').update('expected').digest('hex')
+  const manifest = Object.fromEntries(helpers.filter.map((file) => [file, digest]))
+  assert.doesNotThrow(() => validateWindowsHelpers(manifest, () => Buffer.from('expected')))
+  for (const file of helpers.filter) {
+    assert.throws(
+      () =>
+        validateWindowsHelpers(manifest, (name) =>
+          Buffer.from(name === file ? 'changed' : 'expected')
+        ),
+      /integrity check failed/
+    )
+  }
+})
 
 const requiredPdfEntries = [
   '/node_modules/@napi-rs/canvas/index.js',

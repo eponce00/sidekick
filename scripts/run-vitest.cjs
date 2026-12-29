@@ -1,6 +1,8 @@
 const { spawnSync } = require('node:child_process')
 const { join } = require('node:path')
 
+require('./build-windows-helpers.cjs').buildWindowsHelpers()
+
 const electronRoot = join(__dirname, '..', 'node_modules', 'electron', 'dist')
 const executable =
   process.platform === 'darwin'

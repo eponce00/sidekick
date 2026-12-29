@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.27.25 — 2026-12-28
+
+- Wait for approval before restoring a minimized Windows app. If the app changes while you
+  decide, SideKick asks you to try again.
+- Use dedicated Windows helpers for app discovery, desktop control, text recognition and
+  command cleanup. These tasks no longer start PowerShell.
+- Record which tool started a Windows process in the local log. These entries omit prompts,
+  commands, file paths and connector names.
+
 ## 0.27.24 — 2026-12-21
 
 - Stop ending long runs because the model repeats a call or a call keeps failing. Long tasks go

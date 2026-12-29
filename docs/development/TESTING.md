@@ -370,6 +370,11 @@ about 30 seconds unless a comment at its top says why. Build a git or file fixtu
 copy it rather than once per test, use fake timers instead of waiting, and start real processes only
 where the process is what is tested.
 
+On Windows, `npm test`, `npm run dev` and `npm run build` compile the desktop helpers using the
+64-bit .NET Framework compiler, UI Automation assemblies and Windows Runtime metadata on the
+build machine. Run `node scripts/build-windows-helpers.cjs` before invoking Vitest directly on a
+fresh checkout or after changing C# sources. Restart the dev app after rebuilding the helpers.
+
 `vitest.config.ts` splits the suite into three projects, which on Windows share half the cores
 (`scripts/run-vitest.cjs`). `unit` runs in parallel. `git` holds the
 files that run git in repositories of their own, in parallel with longer timeouts. `processes` holds

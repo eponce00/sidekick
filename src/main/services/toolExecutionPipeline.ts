@@ -1,3 +1,4 @@
+import { withToolProcessContext } from './subprocessDiagnostics'
 import { AsyncLocalStorage } from 'node:async_hooks'
 
 export class ToolRuntimeTimeoutError extends Error {
@@ -178,7 +179,7 @@ export class ToolExecutionPipeline {
           checkCancelled()
           if (dispatched) throw new Error('Tool executor may only be invoked once')
           dispatched = true
-          return input.body(signal)
+          return withToolProcessContext(input.name, () => input.body(signal))
         }
         for (const hook of [...this.aroundHooks].reverse()) {
           const next = dispatch

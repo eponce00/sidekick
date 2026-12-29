@@ -1,5 +1,5 @@
-import { execFile } from 'child_process'
-import { basename, join } from 'path'
+import { basename } from 'path'
+import { windowsDiscovery } from './windowsHelpers'
 
 export type ComputerAppAccess =
   | { kind: 'allowed' }
@@ -74,7 +74,15 @@ const SENSITIVE: ReadonlyArray<readonly [string, readonly string[]]> = [
   ],
   [
     'the agent may not operate SideKick itself',
-    ['sidekick', 'electron', 'cua-driver', 'cua-driver-uia']
+    [
+      'sidekick',
+      'sidekick.automation',
+      'sidekick.discovery',
+      'sidekick.ocr',
+      'electron',
+      'cua-driver',
+      'cua-driver-uia'
+    ]
   ]
 ]
 
@@ -144,14 +152,6 @@ export function parseComputerApps(answer: string): ComputerApp[] {
   })
 }
 
-const LIST_START_MENU_APPS =
-  '[Console]::OutputEncoding=[Text.Encoding]::UTF8;' +
-  '$shell=New-Object -ComObject WScript.Shell;' +
-  "@([Environment]::GetFolderPath('CommonPrograms'),[Environment]::GetFolderPath('Programs')|" +
-  'ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -Filter *.lnk -ErrorAction SilentlyContinue }|' +
-  'ForEach-Object { $t=$shell.CreateShortcut($_.FullName).TargetPath;' +
-  "if ($t -like '*.exe') { [pscustomobject]@{Name=$_.BaseName;Path=$t} } }) | ConvertTo-Json -Compress"
-
 /** The Start Menu entry for a name: its executable's own name first, then the shortcut's. */
 export function matchInstalledApp(stdout: string, wanted: string): ComputerApp | null {
   const trimmed = stdout.trim()
@@ -183,10 +183,6 @@ export function matchInstalledApp(stdout: string, wanted: string): ComputerApp |
   }
 }
 
-const LIST_STORE_APPS =
-  '[Console]::OutputEncoding=[Text.Encoding]::UTF8;' +
-  "@(Get-StartApps | Where-Object { $_.AppID -match '^[\\w.-]+![\\w.-]+$' } | Select-Object Name,AppID) | ConvertTo-Json -Compress"
-
 /** A Store app's Start entry for a name, which isn't a shortcut to its executable. */
 export function matchStoreApp(
   stdout: string,
@@ -212,20 +208,22 @@ export function matchStoreApp(
 
 /** Its executable, from the package's manifest, since approvals and limits go by that path. */
 async function storeAppExecutable(appId: string, signal?: AbortSignal): Promise<string | null> {
-  const [family, application] = appId.split('!')
-  const packageName = family.split('_')[0]
-  // Windows supplied these, and this pattern keeps them from being anything but names.
-  if (!/^[\w.-]+$/.test(packageName) || !/^[\w.-]+$/.test(application)) return null
-  const output = await runPowerShell(
-    '[Console]::OutputEncoding=[Text.Encoding]::UTF8;' +
-      `$p=Get-AppxPackage -Name '${packageName}' | Select-Object -First 1;` +
-      "$m=[xml](Get-Content -LiteralPath (Join-Path $p.InstallLocation 'AppxManifest.xml'));" +
-      `$a=@($m.Package.Applications.Application) | Where-Object { $_.Id -eq '${application}' } | Select-Object -First 1;` +
-      'Join-Path $p.InstallLocation $a.Executable',
-    signal
-  )
-  const path = output.trim()
-  return /\.exe$/i.test(path) ? path : null
+  if (!/^[\w.-]+![\w.-]+$/.test(appId)) return null
+  const path = (await discover('resolve', signal, appId)).trim()
+  return /^[a-z]:\\.+\.exe$/i.test(path) ? path : null
+}
+
+async function discover(
+  mode: 'resolve' | 'installed' | 'shortcuts',
+  signal?: AbortSignal,
+  input?: string
+): Promise<string> {
+  try {
+    return await windowsDiscovery(mode, signal, input)
+  } catch {
+    signal?.throwIfAborted()
+    return ''
+  }
 }
 
 /** An app that isn't running, found by name. Nothing here starts it. */
@@ -235,8 +233,8 @@ export async function findInstalledApp(
 ): Promise<ComputerApp | null> {
   // Side by side, since each takes seconds and a job waits on them before it can begin.
   const [shortcuts, storeApps] = await Promise.all([
-    runPowerShell(LIST_START_MENU_APPS, signal),
-    runPowerShell(LIST_STORE_APPS, signal)
+    discover('shortcuts', signal),
+    discover('installed', signal)
   ])
   const shortcut = matchInstalledApp(shortcuts, name)
   if (shortcut) return shortcut
@@ -251,35 +249,4 @@ export async function findInstalledApp(
     startTarget: `shell:AppsFolder\\${store.appId}`,
     title: store.title
   }
-}
-
-export function powershellPath(): string {
-  return join(
-    process.env.SystemRoot ?? 'C:\\Windows',
-    'System32',
-    'WindowsPowerShell',
-    'v1.0',
-    'powershell.exe'
-  )
-}
-
-function runPowerShell(script: string, signal?: AbortSignal): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      powershellPath(),
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-EncodedCommand',
-        Buffer.from(script, 'utf16le').toString('base64')
-      ],
-      { timeout: 20_000, signal, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
-      (error, stdout) => {
-        if (error) reject(error)
-        else resolve(stdout)
-      }
-    )
-  })
 }

@@ -115,7 +115,7 @@ export interface ComputerUseDependencies {
     | 'screen'
   >
   /** Starts an approved executable, with no arguments. */
-  startApp: (path: string) => void
+  startApp: (path: string) => Promise<boolean>
   /** Called while the agent can act, so the user can stop it from anywhere with Esc. */
   armStop: (stop: () => void) => () => void
   notifyActive: (appName: string) => void
@@ -645,9 +645,7 @@ export class ComputerUseService {
     const matches = (await this.deps.listApps()).filter(
       (a) => a.name.toLowerCase() === wanted || a.path.toLowerCase() === friendlyPath
     )
-    for (const app of matches) {
-      if ((await this.deps.appWindows.windowsOf(app.pid)).length) return app
-    }
+    // Read-only discovery puts apps with a visible, non-minimized window first.
     return matches[0]
   }
 
@@ -690,17 +688,29 @@ export class ComputerUseService {
     running ??= (await this.deps.listApps()).find((a) => a.path.toLowerCase() === key)
     if (app.name.toLowerCase() !== wanted) access.friendlyNames.set(wanted, key)
     const approved = access.approved.has(key)
-    // File Explorer runs with no window of its own, and a tray app with none showing. Starting
-    // either again opens one.
-    const needsStarting = !running || !(await this.openWindows(running)).length
-    if (approved && !needsStarting) return `${app.name} is already approved for this chat.`
     if (!approved && !(await this.deps.confirmApp(app, signal, !running))) {
       throw new ComputerUseRefusal(
         `The user did not allow ${app.name}. Do not try to reach it another way.`
       )
     }
+    signal.throwIfAborted()
+    if (
+      running &&
+      !approved &&
+      !(await this.deps.listApps()).some(
+        (a) => a.pid === running?.pid && a.path.toLowerCase() === key
+      )
+    ) {
+      throw new ComputerUseRefusal('The app changed while waiting for approval. Try again.')
+    }
+    signal.throwIfAborted()
     // Another chat may have started while the question waited on the user.
     this.claim(chat)
+    // File Explorer runs with no window of its own, and a tray app with none showing. Starting
+    // either again opens one.
+    const needsStarting = !running || !(await this.openWindows(running)).length
+    if (approved && !needsStarting) return `${app.name} is already approved for this chat.`
+    signal.throwIfAborted()
     access.approved.set(key, app.path)
     if (needsStarting) {
       const elsewhere = await this.startAndWait(app, signal)
@@ -712,7 +722,12 @@ export class ComputerUseService {
   /** Null once the app's window is up; otherwise what the agent should know instead. */
   private async startAndWait(app: ComputerApp, signal: AbortSignal): Promise<string | null> {
     const before = new Set((await this.deps.listApps()).map((a) => a.path.toLowerCase()))
-    this.deps.startApp(app.startTarget ?? app.path)
+    signal.throwIfAborted()
+    if (!(await this.deps.startApp(app.startTarget ?? app.path))) {
+      throw new ComputerUseRefusal(
+        'Windows could not start the approved app. Ask the user to open it.'
+      )
+    }
     const key = app.path.toLowerCase()
     const deadline = Date.now() + APP_START_WAIT_MS
     let newcomers: string[] = []
@@ -1616,8 +1631,7 @@ export class ComputerUseService {
       signal
     )
     const state = front.structured as
-      | { landed_on_target?: unknown; previous_fg_hwnd?: unknown; target_hwnd?: unknown }
-      | undefined
+      { landed_on_target?: unknown; previous_fg_hwnd?: unknown; target_hwnd?: unknown } | undefined
     if (front.isError || state?.landed_on_target !== true) {
       // Windows can refuse the driver this, and it let the helper do it when Excel's dialog was open.
       const window = Number(args.window_id)
